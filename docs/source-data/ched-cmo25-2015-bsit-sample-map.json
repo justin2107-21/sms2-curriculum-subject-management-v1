@@ -1,0 +1,2751 @@
+{
+    "source": {
+        "title": "Revised Policies, Standards, and Guidelines for Bachelor of Science in Computer Science (BSCS), Bachelor of Science in Information Systems (BSIS), and Bachelor of Science in Information Technology (BSIT) Programs",
+        "cmo_number": "CHED Memorandum Order No. 25, series of 2015",
+        "cmo_series": "s. 2015",
+        "issuing_authority": "Commission on Higher Education",
+        "pdf_file": "CMO-no.-25-s.-2015.pdf",
+        "pdf_sha256": "AEB87088118D4341B8F8A173952E77B07AEA3ACD87D140770D73B4B2309FB6CF",
+        "pdf_pages": 57,
+        "text_layer": false,
+        "label": "CHED CMO 25 s.2015 sample - reference, not BCP data",
+        "nature": "sample curriculum, not BCP data"
+    },
+    "page_offset": {
+        "printed_minus_pdf": 0,
+        "note": "Printed page numbers equal PDF page numbers. Verified on pdf pages 17,18,19,20,21,24,26,27,28,29,30,31,32,33,34. Every row records both numbers (identical)."
+    },
+    "regions": {
+        "course_list_bsit": {
+            "printed_pages": [
+                17,
+                18
+            ],
+            "pdf_pages": [
+                17,
+                18
+            ],
+            "note": "BSIT list starts at the bottom of p.17 (CC101-CC106); p.18 continues with the 15 professional courses and \"Recommended Electives\". The BSCS program of study that starts lower on p.18 is not imported."
+        },
+        "program_of_study_bsit": {
+            "printed_pages": [
+                20,
+                21
+            ],
+            "pdf_pages": [
+                20,
+                21
+            ]
+        },
+        "curriculum_map_bsit": {
+            "printed_pages": [
+                28,
+                34
+            ],
+            "pdf_pages": [
+                28,
+                34
+            ],
+            "starts": "title \"Curriculum Map for the Bachelor of Science in Information Technology\" in the middle of p.28",
+            "ends": "PRAC101 row on p.34, followed by Section 11",
+            "excluded": "Rows above the title on p.28 (CAP101, CAP102, \"PRAC0 1\") belong to the BSIS map. BSCS map pp.21-25 and BSIS map pp.25-28 are not imported. No other program rows are mixed into pp.28-34."
+        }
+    },
+    "it_columns": [
+        "IT01",
+        "IT02",
+        "IT03",
+        "IT04",
+        "IT05",
+        "IT06",
+        "IT07",
+        "IT08",
+        "IT09",
+        "IT10",
+        "IT11",
+        "IT12",
+        "IT13"
+    ],
+    "legend": {
+        "status": "INTERPRETED",
+        "printed_in_cmo25": false,
+        "letters_observed_in_bsit_cells": [
+            "I",
+            "E",
+            "D"
+        ],
+        "i_glyph_note": "\"I\" cells are printed as a bare vertical bar; classified as \"I\" only when clearly a single straight stroke at 300 DPI (confidence \"alphabet-inferred\").",
+        "interpretation": {
+            "I": "Introductory",
+            "E": "Enabling",
+            "D": "Demonstrative"
+        },
+        "interpretation_source": "CHED Handbook on Typology, Outcomes-Based Education, and Institutional Sustainability Assessment (2014), Part III curriculum map description - source supplied by the project owner; NOT printed in CMO 25 and not independently checked against the Handbook.",
+        "ui_label": "CHED sample level as printed (I/E/D)",
+        "ui_tooltip": "Not defined in CMO 25. Read as Introductory / Enabling / Demonstrative per the CHED Handbook on Typology, OBE and ISA (2014), Part III curriculum map description. Interpreted, not printed in CMO 25."
+    },
+    "attribution": {
+        "level": "course",
+        "rule": "Marks are printed in merged course-level cells and are stored per course, never per learning outcome. Sample LOs are stored as sample CLOs with no alignment to outcomes."
+    },
+    "courses": [
+        {
+            "code": "CC101",
+            "code_printed_in_map": "CC101",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "ITF",
+            "knowledge_area_list": "CP",
+            "title_map": "Introduction to Computing",
+            "title_list": "Introduction to Computing",
+            "prerequisite_printed": "None",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "professional",
+            "pages": {
+                "map_printed": [
+                    28
+                ],
+                "map_pdf": [
+                    28
+                ],
+                "marks_read_on": 28,
+                "list_printed": 17
+            },
+            "placement_printed": {
+                "year": 1,
+                "term": "1",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Explain fundamental principles, concepts and evolution of computing systems as they relate to different fields"
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Expound on the recent developments in the different computing knowledge areas"
+                },
+                {
+                    "lo": "LO3",
+                    "text": "Analyze solutions employed by organizations to address different computing issues"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT03",
+                    "level": "I",
+                    "confidence": "alphabet-inferred"
+                },
+                {
+                    "it": "IT10",
+                    "level": "I",
+                    "confidence": "alphabet-inferred"
+                },
+                {
+                    "it": "IT12",
+                    "level": "I",
+                    "confidence": "alphabet-inferred"
+                },
+                {
+                    "it": "IT13",
+                    "level": "I",
+                    "confidence": "alphabet-inferred"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "partial",
+            "note": ""
+        },
+        {
+            "code": "CC102",
+            "code_printed_in_map": "CC102",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "PF",
+            "knowledge_area_list": "PF",
+            "title_map": "Computer Programming 1",
+            "title_list": "Computer Programming 1",
+            "prerequisite_printed": "None",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "professional",
+            "pages": {
+                "map_printed": [
+                    28
+                ],
+                "map_pdf": [
+                    28
+                ],
+                "marks_read_on": 28,
+                "list_printed": 17
+            },
+            "placement_printed": {
+                "year": 1,
+                "term": "1",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Design, implement, test, and debug a program, based on a given specification, that uses each of the following fundamental programming components: (1) primitive data types, (2) basic computation, (3) simple I/O, (4) conditional and iterative structures, (5) definition of functions and parameter passing, and(6) recursion"
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Analyze and simulate results of algorithms that may be implemented as a solution to a given problem"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT01",
+                    "level": "I",
+                    "confidence": "alphabet-inferred"
+                },
+                {
+                    "it": "IT07",
+                    "level": "I",
+                    "confidence": "alphabet-inferred"
+                },
+                {
+                    "it": "IT09",
+                    "level": "I",
+                    "confidence": "alphabet-inferred"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "medium",
+            "note": ""
+        },
+        {
+            "code": "CC103",
+            "code_printed_in_map": "CC103",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "PF",
+            "knowledge_area_list": "PF",
+            "title_map": "Computer Programming2",
+            "title_list": "Computer Programming 2",
+            "prerequisite_printed": "CC102",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "professional",
+            "pages": {
+                "map_printed": [
+                    28,
+                    29
+                ],
+                "map_pdf": [
+                    28,
+                    29
+                ],
+                "marks_read_on": 28,
+                "list_printed": 17
+            },
+            "placement_printed": {
+                "year": 1,
+                "term": "2",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Design, implement, test and debug a program, based on a given specification, that uses (1) data structures arrays, strings, structures, linked list and files, (2) conditional, iterative, and recursive constructs, and (3) standard libraries in the assigned programming language"
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Assess and recommend revisions to another programmer's code (1) regarding appropriateness of chosen data structure, (2) regarding appropriateness of chosen conditional and iterative constructs given a programming task, and (3)regarding thoroughness in applying procedural abstraction"
+                },
+                {
+                    "lo": "LO3",
+                    "text": "Argue the costs and benefits of dynamic and static data structure implementations"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT01",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT07",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT09",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT10",
+                    "level": "I",
+                    "confidence": "alphabet-inferred"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "partial",
+            "note": "Course block is split across the page break; LO3 is printed at the top of p.29 and the marks are printed in the p.28 segment."
+        },
+        {
+            "code": "CC104",
+            "code_printed_in_map": "CC104",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "PF",
+            "knowledge_area_list": "PF",
+            "title_map": "Data Structures and Algorithms",
+            "title_list": "Data Structures and Algorithms",
+            "prerequisite_printed": "CC103",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "professional",
+            "pages": {
+                "map_printed": [
+                    29
+                ],
+                "map_pdf": [
+                    29
+                ],
+                "marks_read_on": 29,
+                "list_printed": 17
+            },
+            "placement_printed": {
+                "year": 2,
+                "term": "1",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Design, implement, test, and debug a program, based on a given specification, that uses and implements abstract data types (stacks, queues, priority queues, sets, maps)"
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Argue strengths and weaknesses among multiple implementations for a problem (i.e., on the aspects of iterative vs recursive solutions and on the aspects of abstraction encapsulation, and information hiding)"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT01",
+                    "level": "I",
+                    "confidence": "alphabet-inferred"
+                },
+                {
+                    "it": "IT07",
+                    "level": "I",
+                    "confidence": "alphabet-inferred"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "partial",
+            "note": ""
+        },
+        {
+            "code": "CC105",
+            "code_printed_in_map": "CC105",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "IM",
+            "knowledge_area_list": "IM",
+            "title_map": "Information Management",
+            "title_list": "Information Management",
+            "prerequisite_printed": "CC103",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "professional",
+            "pages": {
+                "map_printed": [
+                    29
+                ],
+                "map_pdf": [
+                    29
+                ],
+                "marks_read_on": 29,
+                "list_printed": 17
+            },
+            "placement_printed": {
+                "year": 2,
+                "term": "2",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Analyze an existing database system with respect to quality issues Reliability, scalability, efficiency, effectiveness and security"
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Design a database based on user requirements using a widely used modeling notation, and be able to use declarative query language to elicit information"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT01",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT02",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT03",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT04",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT05",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT06",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT07",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT08",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT10",
+                    "level": "I",
+                    "confidence": "alphabet-inferred"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "medium",
+            "note": "Prerequisite printed as \"CC10 3\" (cell wraps)."
+        },
+        {
+            "code": "CC106",
+            "code_printed_in_map": "CC106",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "WS",
+            "knowledge_area_list": "WS",
+            "title_map": "Application Development and Emerging Technologies",
+            "title_list": "Application Development and Emerging Technologies",
+            "prerequisite_printed": "IM101",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "professional",
+            "pages": {
+                "map_printed": [
+                    29
+                ],
+                "map_pdf": [
+                    29
+                ],
+                "marks_read_on": 29,
+                "list_printed": 17
+            },
+            "placement_printed": {
+                "year": 3,
+                "term": "2",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Develop specifications for a software development effort that precisely articulates the functional requirements, expected execution paths, and the explicit use of cutting edge or emerging technologies, which includes hardware devices and software library APIs."
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Select and use a defined coding, documentation writing, and licensing standards in a sufficiently complex software project where coding idioms and mechanisms for implementing designs to achieve desired properties such as reliability, efficiency, and robustness are practiced with respect to legal and ethical considerations"
+                },
+                {
+                    "lo": "LO3",
+                    "text": "Undertake, as part of a team activity, an inspection of the source code and unit testing of the functional units of a sufficiently complex software project."
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT01",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT02",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT03",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT04",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT05",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT06",
+                    "level": "D",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "high",
+            "note": ""
+        },
+        {
+            "code": "MS102",
+            "code_printed_in_map": "MS102",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "MS",
+            "knowledge_area_list": "MS",
+            "title_map": "Quantitative Methods",
+            "title_list": "Quantitative Methods (incl. Modeling & Simulation)",
+            "prerequisite_printed": "MS101 and Statistics",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "professional",
+            "pages": {
+                "map_printed": [
+                    29,
+                    30
+                ],
+                "map_pdf": [
+                    29,
+                    30
+                ],
+                "marks_read_on": 29,
+                "list_printed": 18
+            },
+            "placement_printed": {
+                "year": 2,
+                "term": "2",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Use appropriate mathematical tools for decision making"
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Implement mathematical methods in IT solutions to problems"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT02",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT03",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT06",
+                    "level": "D",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "high",
+            "note": "Course block is split across the page break; LO2 is printed at the top of p.30 and the marks are printed in the p.29 segment. Prerequisite text printed as \"MS10 1 and Statist ics\"."
+        },
+        {
+            "code": "PF101",
+            "code_printed_in_map": "PF 101",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "PF",
+            "knowledge_area_list": "PF",
+            "title_map": "Object-oriented Programming",
+            "title_list": "Object-Oriented Programming",
+            "prerequisite_printed": "CC103",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "elective",
+            "pages": {
+                "map_printed": [
+                    30
+                ],
+                "map_pdf": [
+                    30
+                ],
+                "marks_read_on": 30,
+                "list_printed": 18
+            },
+            "placement_printed": {
+                "year": 2,
+                "term": "1",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Compare and contrast procedural/functional approach to object-oriented programming approach."
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Design, implement, test and debug programs using OOP concepts like abstraction, encapsulation inheritance and polymorphism"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT01",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT02",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT05",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT06",
+                    "level": "I",
+                    "confidence": "alphabet-inferred"
+                },
+                {
+                    "it": "IT07",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT09",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT10",
+                    "level": "E",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "medium",
+            "note": "Course code printed with a space (\"PF 101\"); prerequisite printed \"CC 103\"."
+        },
+        {
+            "code": "PF102",
+            "code_printed_in_map": "PF102",
+            "in_map": true,
+            "in_course_list": false,
+            "knowledge_area_map": "PF",
+            "knowledge_area_list": null,
+            "title_map": "Event-Driven Programming",
+            "title_list": null,
+            "prerequisite_printed": "CC104",
+            "units_map": 3,
+            "units_list": null,
+            "list_section": null,
+            "pages": {
+                "map_printed": [
+                    30
+                ],
+                "map_pdf": [
+                    30
+                ],
+                "marks_read_on": 30,
+                "list_printed": null
+            },
+            "placement_printed": {
+                "year": 3,
+                "term": "1",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Design, code, test and debug simple event-driven programs that respond to user events"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT01",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT02",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT05",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT06",
+                    "level": "I",
+                    "confidence": "alphabet-inferred"
+                },
+                {
+                    "it": "IT07",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT09",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT10",
+                    "level": "E",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "medium",
+            "note": ""
+        },
+        {
+            "code": "HCI101",
+            "code_printed_in_map": "HCI101",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "HCI",
+            "knowledge_area_list": "HCI",
+            "title_map": "Introduction to Human Computer Interaction",
+            "title_list": "Introduction to Human Computer Interaction",
+            "prerequisite_printed": "CC102",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "professional",
+            "pages": {
+                "map_printed": [
+                    30
+                ],
+                "map_pdf": [
+                    30
+                ],
+                "marks_read_on": 30,
+                "list_printed": 18
+            },
+            "placement_printed": {
+                "year": 1,
+                "term": "2",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Analyze different user populations with regard to their abilities and characteristics for using both software and hardware products."
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Evaluate the design of existing user interfaces based on the cognitive models of target user"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT02",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT05",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT06",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT07",
+                    "level": "E",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "partial",
+            "note": ""
+        },
+        {
+            "code": "HCI102",
+            "code_printed_in_map": "HCI102",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "HCI",
+            "knowledge_area_list": "HCI",
+            "title_map": "Human and Computer Interaction 2",
+            "title_list": "Human Computer Interaction 2",
+            "prerequisite_printed": null,
+            "units_map": 3,
+            "units_list": null,
+            "list_section": "elective",
+            "pages": {
+                "map_printed": [
+                    30
+                ],
+                "map_pdf": [
+                    30
+                ],
+                "marks_read_on": 30,
+                "list_printed": 18
+            },
+            "placement_printed": null,
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Develop prototypes interfaces for users with specific accessibility issues"
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Perform usability evaluation of an existing software based on general principles used in the heuristic evaluation, usability performance and preference metrics (learning, task time, task completion, and user satisfaction), and common usability guidelines and standards."
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT03",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT04",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT05",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT07",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT10",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT11",
+                    "level": "E",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "partial",
+            "note": "Prerequisite cell is blank in the map. Units 3 printed in the map (p.30); the course list (p.18) leaves units blank."
+        },
+        {
+            "code": "IM101",
+            "code_printed_in_map": "IM101",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "IM",
+            "knowledge_area_list": "IM",
+            "title_map": "ADVANCED Database Systems",
+            "title_list": "Fundamentals of Database Systems",
+            "prerequisite_printed": "CC105",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "professional",
+            "pages": {
+                "map_printed": [
+                    30
+                ],
+                "map_pdf": [
+                    30
+                ],
+                "marks_read_on": 30,
+                "list_printed": 18
+            },
+            "placement_printed": {
+                "year": 3,
+                "term": "1",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Examine the different techniques of warehousing and mining data that will support organizational decisions"
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Propose possibilities on how to improve a specific algorithm as may be applied to data warehousing and mining."
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT01",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT02",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT03",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT04",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT07",
+                    "level": "E",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "high",
+            "note": ""
+        },
+        {
+            "code": "PT101",
+            "code_printed_in_map": "PT101",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "PT",
+            "knowledge_area_list": "PT",
+            "title_map": "Platform Technologies",
+            "title_list": "Platform Technologies",
+            "prerequisite_printed": "CC103",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "elective",
+            "pages": {
+                "map_printed": [
+                    30
+                ],
+                "map_pdf": [
+                    30
+                ],
+                "marks_read_on": 30,
+                "list_printed": 18
+            },
+            "placement_printed": {
+                "year": 2,
+                "term": "1",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Recommend an appropriate operating system based on given system requirements"
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Plan and write a simple assembly-language program."
+                },
+                {
+                    "lo": "LO3",
+                    "text": "Perform a cost-benefit analysis for a proposed server solution"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT02",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT03",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT04",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT05",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT06",
+                    "level": "E",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "high",
+            "note": ""
+        },
+        {
+            "code": "NET101",
+            "code_printed_in_map": "NET101",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "NET",
+            "knowledge_area_list": "NET",
+            "title_map": "Networking 1",
+            "title_list": "Networking 1",
+            "prerequisite_printed": "PT101",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "professional",
+            "pages": {
+                "map_printed": [
+                    31
+                ],
+                "map_pdf": [
+                    31
+                ],
+                "marks_read_on": 31,
+                "list_printed": 18
+            },
+            "placement_printed": {
+                "year": 2,
+                "term": "2",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Describe data communications and network models, topologies, protocols, standards and architectures"
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Describe necessary hardware and components used to establish communication between multiple networks and analyze the effect of various topologies, applications and devices on network performance"
+                },
+                {
+                    "lo": "LO3",
+                    "text": "Analyze routing algorithms protocols, process routing tables and configure routers for proper orientation of an efficient network"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT01",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT02",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT03",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT07",
+                    "level": "E",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "high",
+            "note": "A dashed mark at the IT11/IT12 gridline in the LO2 band is a ruling-line fragment and was rejected as scan noise."
+        },
+        {
+            "code": "NET102",
+            "code_printed_in_map": "NET102",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "NET",
+            "knowledge_area_list": "NET",
+            "title_map": "Networking 2",
+            "title_list": "Networking 2",
+            "prerequisite_printed": "NET101",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "professional",
+            "pages": {
+                "map_printed": [
+                    31
+                ],
+                "map_pdf": [
+                    31
+                ],
+                "marks_read_on": 31,
+                "list_printed": 18
+            },
+            "placement_printed": {
+                "year": 3,
+                "term": "1",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Design, configure and deploy switches utilizing VLANs, trunking and port aggregation."
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Implement multiple networks and connect them together, selecting routing and switching equipment for a given network application."
+                },
+                {
+                    "lo": "LO3",
+                    "text": "Implement load balancing in routers and switches"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT01",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT02",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT03",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT06",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT07",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT11",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT12",
+                    "level": "E",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "high",
+            "note": ""
+        },
+        {
+            "code": "IPT101",
+            "code_printed_in_map": "IPT101",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "IPT",
+            "knowledge_area_list": "IPT",
+            "title_map": "Integrative Programming and Technologies 1",
+            "title_list": "Integrative Programming and Technologies 1",
+            "prerequisite_printed": "PF101 and PT101",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "professional",
+            "pages": {
+                "map_printed": [
+                    31
+                ],
+                "map_pdf": [
+                    31
+                ],
+                "marks_read_on": 31,
+                "list_printed": 18
+            },
+            "placement_printed": {
+                "year": 2,
+                "term": "2",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Design, develop and test a program that uses a messaging service that sends asynchronous messages across the network"
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Design, develop and test a program that uses SAX or DOM to parse an XML document, XSL and XSLT to transform a data stream from one format to another"
+                },
+                {
+                    "lo": "LO3",
+                    "text": "Write, debug and test a script using an operating scripting language to facilitate the management of an operating system"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT01",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT02",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT04",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT05",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT06",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT07",
+                    "level": "E",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "high",
+            "note": "Prerequisite printed \"PF10 1 and PT10 1\"."
+        },
+        {
+            "code": "IPT102",
+            "code_printed_in_map": "IPT102",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "IPT",
+            "knowledge_area_list": "IPT",
+            "title_map": "Integrative Programming and Technologies 2",
+            "title_list": "Integrative Programming Technologies 2",
+            "prerequisite_printed": "IPT101",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "elective",
+            "pages": {
+                "map_printed": [
+                    31
+                ],
+                "map_pdf": [
+                    31
+                ],
+                "marks_read_on": 31,
+                "list_printed": 18
+            },
+            "placement_printed": null,
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Compare and contrast the different encrypting and decrypting techniques that ensures security of data"
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Recommend where an application language and a scripting language would be more appropriate and give a valid reason to support the selection"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT01",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT02",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT06",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT07",
+                    "level": "E",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "high",
+            "note": ""
+        },
+        {
+            "code": "SIA101",
+            "code_printed_in_map": "SIA101",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "SIA",
+            "knowledge_area_list": "SIA",
+            "title_map": "Systems Integration and Architecture 1",
+            "title_list": "Systems Integration and Architecture 1",
+            "prerequisite_printed": "IPT101",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "professional",
+            "pages": {
+                "map_printed": [
+                    32
+                ],
+                "map_pdf": [
+                    32
+                ],
+                "marks_read_on": 32,
+                "list_printed": 18
+            },
+            "placement_printed": {
+                "year": 3,
+                "term": "1",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Analyze the appropriateness of a decision to in-source or out-source IT services in a given situation"
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Create a testing environment and design a stress test using appropriate tools and techniques that impact system performance"
+                },
+                {
+                    "lo": "LO3",
+                    "text": "Implement an enterprise integration middleware platform."
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT01",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT02",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT03",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT04",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT06",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT07",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT08",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT09",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT11",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT12",
+                    "level": "E",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "high",
+            "note": ""
+        },
+        {
+            "code": "SIA102",
+            "code_printed_in_map": "SIA102",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "SIA",
+            "knowledge_area_list": "SIA",
+            "title_map": "Systems Integration and Architecture 2",
+            "title_list": "Systems Integration and Architecture 2",
+            "prerequisite_printed": "SIA101",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "elective",
+            "pages": {
+                "map_printed": [
+                    32
+                ],
+                "map_pdf": [
+                    32
+                ],
+                "marks_read_on": 32,
+                "list_printed": 18
+            },
+            "placement_printed": {
+                "year": 4,
+                "term": "2",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Summarize and analyze the data from a usability test and recommend appropriate actions."
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Construct an architectural model of a complex system using an architectural framework"
+                },
+                {
+                    "lo": "LO3",
+                    "text": "Develop a component and demonstrate its integration into an existing environment"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT01",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT02",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT03",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT04",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT06",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT07",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT08",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT09",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT11",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT12",
+                    "level": "E",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "high",
+            "note": ""
+        },
+        {
+            "code": "SP101",
+            "code_printed_in_map": "SP101",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "SP",
+            "knowledge_area_list": "SP",
+            "title_map": "Social and Professional Issues",
+            "title_list": "Social and Professional Issues",
+            "prerequisite_printed": "At least Junior Standing",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "professional",
+            "pages": {
+                "map_printed": [
+                    32
+                ],
+                "map_pdf": [
+                    32
+                ],
+                "marks_read_on": 32,
+                "list_printed": 18
+            },
+            "placement_printed": {
+                "year": 3,
+                "term": "2",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Argue the pros and cons of the design and implementation of computing solutions in various organizations"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT08",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT09",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT10",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT11",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT12",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT13",
+                    "level": "E",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "high",
+            "note": "Prerequisite is standing text, not a course prerequisite."
+        },
+        {
+            "code": "SP102",
+            "code_printed_in_map": "SP102",
+            "in_map": true,
+            "in_course_list": false,
+            "knowledge_area_map": "SP",
+            "knowledge_area_list": null,
+            "title_map": "Social and Professional Issues 2",
+            "title_list": null,
+            "prerequisite_printed": "SP101",
+            "units_map": 3,
+            "units_list": null,
+            "list_section": null,
+            "pages": {
+                "map_printed": [
+                    32
+                ],
+                "map_pdf": [
+                    32
+                ],
+                "marks_read_on": 32,
+                "list_printed": null
+            },
+            "placement_printed": null,
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Analyze ethical and legal issues that arise in information technology field to determine how to address them technically and ethically"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT03",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT08",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT09",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT10",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT11",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT12",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT13",
+                    "level": "E",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "high",
+            "note": ""
+        },
+        {
+            "code": "IAS101",
+            "code_printed_in_map": "IAS101",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "IAS",
+            "knowledge_area_list": "IAS",
+            "title_map": "Information Assurance and Security 1",
+            "title_list": "Information Assurance and Security 1",
+            "prerequisite_printed": "SIA101",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "professional",
+            "pages": {
+                "map_printed": [
+                    32
+                ],
+                "map_pdf": [
+                    32
+                ],
+                "marks_read_on": 32,
+                "list_printed": 18
+            },
+            "placement_printed": {
+                "year": 3,
+                "term": "2",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Examine the relationship between threats, vulnerabilities, countermeasures, attackes, compromises and remediation throughout the entire system life cycle"
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Explain the key factors involved in authentication and how they are used to verify identity and grant access to the system"
+                },
+                {
+                    "lo": "LO3",
+                    "text": "Describe the legal and ethical considerations related to the handling and management of enterprise information assets"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT02",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT03",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT07",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT11",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT12",
+                    "level": "E",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "high",
+            "note": "\"attackes\" is printed as such."
+        },
+        {
+            "code": "IAS102",
+            "code_printed_in_map": "IAS102",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "IAS",
+            "knowledge_area_list": "IAS",
+            "title_map": "Information Assurance and Security 2",
+            "title_list": "Information Assurance and Security 2",
+            "prerequisite_printed": "IAS101",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "professional",
+            "pages": {
+                "map_printed": [
+                    33
+                ],
+                "map_pdf": [
+                    33
+                ],
+                "marks_read_on": 33,
+                "list_printed": 18
+            },
+            "placement_printed": {
+                "year": 3,
+                "term": "summer",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Discuss policies and practices to systems integration and architecture to ensure secure system operation and information assurance."
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Perform a vulnerability analysis of a system and explain how design, implementation, and installation of hardware and software contribute to vulnerabilities of the organization."
+                },
+                {
+                    "lo": "LO3",
+                    "text": "Propose strategies on how to counter attack threats"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT02",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT03",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT06",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT07",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT11",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT12",
+                    "level": "E",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "high",
+            "note": ""
+        },
+        {
+            "code": "WS101",
+            "code_printed_in_map": "WS101",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "WS",
+            "knowledge_area_list": "WS",
+            "title_map": "Web Systems and Technologies 1",
+            "title_list": "Web Systems and Technologies",
+            "prerequisite_printed": null,
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "elective",
+            "pages": {
+                "map_printed": [
+                    33
+                ],
+                "map_pdf": [
+                    33
+                ],
+                "marks_read_on": 33,
+                "list_printed": 18
+            },
+            "placement_printed": null,
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Develop Web applications using HTML, XHTML XML, client-side programming and other Web GUI technologies to create and validate documents, generate contents via programming and integrate digital libraries with other media contents"
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Set up a web server to support server-side processing in a secure fashion and identify common server-side configuration issues that affect securing."
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT01",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT02",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT03",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT04",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT05",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT07",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT12",
+                    "level": "E",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "high",
+            "note": "Prerequisite cell is blank in the map."
+        },
+        {
+            "code": "WS102",
+            "code_printed_in_map": "WS102",
+            "in_map": true,
+            "in_course_list": false,
+            "knowledge_area_map": "WS",
+            "knowledge_area_list": null,
+            "title_map": "Web Systems and Technologies 2",
+            "title_list": null,
+            "prerequisite_printed": "WS101",
+            "units_map": 3,
+            "units_list": null,
+            "list_section": null,
+            "pages": {
+                "map_printed": [
+                    33
+                ],
+                "map_pdf": [
+                    33
+                ],
+                "marks_read_on": 33,
+                "list_printed": null
+            },
+            "placement_printed": null,
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Deploy and serve media contents within web applications"
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Implement a website and integrate it with other IT Applications"
+                },
+                {
+                    "lo": "LO3",
+                    "text": "Propose possible improvements in the implemented web application to enhance security / avoid vulnerabilities"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT01",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT02",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT03",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT04",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT05",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT07",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT11",
+                    "level": "E",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT12",
+                    "level": "E",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "high",
+            "note": ""
+        },
+        {
+            "code": "CAP101",
+            "code_printed_in_map": "CAP101",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": null,
+            "knowledge_area_list": "THS",
+            "title_map": "Capstone Project and Research 1",
+            "title_list": "Capstone Project and Research 1",
+            "prerequisite_printed": "IAS101 CC106",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "professional",
+            "pages": {
+                "map_printed": [
+                    33
+                ],
+                "map_pdf": [
+                    33
+                ],
+                "marks_read_on": 33,
+                "list_printed": 18
+            },
+            "placement_printed": {
+                "year": 3,
+                "term": "summer",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Formulate the project objectives, scope and limitations, and evaluation metric"
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Collect and compare literature related to the project"
+                },
+                {
+                    "lo": "LO3",
+                    "text": "Propose an ethical and feasible IT solution to the identified problems in the project"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT01",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT02",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT03",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT04",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT07",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT08",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT09",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT10",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT11",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT12",
+                    "level": "D",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "partial",
+            "note": "Knowledge area blank in the map. Prerequisite printed on two lines \"IAS10 1\" / \"CC10 6\" (two course codes, no connector word printed)."
+        },
+        {
+            "code": "CAP102",
+            "code_printed_in_map": "CAP102",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": null,
+            "knowledge_area_list": "THS",
+            "title_map": "Capstone Project and Research 2",
+            "title_list": "Capstone Project and Research 2",
+            "prerequisite_printed": "CAP101",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "professional",
+            "pages": {
+                "map_printed": [
+                    33,
+                    34
+                ],
+                "map_pdf": [
+                    33,
+                    34
+                ],
+                "marks_read_on": 33,
+                "list_printed": 18
+            },
+            "placement_printed": {
+                "year": 4,
+                "term": "1",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Implement the proposed IT Solution"
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Evaluate and interpret the performance results of the IT solution based on identified evaluation metrics"
+                },
+                {
+                    "lo": "LO3",
+                    "text": "Recommend possible improvements in the IT Solution due to implementation issues"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT01",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT02",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT05",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT06",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT07",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT08",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT09",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT10",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT11",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT12",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT13",
+                    "level": "D",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "high",
+            "note": "Knowledge area blank in the map. Course block is split across the page break; LO3 is printed at the top of p.34."
+        },
+        {
+            "code": "SA101",
+            "code_printed_in_map": "SA101",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": "SA",
+            "knowledge_area_list": "SA",
+            "title_map": "Systems Administration and Maintenance",
+            "title_list": "Systems Administration and Maintenance",
+            "prerequisite_printed": "IAS102",
+            "units_map": 3,
+            "units_list": 3,
+            "list_section": "professional",
+            "pages": {
+                "map_printed": [
+                    34
+                ],
+                "map_pdf": [
+                    34
+                ],
+                "marks_read_on": 34,
+                "list_printed": 18
+            },
+            "placement_printed": {
+                "year": 4,
+                "term": "1",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Justify how resources will be allocated for the various administrative domains"
+                },
+                {
+                    "lo": "LO2",
+                    "text": "Formulate policies governing the use of IT Systems within the organization"
+                },
+                {
+                    "lo": "LO3",
+                    "text": "Recommend measures on how to administer and maintain systems effectively"
+                },
+                {
+                    "lo": "LO4",
+                    "text": "Modify configuration of an operating system to implement policy"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT04",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT06",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT07",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT11",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT12",
+                    "level": "D",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "high",
+            "note": ""
+        },
+        {
+            "code": "PRAC101",
+            "code_printed_in_map": "PRAC1 01",
+            "in_map": true,
+            "in_course_list": true,
+            "knowledge_area_map": null,
+            "knowledge_area_list": "PRC",
+            "title_map": "Practicum",
+            "title_list": "Practicum",
+            "prerequisite_printed": "IAS 101 CC 106",
+            "units_map": 3,
+            "units_list": 6,
+            "list_section": "professional",
+            "pages": {
+                "map_printed": [
+                    34
+                ],
+                "map_pdf": [
+                    34
+                ],
+                "marks_read_on": 34,
+                "list_printed": 18
+            },
+            "placement_printed": {
+                "year": 4,
+                "term": "2",
+                "source_pages_printed": [
+                    20,
+                    21
+                ]
+            },
+            "learning_outcomes": [
+                {
+                    "lo": "LO1",
+                    "text": "Analyze, design, implement, test, maintain, and/or document a software system as applied to a real-world problem as part of a team in an actual company environment thereby also developing personal and interpersonal working skills in the process"
+                }
+            ],
+            "cells": [
+                {
+                    "it": "IT01",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT02",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT03",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT04",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT05",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT06",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT07",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT08",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT09",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT10",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT11",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT12",
+                    "level": "D",
+                    "confidence": "confident"
+                },
+                {
+                    "it": "IT13",
+                    "level": "D",
+                    "confidence": "confident"
+                }
+            ],
+            "cells_level": "course",
+            "row_confidence": "high",
+            "note": "Printed \"PRAC1 01\" in the map. Knowledge area blank in the map. Prerequisite printed on separate lines \"IAS\" / \"101\" / \"CC\" / \"106\"."
+        },
+        {
+            "code": "MS101",
+            "code_printed_in_map": null,
+            "in_map": false,
+            "in_course_list": true,
+            "knowledge_area_map": null,
+            "knowledge_area_list": "MS",
+            "title_map": null,
+            "title_list": "Discrete Mathematics",
+            "prerequisite_printed": null,
+            "units_map": null,
+            "units_list": 3,
+            "list_section": "professional",
+            "pages": {
+                "map_printed": [],
+                "map_pdf": [],
+                "marks_read_on": null,
+                "list_printed": 18
+            },
+            "placement_printed": {
+                "year": 1,
+                "term": "2",
+                "source_pages_printed": [
+                    21
+                ]
+            },
+            "learning_outcomes": [],
+            "cells": [],
+            "cells_level": "course",
+            "row_confidence": "list-only",
+            "note": "In the course list (p.18) and the sample program of study (p.21, Freshman 2nd) but there is no row for it in the BSIT curriculum map. No outcome mapping, no CLOs. No prerequisite is printed for it anywhere."
+        }
+    ],
+    "mismatches_as_printed": [
+        {
+            "id": "M01",
+            "courses": [
+                "MS101"
+            ],
+            "what": "Listed on p.18 and placed on p.21 but absent from the BSIT curriculum map (pp.28-34).",
+            "handling": "Import from the course list with its placement and no outcome mapping."
+        },
+        {
+            "id": "M02",
+            "courses": [
+                "PF102",
+                "SP102",
+                "WS102"
+            ],
+            "what": "In the BSIT curriculum map but not in the course list (pp.17-18).",
+            "handling": "Import from the map with the units and prerequisite printed there. PF102 is placed (see M06); SP102 and WS102 have no printed placement."
+        },
+        {
+            "id": "M03",
+            "courses": [
+                "IM101"
+            ],
+            "what": "Title conflict: course list \"Fundamentals of Database Systems\" vs map \"ADVANCED Database Systems\".",
+            "handling": "Main title = course-list title; map title kept in source note; flagged."
+        },
+        {
+            "id": "M04",
+            "courses": [
+                "PRAC101"
+            ],
+            "what": "Units 6 on the course list (p.18) vs 3 in the map (p.34). The program of study (p.21) totals 9 units for Senior 2nd (PRAC101 + SIA102), consistent with 6.",
+            "handling": "Store 6; map value 3 in source note; flagged."
+        },
+        {
+            "id": "M05",
+            "courses": [
+                "PRAC101"
+            ],
+            "what": "Code printed \"PRAC1 01\" (cell wrap) in the map vs \"PRAC101\" on the list. An earlier row at the top of printed p.28 reads \"PRAC0 1\" but belongs to the BSIS map and is excluded.",
+            "handling": "Stored as PRAC101; map variant noted."
+        },
+        {
+            "id": "M06",
+            "courses": [
+                "PF102"
+            ],
+            "what": "The program of study (p.21) prints \"PF 101 Event Driven Programming\" in Junior 1st; the map calls the course PF102 \"Event-Driven Programming\".",
+            "handling": "Placement recorded under PF102 because the title matches after hyphen/case normalisation (\"event driven programming\"); flagged \"matched by title, code differs as printed\". The exact strings differ by a hyphen."
+        },
+        {
+            "id": "M07",
+            "courses": [
+                "HCI102"
+            ],
+            "what": "Units blank on the course list (p.18).",
+            "handling": "Units = 3, printed in the BSIT map on p.30 (cell \"3\" in the HCI102 row). Page cited."
+        },
+        {
+            "id": "M08",
+            "courses": [
+                "CAP101",
+                "CAP102",
+                "PRAC101"
+            ],
+            "what": "Knowledge area blank in the map.",
+            "handling": "Use THS (CAP101, CAP102) and PRC (PRAC101) from the course list; source noted."
+        },
+        {
+            "id": "M09",
+            "courses": [
+                "CC101"
+            ],
+            "what": "Knowledge area CP on the course list (p.17) vs ITF in the map (p.28). The BSIS list and the program of study also print ITF.",
+            "handling": "Store the course-list value CP; map value ITF noted."
+        },
+        {
+            "id": "M10",
+            "courses": [
+                "MS102"
+            ],
+            "what": "Printed prerequisite \"MS101 and Statistics\". MS101 exists as a course; \"Statistics\" is not a course.",
+            "handling": "Keep printed text; link MS101; keep \"Statistics\" in the note, no relation."
+        },
+        {
+            "id": "M11",
+            "courses": [
+                "SP101"
+            ],
+            "what": "Prerequisite \"At least Junior Standing\" is standing text, not a course.",
+            "handling": "No relation created; kept in note."
+        },
+        {
+            "id": "M12",
+            "courses": [
+                "IPT102"
+            ],
+            "what": "Title differs slightly: list \"Integrative Programming Technologies 2\" vs map \"Integrative Programming and Technologies 2\".",
+            "handling": "Store the course-list title; map title in the note."
+        },
+        {
+            "id": "M13",
+            "courses": [
+                "MS102"
+            ],
+            "what": "Title differs: list \"Quantitative Methods (incl. Modeling & Simulation)\" vs map \"Quantitative Methods\".",
+            "handling": "Store the course-list title; map title in the note."
+        },
+        {
+            "id": "M14",
+            "courses": [
+                "WS101",
+                "PF101"
+            ],
+            "what": "Title/code formatting: list \"Object-Oriented Programming\" vs map \"Object-oriented Programming\"; list \"Web Systems and Technologies\" vs map \"Web Systems and Technologies 1\".",
+            "handling": "Course-list title is the main title; map title in note."
+        },
+        {
+            "id": "M15",
+            "courses": [
+                "HCI102"
+            ],
+            "what": "Title differs: list \"Human Computer Interaction 2\" vs map \"Human and Computer Interaction 2\".",
+            "handling": "Course-list title is the main title; map title in note."
+        },
+        {
+            "id": "M16",
+            "courses": [
+                "CC103",
+                "MS102",
+                "CAP102"
+            ],
+            "what": "The course block is split across a page break. The marks are printed in the first segment only; the continuation rows (LO3 or LO2) show blank IT cells.",
+            "handling": "Stored at course level as instructed; flagged because the printed layout cannot show whether the marks were meant for the whole course."
+        },
+        {
+            "id": "M17",
+            "courses": [
+                "(program of study)"
+            ],
+            "what": "Not placed anywhere in the BSIT sample program of study: HCI102, WS101, WS102, IPT102, SP102.",
+            "handling": "Imported without placement."
+        }
+    ],
+    "alphabet_inferred_cells": [
+        {
+            "course": "CC101",
+            "it": "IT03",
+            "printed_page": 28,
+            "pdf_page": 28
+        },
+        {
+            "course": "CC101",
+            "it": "IT10",
+            "printed_page": 28,
+            "pdf_page": 28
+        },
+        {
+            "course": "CC101",
+            "it": "IT12",
+            "printed_page": 28,
+            "pdf_page": 28
+        },
+        {
+            "course": "CC101",
+            "it": "IT13",
+            "printed_page": 28,
+            "pdf_page": 28
+        },
+        {
+            "course": "CC102",
+            "it": "IT01",
+            "printed_page": 28,
+            "pdf_page": 28
+        },
+        {
+            "course": "CC102",
+            "it": "IT07",
+            "printed_page": 28,
+            "pdf_page": 28
+        },
+        {
+            "course": "CC102",
+            "it": "IT09",
+            "printed_page": 28,
+            "pdf_page": 28
+        },
+        {
+            "course": "CC103",
+            "it": "IT10",
+            "printed_page": 28,
+            "pdf_page": 28
+        },
+        {
+            "course": "CC104",
+            "it": "IT01",
+            "printed_page": 29,
+            "pdf_page": 29
+        },
+        {
+            "course": "CC104",
+            "it": "IT07",
+            "printed_page": 29,
+            "pdf_page": 29
+        },
+        {
+            "course": "CC105",
+            "it": "IT10",
+            "printed_page": 29,
+            "pdf_page": 29
+        },
+        {
+            "course": "PF101",
+            "it": "IT06",
+            "printed_page": 30,
+            "pdf_page": 30
+        },
+        {
+            "course": "PF102",
+            "it": "IT06",
+            "printed_page": 30,
+            "pdf_page": 30
+        }
+    ],
+    "unreadable": [
+        {
+            "course": "CC101",
+            "it": "IT07",
+            "printed_page": 28,
+            "pdf_page": 28,
+            "reason": "bar with a small hook at the foot at 300 DPI (could be L); not a clean vertical bar",
+            "imported": false
+        },
+        {
+            "course": "CC101",
+            "it": "IT11",
+            "printed_page": 28,
+            "pdf_page": 28,
+            "reason": "bar with a flag at the top-left at 300 DPI (could be digit 1)",
+            "imported": false
+        },
+        {
+            "course": "CC103",
+            "it": "IT02",
+            "printed_page": 28,
+            "pdf_page": 28,
+            "reason": "flagged stroke at 300 DPI (could be digit 1)",
+            "imported": false
+        },
+        {
+            "course": "CC103",
+            "it": "IT05",
+            "printed_page": 28,
+            "pdf_page": 28,
+            "reason": "short flagged tick at 300 DPI; not a clean bar",
+            "imported": false
+        },
+        {
+            "course": "CC104",
+            "it": "IT09",
+            "printed_page": 29,
+            "pdf_page": 29,
+            "reason": "short mark with a dot/tick below (could be \"!\"); not a clean bar",
+            "imported": false
+        },
+        {
+            "course": "HCI101",
+            "it": "IT03",
+            "printed_page": 30,
+            "pdf_page": 30,
+            "reason": "broken stroke with a detached lower fragment (could be \"!\")",
+            "imported": false
+        },
+        {
+            "course": "HCI101",
+            "it": "IT04",
+            "printed_page": 30,
+            "pdf_page": 30,
+            "reason": "stroke with a left tick near the top (could be digit 1)",
+            "imported": false
+        },
+        {
+            "course": "HCI102",
+            "it": "IT08",
+            "printed_page": 30,
+            "pdf_page": 30,
+            "reason": "short stroke with a tick (could be \"!\" or digit 1)",
+            "imported": false
+        },
+        {
+            "course": "CAP101",
+            "it": "IT13",
+            "printed_page": 33,
+            "pdf_page": 33,
+            "reason": "D-like mark clipped by the right cell border; letter cannot be classified",
+            "imported": false
+        }
+    ],
+    "counts": {
+        "courses_total": 30,
+        "courses_in_map": 29,
+        "courses_list_only": 1,
+        "courses_with_placement": 25,
+        "courses_without_placement": 5,
+        "learning_outcomes": 70,
+        "mapped_cells_importable": 184,
+        "cells_confident": 171,
+        "cells_E": 126,
+        "cells_D": 45,
+        "cells_alphabet_inferred_I": 13,
+        "cells_unreadable": 9
+    },
+    "passes": {
+        "pass1": "Pages rendered at 2.5x (approx. 240 DPI) and read cell by cell; 22 candidate glyphs (21 bars + 1 clipped D) flagged.",
+        "pass2": "Pages 28-34 re-rendered at 300 DPI and the IT columns cropped; every row re-read independently and compared with pass 1.",
+        "differences": "No difference in any E or D cell or in any blank cell. Of 22 flagged glyphs, 13 were confirmed as clean bars (alphabet-inferred I) and 9 were downgraded to UNREADABLE after the 300 DPI view (pass 1 had provisionally read all 22 as I/D)."
+    },
+    "checks": {
+        "units_vs_list": "All 26 courses that appear in both the list and the map have equal units except PRAC101 (list 6, map 3) and HCI102 (blank on the list, 3 in the map).",
+        "lo_numbering": "LO numbering is continuous (LO1..LOn) in every course; 70 LOs in 29 courses.",
+        "it_columns": "IT01-IT13 header read on p.28; every IT column has at least one mark in the imported set.",
+        "program_of_study_units": "Per-semester unit totals from the placements (6, 9, 9, 12, 12, 9, 6, 6, 9 = 78) match the printed IT-unit row where legible."
+    }
+}
