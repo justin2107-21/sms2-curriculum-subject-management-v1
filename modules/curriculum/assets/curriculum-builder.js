@@ -884,7 +884,7 @@
                         ? summary.count + ' Subjects · ' + ui.formatUnits(summary.cents / 100) + ' Units'
                         : 'Summary unavailable';
                     return '<article class="version-card"><div><strong class="record-code">' + ui.escapeHtml(version.version_label) +
-                        '</strong><p class="version-card-summary">' + ui.escapeHtml(summaryText) + '</p></div><div class="version-card-actions">' +
+                        '</strong><p class="version-card-summary">' + ui.escapeHtml(summaryText) + '</p>' + (version.record_source ? '<p class="version-card-summary"><strong>CHED CMO 25 s.2015 sample - reference, not BCP data</strong></p>' : '') + '</div><div class="version-card-actions">' +
                         ui.statusBadge(version.status) + (permissions.updateCurricula
                             ? '<button type="button" class="view-button" data-rename-version-id="' + Number(version.id) +
                                 '" data-version-label="' + ui.escapeHtml(version.version_label) + '"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</button>'

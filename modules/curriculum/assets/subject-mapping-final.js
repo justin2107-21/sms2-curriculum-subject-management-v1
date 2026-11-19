@@ -223,7 +223,7 @@
         showPanelState(el('outcomeMatrix'), 'Select a BSIT curriculum version to view its recorded outcome mappings.');
         if (['outcomes', 'course'].includes(state.currentTab)) loadOutcomes();
         state.matrix = null; state.loaded = false; state.reviewLoaded = false; state.allMappings = []; state.requirements = []; state.relationshipRequest = null; state.relationshipsLoaded = false; state.requirementError = '';
-        state.mappings.clear(); state.detailRequest++;
+        state.mappings.clear(); state.detailRequest++; setSampleBanner(null);
         detailsModal?.close();
         state.selectedMapping = null;
         updateContextMessage();
@@ -473,13 +473,20 @@
     });
     const placementView = window.CurriculumPlacementView;
     const matrixView = window.SubjectMappingMatrix;
+    // Page-level label for the CHED CMO 25 s.2015 sample reference (shown on every tab while that version is selected).
+    function setSampleBanner(sample) {
+        const banner = el('mappingSampleBanner'); if (!banner) return;
+        if (!sample) { banner.hidden = true; banner.textContent = ''; return; }
+        banner.innerHTML = '<p><strong>' + esc(sample.label) + '</strong></p><p>' + esc(sample.alignment_note) + ' ' + esc(sample.level_label) + '. Read-only.</p>';
+        banner.hidden = false;
+    }
     const emptyBox = (title, hint) => '<div class="csms-empty"><i class="fa-solid fa-table-list" aria-hidden="true"></i><strong>' + esc(title) + '</strong>' + (hint ? '<span>' + esc(hint) + '</span>' : '') + '</div>';
     async function loadMatrix(version, request) {
         state.matrix = { status: 'loading' };
         try {
             const data = await ui.fetchJson(api.outcomes, { action: 'workspace', curriculum_version_id: version });
             if (request !== state.mapRequest) return;
-            state.matrix = { status: 'ready', editable: permission.manageOutcomes && Boolean(data.context && data.context.editable), outcomes: arr(data.outcomes), rows: arr(data.placements).map(p => ({ ...p, id: p.placement_id })), index: matrixView.index(data.mappings), mappings: arr(data.mappings), sample: data.sample || null };
+            state.matrix = { status: 'ready', editable: permission.manageOutcomes && Boolean(data.context && data.context.editable), outcomes: arr(data.outcomes), rows: arr(data.placements).map(p => ({ ...p, id: p.placement_id })), index: matrixView.index(data.mappings), mappings: arr(data.mappings), sample: data.sample || null }; setSampleBanner(data.sample || null);
         } catch (error) {
             if (request !== state.mapRequest) return;
             state.matrix = /only for BSIT/i.test(error.message || '') ? { status: 'nocatalog' } : { status: 'error', message: error.message || 'Outcome mappings could not be loaded.' };
