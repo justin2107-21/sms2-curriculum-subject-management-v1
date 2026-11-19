@@ -53,6 +53,24 @@ try {
         }
     }
     echo "Startup migrations: completed and verified.\n";
+    // Optional, opt-in: load the labelled CHED CMO 25 s.2015 sample reference. Idempotent, one transaction,
+    // rolled back on any failure; a failure stops startup exactly like a failed migration.
+    if (getenv('CSMS_IMPORT_CMO25_SAMPLE')==='1') {
+        $stage='CHED CMO 25 sample import';
+        $process=proc_open([PHP_BINARY,__DIR__.'/seeds/import_cmo25_sample.php','--confirm-database='.$confirmed],
+            [0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
+        if (!is_resource($process)) { throw new RuntimeException('Import process unavailable.'); }
+        fclose($pipes[0]);$importOut=stream_get_contents($pipes[1]);fclose($pipes[1]);
+        $importErr=stream_get_contents($pipes[2]);fclose($pipes[2]);
+        $importCode=proc_close($process);
+        // Only the importer's own fixed log lines are forwarded: no connection values, SQL or stack traces.
+        foreach ([[$importOut,STDOUT],[$importErr,STDERR]] as [$text,$target]) {
+            foreach (preg_split('/\R/',$text) as $line) {
+                if (preg_match('/^\[cmo25-import\] [A-Za-z0-9 ,.:=()_\-]{1,300}$/D',$line)) { fwrite($target,$line.PHP_EOL); }
+            }
+        }
+        if ($importCode!==0) { throw new RuntimeException('CHED sample import failed.'); }
+    }
 } catch (Throwable $error) {
     fwrite(STDERR,'Startup migrations failed at '.$stage.'; Apache will not start. Inspect the migration journal before retrying.'.PHP_EOL);
     exit(1);
