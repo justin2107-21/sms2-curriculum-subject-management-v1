@@ -9,7 +9,7 @@ declare(strict_types=1);
  * All course data comes from docs/source-data/ched-cmo25-2015-bsit-sample-map.json; nothing is hardcoded here.
  * Idempotent, one transaction, refuses on any source mismatch, never changes BCP-owned rows.
  *
- *   CSMS_CMO25_IMPORT_ACTOR=<existing admin username> php database/seeds/import_cmo25_sample.php --confirm-database=<name>
+ *   CSMS_CMO25_IMPORT_ACTOR=<existing super admin username> php database/seeds/import_cmo25_sample.php --confirm-database=<name>
  * Exit codes: 0 imported or already imported (no-op), 1 failed (rolled back), 2 blocked before any write.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -24,7 +24,7 @@ foreach ($argv as $arg) if (str_starts_with($arg, '--confirm-database=')) $confi
 $config = csms_database_config();
 if ($confirm === null || $confirm === '' || $confirm !== $config['database']) cmo25_block('--confirm-database must equal the configured database.');
 $actorName = getenv('CSMS_CMO25_IMPORT_ACTOR');
-if (!is_string($actorName) || trim($actorName) === '') cmo25_block('CSMS_CMO25_IMPORT_ACTOR (an existing admin username) is required.');
+if (!is_string($actorName) || trim($actorName) === '') cmo25_block('CSMS_CMO25_IMPORT_ACTOR (an existing super admin username) is required.');
 
 $root = dirname(__DIR__, 2);
 $jsonPath = $root . '/docs/source-data/ched-cmo25-2015-bsit-sample-map.json';
@@ -96,8 +96,9 @@ try {
     }
     if (array_keys($catalog) !== $itColumns) cmo25_block('The protected outcome catalog (IT01-IT13) is missing or differs; run database/seeds/load_ched_bsit_outcomes.php first.');
 
-    $actor = $q("SELECT id FROM users WHERE username=? AND is_active=1 AND role='admin'", 's', [trim($actorName)]);
-    if (count($actor) !== 1) cmo25_block('CSMS_CMO25_IMPORT_ACTOR does not name exactly one active admin account.');
+    // Authorization comes from RBAC role membership, never from users.role.
+    $actor = $q('SELECT DISTINCT u.id FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id WHERE u.username=? AND u.is_active=1 AND r.name=\'super_admin\'', 's', [trim($actorName)]);
+    if (count($actor) !== 1) cmo25_block('CSMS_CMO25_IMPORT_ACTOR does not name exactly one active super admin account.');
     $actorId = (int)$actor[0]['id'];
 
     $curricula = $q('SELECT c.id FROM curricula c JOIN academic_programs p ON p.id=c.academic_program_id WHERE p.program_code=? AND c.archived_at IS NULL', 's', [$target['program_code']]);

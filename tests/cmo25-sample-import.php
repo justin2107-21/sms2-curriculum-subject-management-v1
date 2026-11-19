@@ -5,7 +5,7 @@
 //
 // Part 1 (no database): no course data is hardcoded outside the source JSON and the importer's data file.
 // Part 2 (database): needs a DISPOSABLE clone named sms_db_cmo25_* with migration 034 applied and the sample imported:
-//   DB_NAME=sms_db_cmo25_x SMS_TEST_CONFIRM_DATABASE=sms_db_cmo25_x CSMS_CMO25_IMPORT_ACTOR=<admin> php tests/cmo25-sample-import.php
+//   DB_NAME=sms_db_cmo25_x SMS_TEST_CONFIRM_DATABASE=sms_db_cmo25_x CSMS_CMO25_IMPORT_ACTOR=<super admin> php tests/cmo25-sample-import.php
 // It never runs against sms_db; it refuses any other schema name.
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require_once __DIR__ . '/../shared/database_config.php';

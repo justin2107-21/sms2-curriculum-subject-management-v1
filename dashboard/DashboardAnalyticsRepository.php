@@ -179,7 +179,7 @@ final class DashboardAnalyticsRepository
         if (!isset($map[$series])) throw new InvalidArgumentException('Unknown activity series.');
         $from = $map[$series];
         [$where, $types, $params] = self::programClause($programId, 'c.academic_program_id');
-        // Runs that evaluated demo rules are not counted.
+        // Runs that evaluated non-production rules are not counted.
         if ($series === 'runs') $where .= ' AND NOT ' . ComplianceDemo::runIsDemo('x');
         return $this->rows(
             "SELECT DATE_FORMAT(x.created_at, '%Y-%m') AS month, COUNT(*) AS total
