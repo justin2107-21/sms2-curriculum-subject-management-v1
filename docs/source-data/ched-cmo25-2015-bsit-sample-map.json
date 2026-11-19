@@ -11,6 +11,13 @@
         "label": "CHED CMO 25 s.2015 sample - reference, not BCP data",
         "nature": "sample curriculum, not BCP data"
     },
+    "target": {
+        "program_code": "BSIT",
+        "version_label": "CHED CMO 25 s.2015 Sample (Reference)",
+        "record_source": "cmo25_2015_sample",
+        "subject_code_prefix": "CMO25-",
+        "catalog_source_key": "CHED-CMO-25-2015-BSIT"
+    },
     "page_offset": {
         "printed_minus_pdf": 0,
         "note": "Printed page numbers equal PDF page numbers. Verified on pdf pages 17,18,19,20,21,24,26,27,28,29,30,31,32,33,34. Every row records both numbers (identical)."
@@ -99,6 +106,8 @@
             "title_map": "Introduction to Computing",
             "title_list": "Introduction to Computing",
             "prerequisite_printed": "None",
+            "prerequisite_kind": "none",
+            "prerequisite_codes": [],
             "units_map": 3,
             "units_list": 3,
             "list_section": "professional",
@@ -170,6 +179,8 @@
             "title_map": "Computer Programming 1",
             "title_list": "Computer Programming 1",
             "prerequisite_printed": "None",
+            "prerequisite_kind": "none",
+            "prerequisite_codes": [],
             "units_map": 3,
             "units_list": 3,
             "list_section": "professional",
@@ -232,6 +243,10 @@
             "title_map": "Computer Programming2",
             "title_list": "Computer Programming 2",
             "prerequisite_printed": "CC102",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "CC102"
+            ],
             "units_map": 3,
             "units_list": 3,
             "list_section": "professional",
@@ -305,6 +320,10 @@
             "title_map": "Data Structures and Algorithms",
             "title_list": "Data Structures and Algorithms",
             "prerequisite_printed": "CC103",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "CC103"
+            ],
             "units_map": 3,
             "units_list": 3,
             "list_section": "professional",
@@ -362,6 +381,10 @@
             "title_map": "Information Management",
             "title_list": "Information Management",
             "prerequisite_printed": "CC103",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "CC103"
+            ],
             "units_map": 3,
             "units_list": 3,
             "list_section": "professional",
@@ -454,6 +477,10 @@
             "title_map": "Application Development and Emerging Technologies",
             "title_list": "Application Development and Emerging Technologies",
             "prerequisite_printed": "IM101",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "IM101"
+            ],
             "units_map": 3,
             "units_list": 3,
             "list_section": "professional",
@@ -535,6 +562,10 @@
             "title_map": "Quantitative Methods",
             "title_list": "Quantitative Methods (incl. Modeling & Simulation)",
             "prerequisite_printed": "MS101 and Statistics",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "MS101"
+            ],
             "units_map": 3,
             "units_list": 3,
             "list_section": "professional",
@@ -599,6 +630,10 @@
             "title_map": "Object-oriented Programming",
             "title_list": "Object-Oriented Programming",
             "prerequisite_printed": "CC103",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "CC103"
+            ],
             "units_map": 3,
             "units_list": 3,
             "list_section": "elective",
@@ -681,6 +716,10 @@
             "title_map": "Event-Driven Programming",
             "title_list": null,
             "prerequisite_printed": "CC104",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "CC104"
+            ],
             "units_map": 3,
             "units_list": null,
             "list_section": null,
@@ -759,6 +798,10 @@
             "title_map": "Introduction to Human Computer Interaction",
             "title_list": "Introduction to Human Computer Interaction",
             "prerequisite_printed": "CC102",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "CC102"
+            ],
             "units_map": 3,
             "units_list": 3,
             "list_section": "professional",
@@ -826,6 +869,8 @@
             "title_map": "Human and Computer Interaction 2",
             "title_list": "Human Computer Interaction 2",
             "prerequisite_printed": null,
+            "prerequisite_kind": "none",
+            "prerequisite_codes": [],
             "units_map": 3,
             "units_list": null,
             "list_section": "elective",
@@ -896,6 +941,10 @@
             "title_map": "ADVANCED Database Systems",
             "title_list": "Fundamentals of Database Systems",
             "prerequisite_printed": "CC105",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "CC105"
+            ],
             "units_map": 3,
             "units_list": 3,
             "list_section": "professional",
@@ -968,6 +1017,10 @@
             "title_map": "Platform Technologies",
             "title_list": "Platform Technologies",
             "prerequisite_printed": "CC103",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "CC103"
+            ],
             "units_map": 3,
             "units_list": 3,
             "list_section": "elective",
@@ -1044,6 +1097,10 @@
             "title_map": "Networking 1",
             "title_list": "Networking 1",
             "prerequisite_printed": "PT101",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "PT101"
+            ],
             "units_map": 3,
             "units_list": 3,
             "list_section": "professional",
@@ -1115,6 +1172,10 @@
             "title_map": "Networking 2",
             "title_list": "Networking 2",
             "prerequisite_printed": "NET101",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "NET101"
+            ],
             "units_map": 3,
             "units_list": 3,
             "list_section": "professional",
@@ -1201,6 +1262,11 @@
             "title_map": "Integrative Programming and Technologies 1",
             "title_list": "Integrative Programming and Technologies 1",
             "prerequisite_printed": "PF101 and PT101",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "PF101",
+                "PT101"
+            ],
             "units_map": 3,
             "units_list": 3,
             "list_section": "professional",
@@ -1282,6 +1348,10 @@
             "title_map": "Integrative Programming and Technologies 2",
             "title_list": "Integrative Programming Technologies 2",
             "prerequisite_printed": "IPT101",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "IPT101"
+            ],
             "units_map": 3,
             "units_list": 3,
             "list_section": "elective",
@@ -1342,6 +1412,10 @@
             "title_map": "Systems Integration and Architecture 1",
             "title_list": "Systems Integration and Architecture 1",
             "prerequisite_printed": "IPT101",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "IPT101"
+            ],
             "units_map": 3,
             "units_list": 3,
             "list_section": "professional",
@@ -1443,6 +1517,10 @@
             "title_map": "Systems Integration and Architecture 2",
             "title_list": "Systems Integration and Architecture 2",
             "prerequisite_printed": "SIA101",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "SIA101"
+            ],
             "units_map": 3,
             "units_list": 3,
             "list_section": "elective",
@@ -1544,6 +1622,8 @@
             "title_map": "Social and Professional Issues",
             "title_list": "Social and Professional Issues",
             "prerequisite_printed": "At least Junior Standing",
+            "prerequisite_kind": "standing",
+            "prerequisite_codes": [],
             "units_map": 3,
             "units_list": 3,
             "list_section": "professional",
@@ -1617,6 +1697,10 @@
             "title_map": "Social and Professional Issues 2",
             "title_list": null,
             "prerequisite_printed": "SP101",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "SP101"
+            ],
             "units_map": 3,
             "units_list": null,
             "list_section": null,
@@ -1688,6 +1772,10 @@
             "title_map": "Information Assurance and Security 1",
             "title_list": "Information Assurance and Security 1",
             "prerequisite_printed": "SIA101",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "SIA101"
+            ],
             "units_map": 3,
             "units_list": 3,
             "list_section": "professional",
@@ -1764,6 +1852,10 @@
             "title_map": "Information Assurance and Security 2",
             "title_list": "Information Assurance and Security 2",
             "prerequisite_printed": "IAS101",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "IAS101"
+            ],
             "units_map": 3,
             "units_list": 3,
             "list_section": "professional",
@@ -1845,6 +1937,8 @@
             "title_map": "Web Systems and Technologies 1",
             "title_list": "Web Systems and Technologies",
             "prerequisite_printed": null,
+            "prerequisite_kind": "none",
+            "prerequisite_codes": [],
             "units_map": 3,
             "units_list": 3,
             "list_section": "elective",
@@ -1920,6 +2014,10 @@
             "title_map": "Web Systems and Technologies 2",
             "title_list": null,
             "prerequisite_printed": "WS101",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "WS101"
+            ],
             "units_map": 3,
             "units_list": null,
             "list_section": null,
@@ -2004,6 +2102,11 @@
             "title_map": "Capstone Project and Research 1",
             "title_list": "Capstone Project and Research 1",
             "prerequisite_printed": "IAS101 CC106",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "IAS101",
+                "CC106"
+            ],
             "units_map": 3,
             "units_list": 3,
             "list_section": "professional",
@@ -2105,6 +2208,10 @@
             "title_map": "Capstone Project and Research 2",
             "title_list": "Capstone Project and Research 2",
             "prerequisite_printed": "CAP101",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "CAP101"
+            ],
             "units_map": 3,
             "units_list": 3,
             "list_section": "professional",
@@ -2213,6 +2320,10 @@
             "title_map": "Systems Administration and Maintenance",
             "title_list": "Systems Administration and Maintenance",
             "prerequisite_printed": "IAS102",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "IAS102"
+            ],
             "units_map": 3,
             "units_list": 3,
             "list_section": "professional",
@@ -2293,6 +2404,11 @@
             "title_map": "Practicum",
             "title_list": "Practicum",
             "prerequisite_printed": "IAS 101 CC 106",
+            "prerequisite_kind": "course",
+            "prerequisite_codes": [
+                "IAS101",
+                "CC106"
+            ],
             "units_map": 3,
             "units_list": 6,
             "list_section": "professional",
@@ -2401,6 +2517,8 @@
             "title_map": null,
             "title_list": "Discrete Mathematics",
             "prerequisite_printed": null,
+            "prerequisite_kind": "none",
+            "prerequisite_codes": [],
             "units_map": null,
             "units_list": 3,
             "list_section": "professional",

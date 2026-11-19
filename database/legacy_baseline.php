@@ -55,6 +55,13 @@ function csms_legacy_baseline_declared_changes(): array
             'checksum' => 'cc8f1eb4a0ac313566999efa816108d8b39af70b38270cf3e664482e195eaa45',
             'indexes' => ['subject_equivalencies' => ['idx_subject_equivalencies_list']],
         ],
+        '034_cmo25_reference_import_support.sql' => [
+            'checksum' => '75e160e9a0fec3ce1e36bf85e62a3893401893b015133b21ecdcb5dd8310065f',
+            'columns' => ['subjects' => [
+                'record_source' => ['COLUMN_TYPE' => 'varchar(40)', 'IS_NULLABLE' => 'YES', 'COLUMN_DEFAULT' => 'NULL'],
+            ]],
+            'indexes' => ['subjects' => ['idx_subjects_record_source']],
+        ],
     ];
 }
 
