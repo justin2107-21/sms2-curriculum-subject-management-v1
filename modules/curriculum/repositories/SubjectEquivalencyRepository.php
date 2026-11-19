@@ -359,7 +359,7 @@ class SubjectEquivalencyRepository
         $summary['programs'] = $programCount;
         $summary['hidden_placements'] = 0;
         if ($scopeSql !== '') {
-            $allStmt = RepositoryQuery::execute($this->db, 'SELECT COUNT(*) AS total FROM curriculum_version_subjects WHERE subject_id = ?', 'i', [$subjectId]);
+            $allStmt = RepositoryQuery::execute($this->db, 'SELECT COUNT(*) AS total FROM curriculum_version_subjects AS all_placements INNER JOIN curriculum_versions AS all_versions ON all_versions.id = all_placements.curriculum_version_id WHERE all_placements.subject_id = ? AND all_versions.record_source IS NULL', 'i', [$subjectId]);
             $summary['hidden_placements'] = max(0, (int)$allStmt->get_result()->fetch_assoc()['total'] - $summary['placements']);
             $allStmt->close();
         }

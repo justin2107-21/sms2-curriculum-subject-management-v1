@@ -396,8 +396,9 @@ class SubjectOfferingHistoryRepository
      */
     private function reportedScope(string $alias): string
     {
+        // Unrestricted readers see every reported offering; only restricted readers are limited to placements in their scope.
+        if (CurriculumReadScope::sqlIncludingSample('rv') === '') return '';
         $scope = CurriculumReadScope::sql('rv');
-        if ($scope === '') return '';
         return " AND EXISTS (SELECT 1 FROM curriculum_version_subjects rp
                     INNER JOIN curriculum_versions rv ON rv.id = rp.curriculum_version_id
                     INNER JOIN curricula rc ON rc.id = rv.curriculum_id

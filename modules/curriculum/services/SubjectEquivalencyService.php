@@ -114,7 +114,7 @@ class SubjectEquivalencyService
                 'subject_id' => (int)$row['subject_id'], 'required_subject_id' => (int)$row['required_subject_id'],
                 'requirement_type' => $row['requirement_type'], 'versions' => $row['versions'],
             ], $this->equivalencies->requirementBetween($pair['subject_a_id'], $pair['subject_b_id'], $scope)),
-            'scope_restricted' => $scope !== '',
+            'scope_restricted' => CurriculumReadScope::sqlIncludingSample('versions') !== '',
             'existing_equivalency' => $this->equivalencies->findByPair($lowerId, $higherId),
         ];
     }
