@@ -52,7 +52,7 @@ class ProgramSubjectAssignmentRepository
         } else {
             $stmt = $this->db->prepare("SELECT COUNT(*) assigned_count FROM program_subject_assignments WHERE subject_id=? AND status='active'");
             $stmt->bind_param('i',$id);$stmt->execute();$record['assigned_count']=(int)$stmt->get_result()->fetch_assoc()['assigned_count'];$stmt->close();
-            $stmt = $this->db->prepare('SELECT COUNT(DISTINCT c.id) usage_count FROM curriculum_version_subjects cvs JOIN curriculum_versions v ON v.id=cvs.curriculum_version_id JOIN curricula c ON c.id=v.curriculum_id WHERE cvs.subject_id=?');
+            $stmt = $this->db->prepare('SELECT COUNT(DISTINCT c.id) usage_count FROM curriculum_version_subjects cvs JOIN curriculum_versions v ON v.id=cvs.curriculum_version_id JOIN curricula c ON c.id=v.curriculum_id WHERE cvs.subject_id=? AND v.record_source IS NULL');
             $stmt->bind_param('i',$id);$stmt->execute();$record['usage_count']=(int)$stmt->get_result()->fetch_assoc()['usage_count'];$stmt->close();
         }
         return $record;
@@ -78,7 +78,7 @@ class ProgramSubjectAssignmentRepository
         $sql = 'SELECT a.id,a.status AS assignment_status,a.created_at,' .
             'p.id academic_program_id,p.program_code,p.program_name,p.program_type,p.status program_status,' .
             's.id subject_id,s.subject_code,s.subject_title,s.units,s.status subject_status,' .
-            '(SELECT COUNT(DISTINCT c2.id) FROM curriculum_version_subjects cvs2 JOIN curriculum_versions v2 ON v2.id=cvs2.curriculum_version_id JOIN curricula c2 ON c2.id=v2.curriculum_id WHERE cvs2.subject_id=s.id AND c2.academic_program_id=p.id) curriculum_usage_count' .
+            '(SELECT COUNT(DISTINCT c2.id) FROM curriculum_version_subjects cvs2 JOIN curriculum_versions v2 ON v2.id=cvs2.curriculum_version_id JOIN curricula c2 ON c2.id=v2.curriculum_id WHERE cvs2.subject_id=s.id AND c2.academic_program_id=p.id AND v2.record_source IS NULL) curriculum_usage_count' .
             $joins . ' WHERE '.$where.' ORDER BY '.$order.' LIMIT ? OFFSET ?';
         $stmt = $this->db->prepare($sql); $stmt->bind_param('isssssii', $id, $status, $status, $search, $pattern, $pattern, $perPage, $offset);
         $stmt->execute(); $rows=$stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
@@ -246,7 +246,7 @@ class ProgramSubjectAssignmentRepository
                        COALESCE(SUM(EXISTS(SELECT 1 FROM curriculum_version_subjects cvs
                            JOIN curriculum_versions v ON v.id=cvs.curriculum_version_id
                            JOIN curricula c ON c.id=v.curriculum_id
-                           WHERE cvs.subject_id=a.subject_id AND c.academic_program_id=a.academic_program_id)),0) mapped_count
+                           WHERE cvs.subject_id=a.subject_id AND c.academic_program_id=a.academic_program_id AND v.record_source IS NULL)),0) mapped_count
                 FROM program_subject_assignments a WHERE a.status='active' AND $contextColumn=?";
         $stmt=$this->db->prepare($sql);$stmt->bind_param('i',$id);$stmt->execute();$facts=$stmt->get_result()->fetch_assoc();$stmt->close();
         $facts['assignment_count']=(int)$facts['assignment_count'];$facts['mapped_count']=(int)$facts['mapped_count'];
@@ -261,7 +261,7 @@ class ProgramSubjectAssignmentRepository
     }
     public function placements(int $programId, int $subjectId): array
     {
-        $sql='SELECT c.curriculum_code,curriculum_versions.version_label,curriculum_versions.effective_academic_year,cvs.year_level,cvs.semester FROM curriculum_version_subjects cvs JOIN curriculum_versions ON curriculum_versions.id=cvs.curriculum_version_id JOIN curricula c ON c.id=curriculum_versions.curriculum_id WHERE c.academic_program_id=? AND cvs.subject_id=? ORDER BY c.curriculum_code,curriculum_versions.version_label,cvs.year_level,cvs.semester';
+        $sql='SELECT c.curriculum_code,curriculum_versions.version_label,curriculum_versions.effective_academic_year,cvs.year_level,cvs.semester FROM curriculum_version_subjects cvs JOIN curriculum_versions ON curriculum_versions.id=cvs.curriculum_version_id JOIN curricula c ON c.id=curriculum_versions.curriculum_id WHERE curriculum_versions.record_source IS NULL AND c.academic_program_id=? AND cvs.subject_id=? ORDER BY c.curriculum_code,curriculum_versions.version_label,cvs.year_level,cvs.semester';
         $stmt=$this->db->prepare($sql);$stmt->bind_param('ii',$programId,$subjectId);$stmt->execute();$rows=$stmt->get_result()->fetch_all(MYSQLI_ASSOC);$stmt->close();return $rows;
     }
     public function lockSubject(int $subjectId): void

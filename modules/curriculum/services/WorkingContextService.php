@@ -236,7 +236,7 @@ class WorkingContextService
         if ($program !== null) { $where[] = 'c.academic_program_id = ?'; $types .= 'i'; $params[] = $program; }
         $stmt = RepositoryQuery::execute($this->db,
             'SELECT v.id FROM curriculum_versions v JOIN curricula c ON c.id = v.curriculum_id
-             WHERE ' . implode(' AND ', $where) . "
+             WHERE v.record_source IS NULL AND ' . implode(' AND ', $where) . "
              ORDER BY (v.status = 'active') DESC, v.updated_at DESC, v.id DESC LIMIT 25", $types, $params);
         $ids = array_map('intval', array_column($stmt->get_result()->fetch_all(MYSQLI_NUM), 0));
         $stmt->close();
@@ -250,7 +250,7 @@ class WorkingContextService
              FROM curriculum_versions v
              JOIN curricula c ON c.id = v.curriculum_id
              JOIN academic_programs p ON p.id = c.academic_program_id
-             WHERE v.status = 'active' AND p.status = 'active'
+             WHERE v.status = 'active' AND p.status = 'active' AND v.record_source IS NULL
              ORDER BY v.updated_at DESC, p.program_code ASC, v.id DESC LIMIT 1");
         $row = $stmt->get_result()->fetch_row();
         $stmt->close();

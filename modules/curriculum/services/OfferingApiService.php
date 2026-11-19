@@ -109,14 +109,14 @@ final class OfferingApiService
             if ($error) { $reject($error[0], $error[1]); continue; }
             if (isset($seen[$item['external_id']])) { $reject('duplicate_in_request', 'external_id'); continue; }
             $seen[$item['external_id']] = true;
-            $subject = $this->row('SELECT id, subject_code, status, archived_at FROM subjects WHERE subject_code = ?', 's', [$item['subject_code']]);
+            $subject = $this->row('SELECT id, subject_code, status, archived_at FROM subjects WHERE subject_code = ? AND record_source IS NULL', 's', [$item['subject_code']]);
             if (!$subject) { $reject('unknown_subject', 'subject_code', $item['subject_code']); continue; }
             $program = $this->row('SELECT id, program_code, status FROM academic_programs WHERE program_code = ?', 's', [$item['program_code']]);
             if (!$program) { $reject('unknown_program', 'program_code', $item['program_code']); continue; }
             $flags = [];
             if ($subject['status'] !== 'active' || $subject['archived_at'] !== null) $flags[] = 'subject_inactive';
             if ($program['status'] !== 'active') $flags[] = 'program_inactive';
-            if (!$this->row('SELECT 1 AS x FROM curriculum_version_subjects cvs JOIN curriculum_versions v ON v.id = cvs.curriculum_version_id JOIN curricula c ON c.id = v.curriculum_id WHERE cvs.subject_id = ? AND c.academic_program_id = ? LIMIT 1', 'ii', [(int)$subject['id'], (int)$program['id']])) $flags[] = 'not_in_program_curriculum';
+            if (!$this->row('SELECT 1 AS x FROM curriculum_version_subjects cvs JOIN curriculum_versions v ON v.id = cvs.curriculum_version_id JOIN curricula c ON c.id = v.curriculum_id WHERE cvs.subject_id = ? AND c.academic_program_id = ? AND v.record_source IS NULL LIMIT 1', 'ii', [(int)$subject['id'], (int)$program['id']])) $flags[] = 'not_in_program_curriculum';
             $hash = $this->canonicalHash($item);
             $outcome = $this->upsert($clientId, $source, $item, (int)$subject['id'], $subject['subject_code'], (int)$program['id'], $program['program_code'], $flags, $hash);
             if ($outcome['result'] === 'stale') { $reject('stale', 'reported_at'); continue; }

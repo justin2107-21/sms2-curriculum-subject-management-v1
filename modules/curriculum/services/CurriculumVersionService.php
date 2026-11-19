@@ -37,7 +37,7 @@ class CurriculumVersionService
         $version = $stmt->get_result()->fetch_assoc();
         $stmt->close();
         if (!$version) throw new DomainNotFoundException('Curriculum version not found.');
-        $stmt = $this->db->prepare('SELECT COUNT(*) AS placements, COALESCE(SUM(s.units), 0) AS units FROM curriculum_version_subjects m JOIN subjects s ON s.id = m.subject_id WHERE m.curriculum_version_id = ?');
+        $stmt = $this->db->prepare('SELECT COUNT(*) AS placements, COALESCE(SUM(COALESCE(sn.units_snapshot, s.units)), 0) AS units FROM curriculum_version_subjects m JOIN subjects s ON s.id = m.subject_id JOIN curriculum_versions cv ON cv.id = m.curriculum_version_id LEFT JOIN curriculum_version_subject_snapshots sn ON sn.curriculum_version_subject_id = m.id AND cv.record_source IS NOT NULL WHERE m.curriculum_version_id = ?');
         $stmt->bind_param('i', $versionId);
         $stmt->execute();
         $placed = $stmt->get_result()->fetch_assoc();
@@ -128,7 +128,7 @@ class CurriculumVersionService
             throw new DomainValidationException('The selected curriculum does not belong to this program.');
         }
         $query = DomainValidator::listQuery($input, ['draft', 'active', 'archived']);
-        $query['scope_sql'] = CurriculumReadScope::sql('curriculum_versions');
+        $query['scope_sql'] = CurriculumReadScope::sqlIncludingSample('curriculum_versions');
         $result = $this->versions->paginateByCurriculum($curriculumId, $query);
         return ['versions' => $result['records'], 'pagination' => $result['pagination']];
     }

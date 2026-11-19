@@ -62,7 +62,7 @@ final class DashboardAnalyticsRepository
                     c.curriculum_code, c.curriculum_name, c.academic_program_id AS program_id,
                     p.program_code, p.program_name,
                     (SELECT COUNT(*) FROM curriculum_version_subjects AS pc WHERE pc.curriculum_version_id = v.id) AS placements
-             FROM curriculum_versions AS v
+             FROM (SELECT * FROM curriculum_versions WHERE record_source IS NULL) AS v
              JOIN curricula AS c ON c.id = v.curriculum_id
              JOIN academic_programs AS p ON p.id = c.academic_program_id
              WHERE $where
@@ -79,14 +79,14 @@ final class DashboardAnalyticsRepository
             "SELECT COUNT(DISTINCT c.id) AS curricula, COUNT(DISTINCT v.id) AS versions,
                     COUNT(DISTINCT CASE WHEN v.status = 'active' THEN v.id END) AS active_versions
              FROM curricula AS c
-             LEFT JOIN curriculum_versions AS v ON v.curriculum_id = c.id
+             LEFT JOIN (SELECT * FROM curriculum_versions WHERE record_source IS NULL) AS v ON v.curriculum_id = c.id
              WHERE $where",
             $types,
             $params
         )[0] ?? [];
         $other = $this->rows(
             'SELECT (SELECT COUNT(*) FROM academic_programs) AS programs,
-                    (SELECT COUNT(*) FROM subjects) AS subjects,
+                    (SELECT COUNT(*) FROM subjects WHERE record_source IS NULL) AS subjects,
                     (SELECT COUNT(*) FROM curriculum_elective_groups) AS elective_groups,
                     (SELECT COUNT(*) FROM subject_equivalencies WHERE archived_at IS NULL) AS equivalencies'
         )[0] ?? [];
@@ -172,9 +172,9 @@ final class DashboardAnalyticsRepository
     public function monthly(string $series, ?int $programId, string $since): array
     {
         $map = [
-            'versions' => 'curriculum_versions AS x JOIN curricula AS c ON c.id = x.curriculum_id',
-            'placements' => 'curriculum_version_subjects AS x JOIN curriculum_versions AS v ON v.id = x.curriculum_version_id JOIN curricula AS c ON c.id = v.curriculum_id',
-            'runs' => 'compliance_validation_runs AS x JOIN curriculum_versions AS v ON v.id = x.curriculum_version_id JOIN curricula AS c ON c.id = v.curriculum_id',
+            'versions' => '(SELECT * FROM curriculum_versions WHERE record_source IS NULL) AS x JOIN curricula AS c ON c.id = x.curriculum_id',
+            'placements' => 'curriculum_version_subjects AS x JOIN (SELECT * FROM curriculum_versions WHERE record_source IS NULL) AS v ON v.id = x.curriculum_version_id JOIN curricula AS c ON c.id = v.curriculum_id',
+            'runs' => 'compliance_validation_runs AS x JOIN (SELECT * FROM curriculum_versions WHERE record_source IS NULL) AS v ON v.id = x.curriculum_version_id JOIN curricula AS c ON c.id = v.curriculum_id',
         ];
         if (!isset($map[$series])) throw new InvalidArgumentException('Unknown activity series.');
         $from = $map[$series];
@@ -270,7 +270,7 @@ final class DashboardAnalyticsRepository
     {
         return array_map('intval', $this->rows(
             "SELECT (SELECT COUNT(*) FROM curriculum_version_review_events) AS events,
-                    (SELECT COUNT(*) FROM curriculum_versions WHERE review_status <> 'not_started') AS versions_in_workflow,
+                    (SELECT COUNT(*) FROM curriculum_versions WHERE review_status <> 'not_started' AND record_source IS NULL) AS versions_in_workflow,
                     (SELECT COUNT(*) FROM curriculum_version_personnel WHERE is_active = 1) AS personnel"
         )[0] ?? []);
     }
@@ -281,7 +281,7 @@ final class DashboardAnalyticsRepository
         return $this->rows(
             "SELECT DATE_FORMAT(e.created_at, '%Y-%m') AS month, e.action, COUNT(*) AS total
              FROM curriculum_version_review_events AS e
-             JOIN curriculum_versions AS v ON v.id = e.curriculum_version_id
+             JOIN (SELECT * FROM curriculum_versions WHERE record_source IS NULL) AS v ON v.id = e.curriculum_version_id
              JOIN curricula AS c ON c.id = v.curriculum_id
              WHERE $where AND e.created_at >= ? AND e.action IN ('submit', 'approve', 'return')
              GROUP BY DATE_FORMAT(e.created_at, '%Y-%m'), e.action",
@@ -297,7 +297,7 @@ final class DashboardAnalyticsRepository
         return $this->rows(
             "SELECT DISTINCT v.id, v.version_label, v.updated_at, c.curriculum_code, p.program_code, pr.responsibility
              FROM curriculum_version_personnel AS pr
-             JOIN curriculum_versions AS v ON v.id = pr.curriculum_version_id
+             JOIN (SELECT * FROM curriculum_versions WHERE record_source IS NULL) AS v ON v.id = pr.curriculum_version_id
              JOIN curricula AS c ON c.id = v.curriculum_id
              JOIN academic_programs AS p ON p.id = c.academic_program_id
              WHERE pr.user_id = ? AND pr.is_active = 1 AND pr.responsibility IN ('reviewer', 'approver')
@@ -316,7 +316,7 @@ final class DashboardAnalyticsRepository
             "SELECT v.id, v.version_label, v.updated_at, c.curriculum_code, c.curriculum_name, p.program_code,
                     (SELECT COUNT(*) FROM curriculum_version_subjects AS m WHERE m.curriculum_version_id = v.id) AS placements,
                     (SELECT COUNT(*) FROM compliance_validation_runs AS r WHERE r.curriculum_version_id = v.id AND NOT " . ComplianceDemo::runIsDemo('r') . ") AS runs
-             FROM curriculum_versions AS v
+             FROM (SELECT * FROM curriculum_versions WHERE record_source IS NULL) AS v
              JOIN curricula AS c ON c.id = v.curriculum_id
              JOIN academic_programs AS p ON p.id = c.academic_program_id
              WHERE v.created_by = ? AND v.status = 'draft' AND $where
@@ -336,7 +336,7 @@ final class DashboardAnalyticsRepository
              FROM compliance_validation_runs AS r
              JOIN (SELECT curriculum_version_id, MAX(id) AS id FROM compliance_validation_runs WHERE NOT " . ComplianceDemo::runIsDemo('compliance_validation_runs') . "
                    GROUP BY curriculum_version_id) AS latest ON latest.id = r.id
-             JOIN curriculum_versions AS v ON v.id = r.curriculum_version_id
+             JOIN (SELECT * FROM curriculum_versions WHERE record_source IS NULL) AS v ON v.id = r.curriculum_version_id
              JOIN curricula AS c ON c.id = v.curriculum_id
              JOIN academic_programs AS p ON p.id = c.academic_program_id
              WHERE r.failed_count > 0 AND v.status <> 'archived' AND $where
@@ -355,7 +355,7 @@ final class DashboardAnalyticsRepository
              FROM compliance_validation_runs AS r
              JOIN (SELECT curriculum_version_id, MAX(id) AS id FROM compliance_validation_runs WHERE NOT " . ComplianceDemo::runIsDemo('compliance_validation_runs') . "
                    GROUP BY curriculum_version_id) AS latest ON latest.id = r.id
-             JOIN curriculum_versions AS v ON v.id = r.curriculum_version_id
+             JOIN (SELECT * FROM curriculum_versions WHERE record_source IS NULL) AS v ON v.id = r.curriculum_version_id
              JOIN curricula AS c ON c.id = v.curriculum_id
              WHERE r.failed_count > 0 AND v.status <> 'archived' AND $where",
             $types,
@@ -369,7 +369,7 @@ final class DashboardAnalyticsRepository
         return $this->rows(
             "SELECT v.id, v.version_label, v.effective_academic_year, v.updated_at,
                     c.curriculum_code, c.curriculum_name, p.program_code
-             FROM curriculum_versions AS v
+             FROM (SELECT * FROM curriculum_versions WHERE record_source IS NULL) AS v
              JOIN curricula AS c ON c.id = v.curriculum_id
              JOIN academic_programs AS p ON p.id = c.academic_program_id
              WHERE v.status = 'active' AND $where
@@ -444,7 +444,7 @@ final class DashboardAnalyticsRepository
         return $this->rows(
             "SELECT e.curriculum_version_id AS version_id, e.action, e.created_at
              FROM curriculum_version_review_events AS e
-             JOIN curriculum_versions AS v ON v.id = e.curriculum_version_id
+             JOIN (SELECT * FROM curriculum_versions WHERE record_source IS NULL) AS v ON v.id = e.curriculum_version_id
              JOIN curricula AS c ON c.id = v.curriculum_id
              WHERE $where AND e.created_at >= ? AND e.action IN ('submit', 'approve', 'return')
              ORDER BY e.id", $types . 's', [...$params, $since]);
@@ -456,7 +456,7 @@ final class DashboardAnalyticsRepository
         [$where, $types, $params] = self::programClause($programId, 'c.academic_program_id');
         return $this->rows(
             "SELECT v.id, v.version_label, c.curriculum_code, p.program_code, e.created_at AS submitted_at, u.username, u.first_name, u.last_name
-             FROM curriculum_versions AS v
+             FROM (SELECT * FROM curriculum_versions WHERE record_source IS NULL) AS v
              JOIN curricula AS c ON c.id = v.curriculum_id
              JOIN academic_programs AS p ON p.id = c.academic_program_id
              JOIN curriculum_version_review_events AS e ON e.id = (SELECT MAX(s.id) FROM curriculum_version_review_events AS s WHERE s.curriculum_version_id = v.id AND s.action = 'submit')
@@ -471,7 +471,7 @@ final class DashboardAnalyticsRepository
         return $this->rows(
             "SELECT e.action, e.comments, e.created_at, v.version_label, c.curriculum_code, p.program_code
              FROM curriculum_version_review_events AS e
-             JOIN curriculum_versions AS v ON v.id = e.curriculum_version_id
+             JOIN (SELECT * FROM curriculum_versions WHERE record_source IS NULL) AS v ON v.id = e.curriculum_version_id
              JOIN curricula AS c ON c.id = v.curriculum_id
              JOIN academic_programs AS p ON p.id = c.academic_program_id
              WHERE e.actor_user_id = ? AND e.action IN ('approve', 'return') AND $where
@@ -484,7 +484,7 @@ final class DashboardAnalyticsRepository
         return $this->rows(
             "SELECT v.id, v.version_label, v.effective_academic_year, c.curriculum_code, p.program_code, e.created_at, u.username, u.first_name, u.last_name
              FROM curriculum_version_review_events AS e
-             JOIN curriculum_versions AS v ON v.id = e.curriculum_version_id AND v.review_status = 'approved'
+             JOIN (SELECT * FROM curriculum_versions WHERE record_source IS NULL) AS v ON v.id = e.curriculum_version_id AND v.review_status = 'approved'
              JOIN curricula AS c ON c.id = v.curriculum_id
              JOIN academic_programs AS p ON p.id = c.academic_program_id
              LEFT JOIN users AS u ON u.id = e.actor_user_id
@@ -500,7 +500,7 @@ final class DashboardAnalyticsRepository
             "SELECT a.created_at, JSON_UNQUOTE(JSON_EXTRACT(a.metadata_json, '$.version_label')) AS stored_label,
                     v.version_label, c.curriculum_code, p.program_code, u.username, u.first_name, u.last_name
              FROM audit_logs AS a
-             JOIN curriculum_versions AS v ON v.id = a.entity_id
+             JOIN (SELECT * FROM curriculum_versions WHERE record_source IS NULL) AS v ON v.id = a.entity_id
              JOIN curricula AS c ON c.id = v.curriculum_id
              JOIN academic_programs AS p ON p.id = c.academic_program_id
              LEFT JOIN users AS u ON u.id = a.user_id
@@ -519,7 +519,7 @@ final class DashboardAnalyticsRepository
                     (SELECT COUNT(*) FROM compliance_validation_runs AS r WHERE r.curriculum_version_id = v.id AND NOT " . ComplianceDemo::runIsDemo('r') . ") AS runs,
                     COALESCE((SELECT r.failed_count FROM compliance_validation_runs AS r WHERE r.curriculum_version_id = v.id AND NOT " . ComplianceDemo::runIsDemo('r') . " ORDER BY r.id DESC LIMIT 1), 0) AS failed_count,
                     (SELECT e.comments FROM curriculum_version_review_events AS e WHERE e.curriculum_version_id = v.id AND e.action = 'return' ORDER BY e.id DESC LIMIT 1) AS last_reason
-             FROM curriculum_versions AS v
+             FROM (SELECT * FROM curriculum_versions WHERE record_source IS NULL) AS v
              JOIN curricula AS c ON c.id = v.curriculum_id
              JOIN academic_programs AS p ON p.id = c.academic_program_id
              WHERE COALESCE((SELECT e.actor_user_id FROM curriculum_version_review_events AS e WHERE e.curriculum_version_id = v.id AND e.action = 'submit' ORDER BY e.id DESC LIMIT 1), v.created_by) = ?

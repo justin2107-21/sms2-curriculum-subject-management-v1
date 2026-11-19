@@ -23,8 +23,19 @@ final class CurriculumReadScope
         return $userId !== null && !user_can($userId, 'curriculum.view_unapproved');
     }
 
-    /** Constant SQL (no user input) limiting a versions alias for this user, or '' when unrestricted or outside a request. */
+    /**
+     * Constant SQL (no user input) for BCP-wide reads of a versions alias: it ALWAYS excludes the CHED CMO 25 sample
+     * reference (record_source) and adds this user's read scope. Never '' - callers append it with AND.
+     */
     public static function sql(string $alias, ?int $userId = null): string
+    {
+        $bcp = "$alias.record_source IS NULL";
+        $scope = self::sqlIncludingSample($alias, $userId);
+        return $scope === '' ? $bcp : "($bcp AND $scope)";
+    }
+
+    /** Read scope only: used solely by the version selector and Subject Mapping, where the labelled sample must stay visible. */
+    public static function sqlIncludingSample(string $alias, ?int $userId = null): string
     {
         $userId ??= function_exists('current_user_id') ? current_user_id() : null;
         if (!self::restricted($userId)) return '';

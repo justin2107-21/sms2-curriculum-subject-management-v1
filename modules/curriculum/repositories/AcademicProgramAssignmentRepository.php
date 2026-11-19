@@ -66,7 +66,7 @@ class AcademicProgramAssignmentRepository
                         ON usage_versions.id = usage_cvs.curriculum_version_id
                      INNER JOIN curricula AS usage_curricula
                         ON usage_curricula.id = usage_versions.curriculum_id
-                     WHERE usage_cvs.subject_id = cvs.subject_id) AS program_usage_count,
+                     WHERE usage_cvs.subject_id = cvs.subject_id AND usage_versions.record_source IS NULL) AS program_usage_count,
                     EXISTS(
                         SELECT 1 FROM curriculum_subject_requirements AS requirement_usage
                         WHERE requirement_usage.curriculum_version_id = cvs.curriculum_version_id
@@ -162,7 +162,8 @@ class AcademicProgramAssignmentRepository
 
     private function conditions(array $query, bool $includePlacementFilters = true): array
     {
-        $conditions = [];
+        // The CHED sample reference is never part of BCP program assignments.
+        $conditions = ['curriculum_versions.record_source IS NULL'];
         $types = '';
         $params = [];
 
