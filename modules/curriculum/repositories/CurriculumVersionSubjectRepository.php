@@ -89,10 +89,14 @@ class CurriculumVersionSubjectRepository
         $listParams[] = $pagination['offset'];
         $stmt = RepositoryQuery::execute(
             $this->db,
-            'SELECT curriculum_version_subjects.*, subjects.subject_code, subjects.subject_title,
-                    subjects.units, subjects.lecture_units, subjects.laboratory_units
+            'SELECT curriculum_version_subjects.*, COALESCE(ref_snap.subject_code_snapshot, subjects.subject_code) AS subject_code,
+                    COALESCE(ref_snap.subject_title_snapshot, subjects.subject_title) AS subject_title,
+                    COALESCE(ref_snap.units_snapshot, subjects.units) AS units, subjects.lecture_units, subjects.laboratory_units,
+                    ref_ver.record_source
              FROM curriculum_version_subjects
              INNER JOIN subjects ON subjects.id = curriculum_version_subjects.subject_id
+             INNER JOIN curriculum_versions AS ref_ver ON ref_ver.id = curriculum_version_subjects.curriculum_version_id
+             LEFT JOIN curriculum_version_subject_snapshots AS ref_snap ON ref_snap.curriculum_version_subject_id = curriculum_version_subjects.id AND ref_ver.record_source IS NOT NULL
              ' . $where . '
              ORDER BY ' . $searchOrder . 'curriculum_version_subjects.sequence_order IS NULL,
                       curriculum_version_subjects.sequence_order,
@@ -114,7 +118,8 @@ class CurriculumVersionSubjectRepository
             'SELECT cvs.id, cvs.curriculum_version_id, cvs.subject_id,
                     cvs.year_level, cvs.semester, cvs.sequence_order, cvs.is_required,
                     cvs.created_at, cvs.updated_at,
-                    subjects.subject_code, subjects.subject_title, subjects.units,
+                    COALESCE(ref_snap.subject_code_snapshot, subjects.subject_code) AS subject_code, COALESCE(ref_snap.subject_title_snapshot, subjects.subject_title) AS subject_title, COALESCE(ref_snap.units_snapshot, subjects.units) AS units,
+                    curriculum_versions.record_source,
                     curriculum_versions.version_label,
                     curriculum_versions.effective_academic_year,
                     curricula.id AS curriculum_id, curricula.curriculum_code,
@@ -126,6 +131,7 @@ class CurriculumVersionSubjectRepository
              INNER JOIN curriculum_versions ON curriculum_versions.id = cvs.curriculum_version_id
              INNER JOIN curricula ON curricula.id = curriculum_versions.curriculum_id
              INNER JOIN academic_programs ON academic_programs.id = curricula.academic_program_id
+             LEFT JOIN curriculum_version_subject_snapshots AS ref_snap ON ref_snap.curriculum_version_subject_id = cvs.id AND curriculum_versions.record_source IS NOT NULL
              WHERE cvs.id = ? LIMIT 1'
         );
         $stmt->bind_param('i', $id);
@@ -143,7 +149,8 @@ class CurriculumVersionSubjectRepository
                    INNER JOIN subjects ON subjects.id = cvs.subject_id
                    INNER JOIN curriculum_versions ON curriculum_versions.id = cvs.curriculum_version_id
                    INNER JOIN curricula ON curricula.id = curriculum_versions.curriculum_id
-                   INNER JOIN academic_programs ON academic_programs.id = curricula.academic_program_id';
+                   INNER JOIN academic_programs ON academic_programs.id = curricula.academic_program_id
+                   LEFT JOIN curriculum_version_subject_snapshots AS ref_snap ON ref_snap.curriculum_version_subject_id = cvs.id AND curriculum_versions.record_source IS NOT NULL';
 
         $countStmt = RepositoryQuery::execute(
             $this->db,
@@ -165,7 +172,8 @@ class CurriculumVersionSubjectRepository
             'SELECT cvs.id, cvs.curriculum_version_id, cvs.subject_id,
                     cvs.year_level, cvs.semester, cvs.sequence_order, cvs.is_required,
                     cvs.created_at, cvs.updated_at,
-                    subjects.subject_code, subjects.subject_title, subjects.units,
+                    COALESCE(ref_snap.subject_code_snapshot, subjects.subject_code) AS subject_code, COALESCE(ref_snap.subject_title_snapshot, subjects.subject_title) AS subject_title, COALESCE(ref_snap.units_snapshot, subjects.units) AS units,
+                    curriculum_versions.record_source,
                     curriculum_versions.version_label,
                     curriculum_versions.effective_academic_year,
                     curricula.id AS curriculum_id, curricula.curriculum_code,
@@ -278,7 +286,10 @@ class CurriculumVersionSubjectRepository
         $types = '';
         $params = [];
 
-        if (($readScope = CurriculumReadScope::sql('curriculum_versions')) !== '') {
+        $readScope = (($query['curriculum_version_id'] ?? null) !== null)
+            ? CurriculumReadScope::sqlIncludingSample('curriculum_versions')
+            : CurriculumReadScope::sql('curriculum_versions');
+        if ($readScope !== '') {
             $conditions[] = $readScope;
         }
         if (($query['subject_id'] ?? null) !== null) {

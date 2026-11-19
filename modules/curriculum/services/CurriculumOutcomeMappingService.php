@@ -4,6 +4,7 @@ require_once __DIR__ . '/../validators/DomainExceptions.php';
 require_once __DIR__ . '/../repositories/RepositoryQuery.php';
 require_once __DIR__ . '/CurriculumVersionEditPolicy.php';
 require_once __DIR__ . '/../../../shared/audit.php';
+require_once __DIR__ . '/../../../shared/ched_sample.php';
 
 /** Manual, version-placement-scoped graduate outcome associations. */
 final class CurriculumOutcomeMappingService
@@ -35,7 +36,7 @@ final class CurriculumOutcomeMappingService
         $this->db->query('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY');
         try {
             $context = $this->rows(
-                'SELECT v.id version_id,v.version_label,v.version_role,v.review_status,v.status,v.baseline_version_id,
+                'SELECT v.id version_id,v.version_label,v.version_role,v.record_source,v.review_status,v.status,v.baseline_version_id,
                         c.id curriculum_id,c.curriculum_name,c.academic_program_id,
                         p.program_code,p.program_name
                  FROM curriculum_versions v JOIN curricula c ON c.id=v.curriculum_id
@@ -57,17 +58,21 @@ final class CurriculumOutcomeMappingService
             );
             $placements = $this->rows(
                 'SELECT p.id placement_id,p.subject_id,p.year_level,p.semester,p.sequence_order,p.is_required,
-                        s.subject_code,s.subject_title,s.units,s.lecture_units,s.laboratory_units
+                        COALESCE(sn.subject_code_snapshot,s.subject_code) subject_code,COALESCE(sn.subject_title_snapshot,s.subject_title) subject_title,COALESCE(sn.units_snapshot,s.units) units,s.lecture_units,s.laboratory_units
                  FROM curriculum_version_subjects p JOIN subjects s ON s.id=p.subject_id
+                 JOIN curriculum_versions pv ON pv.id=p.curriculum_version_id
+                 LEFT JOIN curriculum_version_subject_snapshots sn ON sn.curriculum_version_subject_id=p.id AND pv.record_source IS NOT NULL
                  WHERE p.curriculum_version_id=? ORDER BY p.year_level,p.semester,p.sequence_order,s.subject_code,p.id', 'i', [$versionId]
             );
             $mappings = $this->rows(
-                'SELECT m.id,m.curriculum_version_subject_id placement_id,m.outcome_id,m.rationale,m.mapping_origin,
-                        m.inherited_from_mapping_id,m.created_by,m.created_at,o.outcome_code,s.subject_code,s.subject_title,
+                'SELECT m.id,m.curriculum_version_subject_id placement_id,m.outcome_id,m.rationale,m.level,m.mapping_origin,
+                        m.inherited_from_mapping_id,m.created_by,m.created_at,o.outcome_code,COALESCE(sn.subject_code_snapshot,s.subject_code) subject_code,COALESCE(sn.subject_title_snapshot,s.subject_title) subject_title,
                         p.year_level,p.semester,p.sequence_order
                  FROM curriculum_version_subject_outcomes m
                  JOIN curriculum_version_subjects p ON p.id=m.curriculum_version_subject_id AND p.curriculum_version_id=?
                  JOIN subjects s ON s.id=p.subject_id
+                 JOIN curriculum_versions pv ON pv.id=p.curriculum_version_id
+                 LEFT JOIN curriculum_version_subject_snapshots sn ON sn.curriculum_version_subject_id=p.id AND pv.record_source IS NOT NULL
                  JOIN curriculum_outcome_catalog o ON o.id=m.outcome_id AND o.source_key=?
                  ORDER BY o.source_order,p.year_level,p.semester,p.sequence_order,p.id', 'is', [$versionId, self::SOURCE_KEY]
             );
@@ -81,7 +86,8 @@ final class CurriculumOutcomeMappingService
             unset($outcome);
             $this->db->commit();
             $context['editable']=CurriculumVersionEditPolicy::isEditable($context);
-            return ['context'=>$context,'outcomes'=>$outcomes,'placements'=>$placements,'mappings'=>$mappings,
+            $sample = ched_sample_is_version($context) ? ['label'=>CHED_SAMPLE_LABEL,'alignment_note'=>CHED_SAMPLE_ALIGNMENT_NOTE,'level_label'=>CHED_SAMPLE_LEVEL_LABEL,'level_tooltip'=>CHED_SAMPLE_LEVEL_TOOLTIP] : null;
+            return ['context'=>$context,'sample'=>$sample,'outcomes'=>$outcomes,'placements'=>$placements,'mappings'=>$mappings,
                 'limitations'=>['authenticity'=>'The supplied scan is fingerprinted; independent registry validation has not been performed.',
                     'applicability'=>'No conclusion about current applicability, amendments, or cohort coverage is made.',
                     'institutional_adoption'=>'Institutional adoption/approval not verified',

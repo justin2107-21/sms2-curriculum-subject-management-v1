@@ -63,8 +63,11 @@ class CurriculumSubjectRequirementRepository
             return $current;
         }
         $stmt = RepositoryQuery::execute($this->db,
-            'SELECT p.*, s.subject_code, s.subject_title, s.status AS subject_status FROM curriculum_version_subjects p
-             INNER JOIN subjects s ON s.id = p.subject_id WHERE p.curriculum_version_id = ? ORDER BY s.subject_code', 'i', [$versionId]);
+            'SELECT p.*, COALESCE(sn.subject_code_snapshot, s.subject_code) AS subject_code, COALESCE(sn.subject_title_snapshot, s.subject_title) AS subject_title, s.status AS subject_status FROM curriculum_version_subjects p
+             INNER JOIN subjects s ON s.id = p.subject_id
+             INNER JOIN curriculum_versions pv ON pv.id = p.curriculum_version_id
+             LEFT JOIN curriculum_version_subject_snapshots sn ON sn.curriculum_version_subject_id = p.id AND pv.record_source IS NOT NULL
+             WHERE p.curriculum_version_id = ? ORDER BY s.subject_code', 'i', [$versionId]);
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
         return $rows;
@@ -152,7 +155,9 @@ class CurriculumSubjectRequirementRepository
 
         $where = ' WHERE ' . implode(' AND ', $conditions);
         $joins = ' FROM curriculum_version_subjects AS placements
-                   INNER JOIN subjects ON subjects.id = placements.subject_id';
+                   INNER JOIN subjects ON subjects.id = placements.subject_id
+                   INNER JOIN curriculum_versions AS pv ON pv.id = placements.curriculum_version_id
+                   LEFT JOIN curriculum_version_subject_snapshots AS ref_snap ON ref_snap.curriculum_version_subject_id = placements.id AND pv.record_source IS NOT NULL';
         $countStmt = RepositoryQuery::execute(
             $this->db,
             'SELECT COUNT(*) AS total' . $joins . $where,
@@ -172,7 +177,7 @@ class CurriculumSubjectRequirementRepository
             $this->db,
             'SELECT placements.id AS placement_id, placements.curriculum_version_id,
                     placements.subject_id, placements.year_level, placements.semester,
-                    placements.sequence_order, subjects.subject_code, subjects.subject_title
+                    placements.sequence_order, COALESCE(ref_snap.subject_code_snapshot, subjects.subject_code) AS subject_code, COALESCE(ref_snap.subject_title_snapshot, subjects.subject_title) AS subject_title
              ' . $joins . $where . '
              ORDER BY ' . $searchOrder . 'placements.sequence_order IS NULL,
                       placements.sequence_order ASC,
@@ -330,7 +335,9 @@ class CurriculumSubjectRequirementRepository
                  INNER JOIN subjects AS required_subjects ON required_subjects.id = requirements.required_subject_id
                  INNER JOIN curriculum_versions ON curriculum_versions.id = requirements.curriculum_version_id
                  INNER JOIN curricula ON curricula.id = curriculum_versions.curriculum_id
-                 INNER JOIN academic_programs ON academic_programs.id = curricula.academic_program_id';
+                 INNER JOIN academic_programs ON academic_programs.id = curricula.academic_program_id
+                 LEFT JOIN curriculum_version_subject_snapshots AS target_snap ON target_snap.curriculum_version_subject_id = target_placements.id AND curriculum_versions.record_source IS NOT NULL
+                 LEFT JOIN curriculum_version_subject_snapshots AS required_snap ON required_snap.curriculum_version_subject_id = required_placements.id AND curriculum_versions.record_source IS NOT NULL';
     }
 
     private function detailSelect(): string
@@ -339,11 +346,11 @@ class CurriculumSubjectRequirementRepository
                        requirements.subject_id, requirements.required_subject_id,
                        requirements.requirement_type, requirements.created_at,
                        requirements.updated_at,
-                       target_subjects.subject_code, target_subjects.subject_title,
+                       COALESCE(target_snap.subject_code_snapshot, target_subjects.subject_code) AS subject_code, COALESCE(target_snap.subject_title_snapshot, target_subjects.subject_title) AS subject_title,
                        target_placements.year_level AS subject_year_level,
                        target_placements.semester AS subject_semester,
-                       required_subjects.subject_code AS required_subject_code,
-                       required_subjects.subject_title AS required_subject_title,
+                       COALESCE(required_snap.subject_code_snapshot, required_subjects.subject_code) AS required_subject_code,
+                       COALESCE(required_snap.subject_title_snapshot, required_subjects.subject_title) AS required_subject_title,
                        required_placements.year_level AS required_year_level,
                        required_placements.semester AS required_semester,
                        curriculum_versions.version_label,
