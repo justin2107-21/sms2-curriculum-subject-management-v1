@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/CurriculumVersionReferenceService.php';
+require_once __DIR__ . '/../../../shared/ched_sample.php';
 require_once __DIR__ . '/PrerequisiteGraph.php';
 require_once __DIR__ . '/../repositories/CurriculumRevisionRepository.php';
 
@@ -118,6 +119,7 @@ final class CurriculumRevisionService
         $policy=new CurriculumVersionEditPolicy($this->db);
         foreach ($subjectIds as $subject) $policy->lockSubject($subject);
         $version=$policy->loadVersion($id);
+        if (($version['record_source'] ?? null) !== null) throw new DomainConflictException(CHED_SAMPLE_LABEL . '. It cannot be used as a baseline or cloned into BCP data.');
         // Technical archival is independent of academic protection; archive is not an approval.
         // A reference in any valid technical state remains an immutable source.
         if ((int)$version['curriculum_id']!==$curriculum || $version['version_role']!=='reference'

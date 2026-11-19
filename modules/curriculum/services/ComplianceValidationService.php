@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../validators/DomainValidator.php';
+require_once __DIR__ . '/../../../shared/ched_sample.php';
 require_once __DIR__ . '/../repositories/AcademicProgramRepository.php';
 require_once __DIR__ . '/../repositories/CurriculumRepository.php';
 require_once __DIR__ . '/../repositories/CurriculumVersionRepository.php';
@@ -240,6 +241,10 @@ class ComplianceValidationService
         $context = $this->validations->versionContext($versionId);
         if (!$context) {
             throw new DomainNotFoundException('Curriculum version not found.');
+        }
+        $sampleRow = $this->db->query('SELECT record_source FROM curriculum_versions WHERE id = ' . (int)$versionId)->fetch_row();
+        if ($sampleRow && $sampleRow[0] !== null) {
+            throw new DomainConflictException(CHED_SAMPLE_LABEL . '. Compliance validation applies to BCP curricula only.');
         }
         $rules = $this->rules->eligibleForContext(
             (int)$context['academic_program_id'],

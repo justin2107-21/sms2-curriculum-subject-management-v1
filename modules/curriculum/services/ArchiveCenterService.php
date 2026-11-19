@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/CurriculumVersionEditPolicy.php';
+require_once __DIR__ . '/../../../shared/ched_sample.php';
 
 require_once __DIR__ . '/../../../shared/audit.php';
 
@@ -74,7 +75,7 @@ final class ArchiveCenterService
                     JOIN curriculum_versions v ON v.id=placement.curriculum_version_id
                     JOIN curricula c ON c.id=v.curriculum_id JOIN academic_programs p ON p.id=c.academic_program_id
                     GROUP BY placement.subject_id
-                ) sc ON sc.subject_id=s.id WHERE s.status='inactive' AND s.archived_at IS NOT NULL
+                ) sc ON sc.subject_id=s.id WHERE s.status='inactive' AND s.archived_at IS NOT NULL AND s.record_source IS NULL
                 UNION ALL
                 SELECT 'elective_group', g.id, g.group_name, g.description,
                     CONCAT(p.program_code, ' / ', c.curriculum_code, ' / ', v.version_label),
@@ -163,6 +164,7 @@ final class ArchiveCenterService
         if ($id < 1) throw new InvalidArgumentException('Invalid record ID.');
         $row = $this->one("SELECT * FROM $table WHERE id=?", 'i', [$id]);
         if (!$row) throw new OutOfBoundsException('Archive record not found.');
+        if ($module === 'subject' && ($row['record_source'] ?? null) !== null) throw new DomainException(CHED_SAMPLE_LABEL . '. This subject is part of the CHED sample reference and cannot be restored.');
         $archived = $module === 'elective_group' ? $row['status'] === 'archived' : $row['status'] === 'inactive' && $row['archived_at'] !== null;
         if (!$archived) throw new DomainException('This record is no longer archived.');
         $context = []; $issues = [];
@@ -242,6 +244,7 @@ final class ArchiveCenterService
             // Validate again under a transaction, after locking the target.
             $row = $this->one("SELECT * FROM $table WHERE id=? FOR UPDATE", 'i', [$id]);
             if (!$row) throw new OutOfBoundsException('Archive record not found.');
+            if ($module === 'subject' && ($row['record_source'] ?? null) !== null) throw new DomainException(CHED_SAMPLE_LABEL . '. This subject is part of the CHED sample reference and cannot be restored.');
             if ($module === 'curriculum') {
                 $this->one('SELECT id FROM academic_programs WHERE id=? FOR UPDATE', 'i', [(int)$row['academic_program_id']]);
             } elseif ($module === 'elective_group') {

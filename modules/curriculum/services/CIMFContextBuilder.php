@@ -1,5 +1,6 @@
 <?php
 
+require_once __DIR__ . '/../../../shared/ched_sample.php';
 require_once __DIR__ . '/../repositories/CurriculumSubjectRequirementRepository.php';
 require_once __DIR__ . '/CIMFIntentClassifier.php';
 
@@ -9,7 +10,7 @@ final class CIMFContextBuilder
 
     public function build(int $versionId, string $action, ?int $subjectId = null, ?int $otherId = null, string $intent = '', string $question = ''): array
     {
-        $stmt = $this->db->prepare('SELECT v.id, v.version_label, v.description AS version_description,
+        $stmt = $this->db->prepare('SELECT v.id, v.version_label, v.record_source, v.description AS version_description,
             c.curriculum_code, c.curriculum_name, p.program_code, p.program_name
             FROM curriculum_versions v JOIN curricula c ON c.id = v.curriculum_id
             JOIN academic_programs p ON p.id = c.academic_program_id WHERE v.id = ? LIMIT 1');
@@ -21,6 +22,8 @@ final class CIMFContextBuilder
 
         $headerContext = ['program' => $header['program_code'] . ' ' . $header['program_name'],
             'curriculum' => $header['curriculum_code'] . ' ' . $header['curriculum_name'], 'version' => $header['version_label']];
+        // The CHED sample is only ever described as such: its facts are never answers about BCP's own curriculum.
+        if (($header['record_source'] ?? null) !== null) $headerContext['source'] = CHED_SAMPLE_LABEL;
         $demo = stripos((string)$header['version_description'], 'demo') !== false || stripos((string)$header['version_description'], 'synthetic') !== false;
         if ($action === 'ask_cimf' && $intent !== CIMFIntentClassifier::SPECIFIC_CURRICULUM) {
             return ['context' => $headerContext, 'subjects' => [], 'prerequisites' => [], 'allowed' => [], 'display_subjects' => [],
