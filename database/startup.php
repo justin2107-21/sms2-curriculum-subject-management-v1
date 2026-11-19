@@ -66,7 +66,7 @@ try {
         // Only the importer's own fixed log lines are forwarded: no connection values, SQL or stack traces.
         foreach ([[$importOut,STDOUT],[$importErr,STDERR]] as [$text,$target]) {
             foreach (preg_split('/\R/',$text) as $line) {
-                if (preg_match('/^\[cmo25-import\] [A-Za-z0-9 ,.:=()_\-]{1,300}$/D',$line)) { fwrite($target,$line.PHP_EOL); }
+                if (preg_match('/^\[cmo25-import\] [A-Za-z0-9 ,.:;=()_\-]{1,300}$/D',$line)) { fwrite($target,$line.PHP_EOL); }
             }
         }
         if ($importCode!==0) { throw new RuntimeException('CHED sample import failed.'); }
