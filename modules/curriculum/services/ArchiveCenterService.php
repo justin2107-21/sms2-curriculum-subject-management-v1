@@ -240,6 +240,10 @@ final class ArchiveCenterService
         [$table, $code, , , , $entity] = $this->config($module);
         $this->db->begin_transaction();
         try {
+            if ($module === 'subject') {
+                $flag = $this->one('SELECT record_source FROM subjects WHERE id=?', 'i', [$id]);
+                if ($flag && $flag['record_source'] !== null) throw new DomainException(CHED_SAMPLE_LABEL . '. This subject is part of the CHED sample reference and cannot be restored.');
+            }
             (new CurriculumVersionEditPolicy($this->db))->assertArchiveEditable($module, $id);
             // Validate again under a transaction, after locking the target.
             $row = $this->one("SELECT * FROM $table WHERE id=? FOR UPDATE", 'i', [$id]);
