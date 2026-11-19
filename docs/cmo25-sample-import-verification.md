@@ -131,3 +131,14 @@ CAP102 IT13 and PRAC101 IT13 are clear D at 300 DPI and are imported as D.
 - **PRAC101**: "IAS" "101" "CC" "106" on separate lines (no connector word) = IAS101, CC106.
 
 No "4th Year Standing" style text is printed in the BSIT map. "At least Junior Standing" appears only for SP101.
+
+## Import counts (rehearsal on disposable clones of sms_db)
+
+| Cells | Count |
+|---|---|
+| Imported (course-level mappings) | **184** |
+| of which read with confidence (E 126 + D 45) | 171 |
+| of which level inferred from the scan glyph (bar read as I; rationale says "Level inferred from scan glyph (legend not printed in CMO 25)") | 13 |
+| **Not imported (UNREADABLE)** | **9** |
+
+Also imported: 30 courses (14 reused BCP subjects with an exact code and normalised-title match, 16 reference-only subjects with the `CMO25-` prefix, flagged, inactive and archived), 25 printed placements (5 unplaced), 70 sample CLOs (no outcome alignment), 27 printed prerequisites, 93.0 total units (PRAC101 = 6 as printed on the list; the map's 3 is kept in the source note).
