@@ -203,7 +203,7 @@
         getId: item => item.id,
         format: item => ({ label: item.version_label +
             (item.effective_academic_year ? ' — ' + item.effective_academic_year : ''),
-            code: item.version_label, title: item.effective_academic_year || item.status }),
+            code: item.version_label, title: item.record_source ? 'CHED CMO 25 s.2015 sample - reference, not BCP data' : (item.effective_academic_year || item.status) }),
         onSelect: function (item) { setVersionContext(item.id, item.version_label); },
         onClear: function () { clearSelectedVersionContext(); }
     });

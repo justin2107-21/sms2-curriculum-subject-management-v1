@@ -262,7 +262,7 @@
         $('builderLinks').innerHTML = parts.join('');
     }
 
-    // A code may wrap only after a slash ("CCS1102/" then "CC102"), never inside a segment.
+    // A code may wrap only after a slash ("ABC1102/" then "ABC102"), never inside a segment.
     function codeHtml(code) {
         return String(code).split('/').map((part, index, all) => '<span class="builder-code-part">' + esc(part) + (index < all.length - 1 ? '/' : '') + '</span>').join('<wbr>');
     }

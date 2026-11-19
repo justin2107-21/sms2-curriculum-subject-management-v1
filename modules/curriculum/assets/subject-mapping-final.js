@@ -138,7 +138,7 @@
                     action: 'list', curriculum_id: curriculumIdInput.value, page: 1, per_page: 50, search: query
                 })).versions : [],
                 getId: item => item.id,
-                format: item => ({ label: item.version_label, code: item.version_label, title: item.effective_academic_year || '' })
+                format: item => ({ label: item.version_label, code: item.version_label, title: item.record_source ? 'CHED CMO 25 s.2015 sample - reference, not BCP data' : (item.effective_academic_year || '') })
             }
         ],
         onChange: function (index, item, id, action) {
@@ -479,7 +479,7 @@
         try {
             const data = await ui.fetchJson(api.outcomes, { action: 'workspace', curriculum_version_id: version });
             if (request !== state.mapRequest) return;
-            state.matrix = { status: 'ready', editable: permission.manageOutcomes && Boolean(data.context && data.context.editable), outcomes: arr(data.outcomes), rows: arr(data.placements).map(p => ({ ...p, id: p.placement_id })), index: matrixView.index(data.mappings), mappings: arr(data.mappings) };
+            state.matrix = { status: 'ready', editable: permission.manageOutcomes && Boolean(data.context && data.context.editable), outcomes: arr(data.outcomes), rows: arr(data.placements).map(p => ({ ...p, id: p.placement_id })), index: matrixView.index(data.mappings), mappings: arr(data.mappings), sample: data.sample || null };
         } catch (error) {
             if (request !== state.mapRequest) return;
             state.matrix = /only for BSIT/i.test(error.message || '') ? { status: 'nocatalog' } : { status: 'error', message: error.message || 'Outcome mappings could not be loaded.' };
@@ -502,7 +502,7 @@
             (!status || (status === 'mapped') === matrixView.isMapped(matrix.index, row)));
         el('mappingCount').textContent = rows.length + (rows.length === 1 ? ' subject' : ' subjects');
         if (!rows.length) { mapTarget.innerHTML = emptyBox('No subjects match these filters.'); return; }
-        mapTarget.innerHTML = matrixView.render(rows, matrix.outcomes, matrix.index, { esc, group: placementView.group, yearLabel: placementView.yearLabel, editable: matrix.editable });
+        mapTarget.innerHTML = matrixView.render(rows, matrix.outcomes, matrix.index, { esc, group: placementView.group, yearLabel: placementView.yearLabel, editable: matrix.editable, sample: matrix.sample });
         updateAccessNote();
         fitMatrix();
         if (highlightedOutcome !== null) applyColumnHighlight();

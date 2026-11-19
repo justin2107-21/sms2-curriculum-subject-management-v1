@@ -119,7 +119,7 @@
                     action: 'list', curriculum_id: curriculumIdInput.value, page: 1, per_page: 50, search: query
                 })).versions : [],
                 getId: item => item.id,
-                format: item => ({ label: item.version_label, code: item.version_label, title: item.effective_academic_year || '' })
+                format: item => ({ label: item.version_label, code: item.version_label, title: item.record_source ? 'CHED CMO 25 s.2015 sample - reference, not BCP data' : (item.effective_academic_year || '') })
             }
         ],
         onChange: function (index) {
