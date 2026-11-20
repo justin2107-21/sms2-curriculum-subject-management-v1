@@ -93,7 +93,7 @@
     };
     if (index === 0) return { code: pick('program_code', 'code'), name: pick('program_name', 'title', 'name') };
     if (index === 1) return { code: pick('curriculum_code', 'code'), name: pick('curriculum_name', 'title', 'name') };
-    return { code: pick('version_label', 'code', 'label'), name: '', status: pick('status', 'version_status').toLowerCase(), year: pick('effective_academic_year', 'year') };
+    return { code: pick('version_label', 'code', 'label'), name: '', status: pick('record_source') !== '' ? 'reference' : pick('status', 'version_status').toLowerCase(), year: pick('effective_academic_year', 'year') };
   }
 
   // What is kept about each level: the id, the code (used to find it again with a search) and what the UI shows.

@@ -12,7 +12,7 @@
   const NAMES = ['Program / Strand', 'Curriculum', 'Version'];
   const PLACEHOLDERS = ['Choose program or strand', 'Choose curriculum', 'Choose version'];
   // Same test as the rest of the application: the program's own type, never a code.
-  const STATUS_LABEL = { draft: 'Draft', active: 'Active', archived: 'Archived' };
+  const STATUS_LABEL = { draft: 'Draft', active: 'Active', archived: 'Archived', reference: 'Reference - CHED sample' };
   const STATUS_ORDER = { active: 0, draft: 1 };
   const HINT = 'Choose a curriculum version to begin';
   let uid = 0;

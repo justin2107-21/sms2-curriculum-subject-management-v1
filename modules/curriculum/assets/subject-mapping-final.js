@@ -90,7 +90,7 @@
         const complete = Boolean(state.program && state.curriculum && state.version && versionIdInput.value);
         root.classList.toggle('has-mapping-context', complete);
         const builderLink = el('mappingBuilderLink');
-        if (builderLink) { builderLink.hidden = !complete; if (complete) builderLink.href = contextUrl('curriculum_builder.php').replace(/&subject_id=$/, ''); }
+        if (builderLink) { builderLink.hidden = !complete || Boolean(state.matrix && state.matrix.sample); if (complete) builderLink.href = contextUrl('curriculum_builder.php').replace(/&subject_id=$/, ''); }
     }
 
     function setSelectOptions(select, values, placeholder, currentValue) {
@@ -486,7 +486,7 @@
         try {
             const data = await ui.fetchJson(api.outcomes, { action: 'workspace', curriculum_version_id: version });
             if (request !== state.mapRequest) return;
-            state.matrix = { status: 'ready', editable: permission.manageOutcomes && Boolean(data.context && data.context.editable), outcomes: arr(data.outcomes), rows: arr(data.placements).map(p => ({ ...p, id: p.placement_id })), index: matrixView.index(data.mappings), mappings: arr(data.mappings), sample: data.sample || null }; setSampleBanner(data.sample || null);
+            state.matrix = { status: 'ready', editable: permission.manageOutcomes && Boolean(data.context && data.context.editable), outcomes: arr(data.outcomes), rows: arr(data.placements).map(p => ({ ...p, id: p.placement_id })), index: matrixView.index(data.mappings), mappings: arr(data.mappings), sample: data.sample || null }; setSampleBanner(data.sample || null); updateContextMessage();
         } catch (error) {
             if (request !== state.mapRequest) return;
             state.matrix = /only for BSIT/i.test(error.message || '') ? { status: 'nocatalog' } : { status: 'error', message: error.message || 'Outcome mappings could not be loaded.' };
@@ -538,6 +538,7 @@
         const note = el('mapAccessNote'), matrix = state.matrix;
         if (!note || !matrix || matrix.status !== 'ready') return;
         const legend = 'Check mark = this subject is linked to the outcome. ';
+        if (matrix.sample) { note.textContent = 'Each cell shows the CHED sample level as printed (I/E/D); * marks a level inferred from the scan. Read-only reference.'; return; }
         note.textContent = matrix.editable ? legend + 'Click a cell to add or remove a link.'
             : legend + (permission.manageOutcomes ? 'Read-only: this curriculum version cannot be edited.' : 'Read-only for your role.');
     }

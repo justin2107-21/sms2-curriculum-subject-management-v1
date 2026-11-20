@@ -2,8 +2,11 @@
     'use strict';
     // The only place that knows what a mapped / not mapped mark looks like. A contribution level (I/P/D, L/P/O) would replace the check here.
     // A CHED sample mapping carries the letter printed on the CHED map (I/E/D); BCP mappings have no level and keep the check.
-    function mapCell(mapped, level) {
-        if (mapped && level) return '<span class="map-cell map-cell--on map-cell--level" aria-hidden="true">' + String(level).replace(/[^A-Za-z]/g, '') + '</span><span class="sr-only">mapped, CHED sample level ' + String(level).replace(/[^A-Za-z]/g, '') + '</span>';
+    function mapCell(mapped, level, inferred) {
+        if (mapped && level) {
+            const letter = String(level).replace(/[^A-Za-z]/g, '');
+            return '<span class="map-cell map-cell--on map-cell--level' + (inferred ? ' map-cell--inferred' : '') + '" aria-hidden="true"' + (inferred ? ' title="Level inferred from scan glyph (legend not printed in CMO 25)"' : '') + '>' + letter + (inferred ? '*' : '') + '</span><span class="sr-only">mapped, CHED sample level ' + letter + (inferred ? ', inferred from the scan glyph' : '') + '</span>';
+        }
         return mapped
             ? '<span class="map-cell map-cell--on" aria-hidden="true"><i class="fa-solid fa-check"></i></span><span class="sr-only">mapped</span>'
             : '<span class="map-cell" aria-hidden="true">–</span><span class="sr-only">not mapped</span>';
@@ -12,9 +15,11 @@
     function index(mappings) {
         const byPlacement = new Map();
         byPlacement.levels = new Map();
+        byPlacement.inferred = new Set();
         (mappings || []).forEach(m => {
             const key = Number(m.placement_id);
             if (m.level) byPlacement.levels.set(key + ':' + Number(m.outcome_id), m.level);
+            if (m.level_inferred) byPlacement.inferred.add(key + ':' + Number(m.outcome_id));
             if (!byPlacement.has(key)) byPlacement.set(key, new Map());
             byPlacement.get(key).set(Number(m.outcome_id), Number(m.id));
         });
@@ -39,7 +44,7 @@
                 body += '<tr><td class="map-table__code">' + esc(r.subject_code).replaceAll('/', '/<wbr>') + '</td><td class="map-table__name">' + esc(r.subject_title) + '</td>' +
                     outcomes.map(o => {
                         const on = set.has(Number(o.id));
-                        if (!h.editable) return '<td class="map-table__cell" data-col="' + Number(o.id) + '">' + mapCell(on, idx.levels && idx.levels.get(Number(r.placement_id) + ':' + Number(o.id))) + '</td>';
+                        if (!h.editable) return '<td class="map-table__cell" data-col="' + Number(o.id) + '">' + mapCell(on, idx.levels && idx.levels.get(Number(r.placement_id) + ':' + Number(o.id)), idx.inferred && idx.inferred.has(Number(r.placement_id) + ':' + Number(o.id))) + '</td>';
                         const label = (on ? 'Remove mapping of ' : 'Map ') + r.subject_code + ' to ' + o.outcome_code;
                         return '<td class="map-table__cell" data-col="' + Number(o.id) + '"><button type="button" class="map-toggle" aria-pressed="' + on + '" aria-label="' + esc(label) + '" data-placement="' + Number(r.placement_id) + '" data-outcome="' + Number(o.id) + '"' + (on ? ' data-mapping="' + set.get(Number(o.id)) + '"' : '') + '>' + mapCell(on) + '</button></td>';
                     }).join('') + '</tr>';

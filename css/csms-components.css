@@ -476,6 +476,7 @@ body .main .csms-ctx-done { align-self: flex-end; height: 40px; }
 .csms-chip--draft, .csms-chip--not_started { background: #e5e7eb; color: #374151; }
 .csms-chip--active, .csms-chip--approved { background: #d9f2e6; color: #14532d; }
 .csms-chip--archived { background: #fde0e0; color: #8a1c1c; }
+.csms-chip--reference { background: #e0e7ff; color: #1e3a8a; }
 .csms-chip--under_review { background: #fdf0c8; color: #7a4a00; }
 .csms-chip--returned { background: #f7e1ec; color: #7a1f4d; }
 @media (max-width: 600px) { body .main .csms-ctx-sum-item { max-width: 100%; } body .main .csms-ctx-sum-sep { display: none; } }
