@@ -21,7 +21,7 @@ final class CurriculumVersionReferenceService
     public function workspace(int $versionId): array
     {
         $stmt = RepositoryQuery::execute($this->db,
-            'SELECT v.id, v.curriculum_id, v.version_label, v.status, v.version_role,
+            'SELECT v.id, v.curriculum_id, v.version_label, v.status, v.version_role, v.record_source,
                     v.review_status, v.baseline_version_id, v.effective_academic_year,
                     c.curriculum_code, c.curriculum_name, c.academic_program_id, p.program_code, p.program_name, p.program_type,
                     bv.version_label AS baseline_version_label,

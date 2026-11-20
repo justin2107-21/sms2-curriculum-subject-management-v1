@@ -254,6 +254,8 @@
 #mapAddModal .modal-header > div:first-child { min-width: 0; flex: 1 1 auto; }
 #mapAddContext { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mapping-edit-note--muted { margin-top: 0; color: #475569; }
+/* A class-level display rule must not override the hidden attribute on the Builder shortcut. */
+.secondary-action-button[hidden], .primary-action-button[hidden] { display: none !important; }
 .map-cell--level { font-weight: 700; }
 .map-cell--inferred { border-bottom: 1px dashed currentColor; cursor: help; }
 .map-sample-note { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--csms-border, #d1d5db); border-left: 4px solid var(--csms-navy, #1a3a8c); border-radius: 6px; background: var(--csms-surface-muted, #f3f4f6); font-size: 13px; color: var(--csms-text-secondary, #374151); }

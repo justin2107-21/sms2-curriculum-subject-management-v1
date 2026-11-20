@@ -230,7 +230,7 @@
                 else if (can.attach) { buttons.push(button('attach', 'Attach documentary source', false)); next = 'To send this for review, a reviewer classifies it as a protected reference, then a revision is created from it.'; }
                 else if (worker) next = 'This version is not a proposed revision, so it cannot be submitted. A reviewer classifies a reference, then a revision is created from it.';
             } else if (ws.version_role === 'reference') {
-                if (can.clone) buttons.push(button('clone', 'Create revision from this reference', true));
+                if (can.clone && !ws.record_source) buttons.push(button('clone', 'Create revision from this reference', true));
                 else if (worker) next = 'This is a protected reference. Staff create an editable revision from it.';
             } else if (ws.review_status === 'under_review') {
                 if (worker) next = 'Waiting for a decision from Acad Office.';
@@ -413,7 +413,8 @@
         $('builderState').hidden = true;
         $('builderVersion').hidden = false;
         $('builderVersionTitle').textContent = [ws.program_code, ws.curriculum_code, ws.version_label].join(' · ');
-        $('builderVersionSub').textContent = (ROLE_LABEL[ws.version_role] || ui.statusLabel(ws.version_role)) + ' · ' + (ws.baseline_version_id ? 'based on ' + ws.baseline_version_label : 'no baseline');
+        $('builderVersionSub').textContent = ws.record_source ? 'CHED CMO 25 s.2015 sample - reference, not BCP data · read-only'
+            : (ROLE_LABEL[ws.version_role] || ui.statusLabel(ws.version_role)) + ' · ' + (ws.baseline_version_id ? 'based on ' + ws.baseline_version_label : 'no baseline');
         const reviewKind = state.review.review_status === 'draft' ? 'not_started' : state.review.review_status;
         $('builderVersionBadges').innerHTML = chip(ws.status, STATUS_NAME[ws.status] || ws.status) + ' ' + chip(reviewKind, REVIEW_LABEL[state.review.review_status] || ui.statusLabel(state.review.review_status));
         $('builderLastEdit').textContent = lastEdit();
