@@ -32,6 +32,12 @@ $fingerprint = static function () use ($db): string {
         "SELECT c.id,c.clo_code,c.record_state FROM curriculum_version_course_learning_outcomes c JOIN curriculum_version_subjects p ON p.id=c.curriculum_version_subject_id JOIN curriculum_versions v ON v.id=p.curriculum_version_id WHERE v.record_source IS NOT NULL ORDER BY c.id",
         "SELECT id,version_label,status,review_status,version_role FROM curriculum_versions WHERE record_source IS NOT NULL",
         "SELECT COUNT(*) FROM curriculum_versions",
+        "SELECT COUNT(*) FROM program_subject_assignments",
+        "SELECT COUNT(*) FROM curriculum_elective_groups",
+        "SELECT COUNT(*) FROM curriculum_elective_group_subjects",
+        "SELECT COUNT(*) FROM grade_weighting_schemes",
+        "SELECT COUNT(*) FROM curriculum_version_subjects",
+        "SELECT COUNT(*) FROM curriculum_subject_requirements",
     ] as $sql) $parts[] = sha1(json_encode($db->query($sql)->fetch_all(MYSQLI_NUM)));
     return implode('|', $parts);
 };
@@ -47,6 +53,10 @@ try {
     $outcomeId = (int)$one("SELECT id FROM curriculum_outcome_catalog ORDER BY source_order LIMIT 1");
     $mappingId = (int)$one("SELECT o.id FROM curriculum_version_subject_outcomes o JOIN curriculum_version_subjects p ON p.id=o.curriculum_version_subject_id WHERE p.curriculum_version_id=$sampleId ORDER BY o.id LIMIT 1");
     $requirementId = (int)$one("SELECT id FROM curriculum_subject_requirements WHERE curriculum_version_id=$sampleId ORDER BY id LIMIT 1");
+    $freeSubject = (int)$one("SELECT id FROM subjects WHERE record_source IS NULL AND id NOT IN (SELECT subject_id FROM curriculum_version_subjects WHERE curriculum_version_id=$sampleId) ORDER BY id LIMIT 1");
+    $cloId = (int)$one("SELECT c.id FROM curriculum_version_course_learning_outcomes c JOIN curriculum_version_subjects p ON p.id=c.curriculum_version_subject_id WHERE p.curriculum_version_id=$sampleId ORDER BY c.id LIMIT 1");
+    $cloPlacement = (int)$one("SELECT curriculum_version_subject_id FROM curriculum_version_course_learning_outcomes WHERE id=$cloId");
+    $flaggedSubject = (int)$one("SELECT id FROM subjects WHERE record_source IS NOT NULL ORDER BY id LIMIT 1");
     $expectedPlacements = (int)$one("SELECT COUNT(*) FROM curriculum_version_subjects WHERE curriculum_version_id=$sampleId");
     $expectedMappings = (int)$one("SELECT COUNT(*) FROM curriculum_version_subject_outcomes o JOIN curriculum_version_subjects p ON p.id=o.curriculum_version_subject_id WHERE p.curriculum_version_id=$sampleId");
 
@@ -120,10 +130,26 @@ try {
             ['clo_assessment', 'clo_create', ['placement_id' => $placement, 'clo_code' => 'LOX', 'clo_statement' => 'attempt', 'sequence_order' => 99], 'curriculum.clo.manage'],
             ['version', 'rename', ['id' => $sampleId, 'version_label' => 'renamed'], 'curriculum.update'],
             ['review', 'submit', ['curriculum_version_id' => $sampleId, 'comment' => 'attempt'], 'curriculum.review.submit'],
+            // prerequisite and placement writes that name a version (or a row of it)
+            ['requirement', 'update_rule', ['curriculum_version_id' => $sampleId, 'subject_id' => $subjectB, 'required_subject_ids' => [$subjectA], 'expected_ids' => []], 'prerequisite.manage'],
+            ['assignment', 'assign', ['curriculum_version_id' => $sampleId, 'subject_id' => $freeSubject, 'year_level' => '1st Year', 'semester' => '1st Semester', 'is_required' => '1'], 'curriculum.update'],
+            ['assignment', 'map_subject', ['curriculum_version_id' => $sampleId, 'subject_id' => $freeSubject, 'year_level' => '1st Year', 'semester' => '1st Semester', 'is_required' => '1'], 'curriculum.update'],
+            ['assignment', 'update', ['id' => $placement, 'year_level' => '4th Year', 'semester' => '2nd Semester', 'is_required' => '1'], 'curriculum.update'],
+            ['grade_weighting', 'configuration_save', ['curriculum_version_subject_id' => $placement, 'curriculum_version_id' => $sampleId, 'description' => 'attempt', 'components' => [['component_name' => 'Exam', 'weight_percentage' => 100, 'sequence_order' => 1]]], 'grade_weighting.manage'],
+            ['grade_weighting', 'configuration_remove', ['curriculum_version_subject_id' => $placement, 'curriculum_version_id' => $sampleId], 'grade_weighting.manage'],
+            ['elective_group', 'create', ['curriculum_version_id' => $sampleId, 'group_name' => 'attempt', 'year_level' => '1st Year', 'semester' => '1st Semester', 'required_selections' => 1, 'subject_ids' => [$subjectA, $subjectB]], 'elective.manage'],
+            ['elective_membership', 'add', ['curriculum_version_id' => $sampleId, 'elective_group_id' => 1, 'subject_id' => $subjectA], 'elective.manage'],
+            ['program_assignment', 'reconcile', ['program_id' => $programId, 'curriculum_id' => $curriculumId, 'version_id' => $sampleId], 'program_assignment.manage'],
+            ['clo_assessment', 'clo_update', ['placement_id' => $cloPlacement, 'clo_id' => $cloId, 'clo_code' => 'LO1', 'clo_statement' => 'attempt', 'sequence_order' => 1], 'curriculum.clo.manage'],
+            ['clo_assessment', 'clo_withdraw', ['placement_id' => $cloPlacement, 'clo_id' => $cloId], 'curriculum.clo.manage'],
+            ['program_assignment', 'assign', ['view' => 'program', 'context_id' => $programId, 'record_ids' => [$flaggedSubject]], 'program_assignment.manage'],
+            ['subject', 'update', ['id' => $flaggedSubject, 'subject_code' => 'CMO25-EDIT', 'subject_title' => 'edited', 'units' => 3, 'status' => 'active'], 'subject.update'],
             ['version', 'clone_reference', ['source_version_id' => $sampleId, 'curriculum_id' => $curriculumId, 'version_label' => 'copy of sample', 'confirm_reference_unchanged' => '1'], 'curriculum.version.clone'],
         ];
         foreach ($writes as [$endpoint, $action, $input, $permission]) {
             $w = $c->api($endpoint, $action, $input, 'POST');
+            if (getenv('CMO25_VERBOSE') === '1' && $role === 'super_admin') echo sprintf("  %-20s %-26s -> %d %s
+", $endpoint, $action, $w['status'], substr((string)($w['json']['message'] ?? ''), 0, 90));
             $held = $has($role, $permission);
             check($w['status'] >= 400 && $w['status'] < 500, "$role $endpoint/$action refused (" . $w['status'] . ')');
             if (!$held) check($w['status'] === 403, "$role lacks $permission: $endpoint/$action is an RBAC refusal (" . $w['status'] . ')');

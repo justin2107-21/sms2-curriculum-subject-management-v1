@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../validators/DomainExceptions.php';
 require_once __DIR__ . '/../repositories/ProgramSubjectAssignmentRepository.php';
 require_once __DIR__ . '/../../../shared/audit.php';
+require_once __DIR__ . '/../../../shared/ched_sample.php';
 
 class ProgramSubjectAssignmentService
 {
@@ -138,6 +139,8 @@ class ProgramSubjectAssignmentService
     {
         $program = $this->repository->record('program', $programId);
         if (!$program) throw new DomainNotFoundException('Program not found.');
+        $sampleRow = $this->db->query('SELECT record_source FROM curriculum_versions WHERE id = ' . (int)$versionId)->fetch_row();
+        if ($sampleRow && $sampleRow[0] !== null) throw new DomainConflictException(CHED_SAMPLE_LABEL . '. Its subjects are never assigned to a BCP program.');
         if (!$this->repository->chainValid($programId, $curriculumId, $versionId)) throw new DomainValidationException('Select a curriculum version belonging to the selected program and curriculum.');
         return $program;
     }
