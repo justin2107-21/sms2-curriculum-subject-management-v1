@@ -3,16 +3,38 @@
 /** Academic order comes only from stored placements, never subject codes. */
 class AcademicSequenceValidator
 {
+    /** Year number of a year label ("3rd Year", "Year 3", "Grade 11"), or null when it cannot be read. */
+    private static function yearNumber(string $year): ?int
+    {
+        if (preg_match('/^grade\s*(11|12)$/i', $year, $m)) return (int)$m[1] - 10;
+        if (preg_match('/^(?:(\d+)(?:st|nd|rd|th)?(?:\s+year)?|year\s+(\d+))$/i', $year, $m)) {
+            $yearNumber = filter_var($m[1] !== '' ? $m[1] : $m[2], FILTER_VALIDATE_INT);
+            if ($yearNumber === false || $yearNumber > intdiv(PHP_INT_MAX, 3)) return null;
+            return $yearNumber;
+        }
+        return null;
+    }
+
+    /**
+     * Order of a placement for the prerequisite sequence checks: 1st Semester, 2nd Semester, then Summer of the same year, then the
+     * next year's 1st Semester. Only the relative order matters. position() below keeps its two-terms-a-year numbering for the dashboard.
+     */
+    public static function sequenceOrder(?array $placement): ?int
+    {
+        $yearNumber = self::yearNumber(trim((string)($placement['year_level'] ?? '')));
+        $term = trim((string)($placement['semester'] ?? ''));
+        if ($yearNumber === null || $yearNumber < 1) return null;
+        if (preg_match('/^summer$/i', $term)) return ($yearNumber - 1) * 3 + 3;
+        if (!preg_match('/^(?:([12])(?:st|nd)?(?:\s+semester)?|semester\s+([12]))$/i', $term, $m)) return null;
+        return ($yearNumber - 1) * 3 + (int)($m[1] !== '' ? $m[1] : $m[2]);
+    }
+
     public static function position(?array $placement): ?int
     {
         $year = trim((string)($placement['year_level'] ?? ''));
         $term = trim((string)($placement['semester'] ?? ''));
-        if (preg_match('/^grade\s*(11|12)$/i', $year, $m)) $yearNumber = (int)$m[1] - 10;
-        elseif (preg_match('/^(?:(\d+)(?:st|nd|rd|th)?(?:\s+year)?|year\s+(\d+))$/i', $year, $m)) {
-            $yearNumber = filter_var($m[1] !== '' ? $m[1] : $m[2], FILTER_VALIDATE_INT);
-            if ($yearNumber === false || $yearNumber > intdiv(PHP_INT_MAX, 2)) return null;
-        }
-        else return null;
+        $yearNumber = self::yearNumber($year);
+        if ($yearNumber === null) return null;
         if (!preg_match('/^(?:([12])(?:st|nd)?(?:\s+semester)?|semester\s+([12]))$/i', $term, $m)) return null;
         $semester = (int)($m[1] !== '' ? $m[1] : $m[2]);
         return $yearNumber > 0 ? ($yearNumber - 1) * 2 + $semester : null;
@@ -28,7 +50,7 @@ class AcademicSequenceValidator
             $r = (int)$edge['required_subject_id']; $t = (int)$edge['subject_id'];
             if ($subjectId !== null && $r !== $subjectId && $t !== $subjectId) continue;
             $required = $map[$r] ?? null; $target = $map[$t] ?? null;
-            $a = self::position($required); $b = self::position($target);
+            $a = self::sequenceOrder($required); $b = self::sequenceOrder($target);
             $detail = ['prerequisite_subject_id' => $r, 'target_subject_id' => $t];
             foreach (['prerequisite' => $required, 'target' => $target] as $prefix => $p) {
                 $detail[$prefix . '_code'] = $p['subject_code'] ?? 'Subject #' . ($prefix === 'prerequisite' ? $r : $t);

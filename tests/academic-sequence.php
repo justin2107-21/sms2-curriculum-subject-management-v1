@@ -18,7 +18,16 @@ sequenceCheck(!$result['valid'] && count($result['relationships'])===3 && count(
 sequenceCheck($validate([$p(9,'Unordered')],$chain,9)['valid'],'No relationships need no invented ordering');
 sequenceCheck($validate([$p(1,'Grade 11','Semester 1'),$p(2,'Grade 12','Semester 1')],[$e(1,2)])['valid'],'SHS earlier');
 sequenceCheck(!$validate([$p(1,'Grade 12'),$p(2,'Grade 11')],[$e(1,2)])['valid'],'SHS later blocked');
-foreach (['Summer','Trimester 1','3rd Semester','Unknown'] as $term) {
+// Summer is a recognised period: after 2nd Semester of the same year, before the next year's 1st Semester.
+sequenceCheck($validate([$p(1,'3rd Year','2nd Semester'),$p(2,'3rd Year','Summer')],[$e(1,2)])['valid'],'2nd Semester before Summer of the same year');
+sequenceCheck($validate([$p(1,'3rd Year','Summer'),$p(2,'4th Year','1st Semester')],[$e(1,2)])['valid'],'Summer before the next year 1st Semester');
+sequenceCheck($validate([$p(1,'3rd Year','1st Semester'),$p(2,'3rd Year','summer')],[$e(1,2)])['valid'],'Summer label is case-insensitive');
+sequenceCheck($validate([$p(1,'3rd Year','Summer'),$p(2,'3rd Year','2nd Semester')],[$e(1,2)])['conflicts'][0]['type']==='prerequisite_after_target','Summer after the same year 2nd Semester is reversed and blocked');
+sequenceCheck($validate([$p(1,'4th Year','1st Semester'),$p(2,'3rd Year','Summer')],[$e(1,2)])['conflicts'][0]['type']==='prerequisite_after_target','Next year 1st Semester before Summer is blocked');
+sequenceCheck($validate([$p(1,'3rd Year','Summer'),$p(2,'3rd Year','Summer')],[$e(1,2)])['conflicts'][0]['type']==='prerequisite_same_period','Same Summer is the same period');
+sequenceCheck(AcademicSequenceValidator::sequenceOrder($p(1,'3rd Year','2nd Semester')) < AcademicSequenceValidator::sequenceOrder($p(1,'3rd Year','Summer')) && AcademicSequenceValidator::sequenceOrder($p(1,'3rd Year','Summer')) < AcademicSequenceValidator::sequenceOrder($p(1,'4th Year','1st Semester')),'sequenceOrder runs 2nd Semester < Summer < next 1st Semester');
+sequenceCheck(AcademicSequenceValidator::position($p(1,'3rd Year','Summer'))===null && AcademicSequenceValidator::position($p(1,'5th Year','2nd Semester'))===10,'position() (dashboard numbering) is unchanged');
+foreach (['Trimester 1','3rd Semester','Unknown'] as $term) {
  $result=$validate([$p(1,'1st Year',$term),$p(2,'2nd Year')],[$e(1,2)]);
  sequenceCheck(!$result['valid'] && $result['conflicts'][0]['type']==='unresolved_sequence','Unknown term cannot be ordered even across years');
 }

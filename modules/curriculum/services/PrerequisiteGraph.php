@@ -12,8 +12,8 @@ class PrerequisiteGraph
 
     public static function after(array $required, array $target): bool
     {
-        $a = AcademicSequenceValidator::position($required);
-        $b = AcademicSequenceValidator::position($target);
+        $a = AcademicSequenceValidator::sequenceOrder($required);
+        $b = AcademicSequenceValidator::sequenceOrder($target);
         return $a !== null && $b !== null && $a > $b;
     }
 

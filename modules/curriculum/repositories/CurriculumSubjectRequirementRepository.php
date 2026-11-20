@@ -234,6 +234,16 @@ class CurriculumSubjectRequirementRepository
         return $exists;
     }
 
+    public function versionRow(int $versionId): array
+    {
+        $stmt = $this->db->prepare('SELECT * FROM curriculum_versions WHERE id = ? LIMIT 1');
+        $stmt->bind_param('i', $versionId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc() ?: [];
+        $stmt->close();
+        return $row;
+    }
+
     public function versionExists(int $versionId): bool
     {
         $stmt = $this->db->prepare('SELECT 1 FROM curriculum_versions WHERE id = ? LIMIT 1');

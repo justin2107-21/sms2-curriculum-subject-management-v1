@@ -8,6 +8,7 @@ require_once __DIR__ . '/AcademicSequenceValidator.php';
 require_once __DIR__ . '/../repositories/CurriculumVersionSubjectRepository.php';
 require_once __DIR__ . '/../repositories/CurriculumSubjectRequirementRepository.php';
 require_once __DIR__ . '/../../../shared/audit.php';
+require_once __DIR__ . '/../../../shared/ched_sample.php';
 
 class CurriculumSubjectRequirementService
 {
@@ -170,9 +171,12 @@ class CurriculumSubjectRequirementService
         $placements = $this->requirements->allPlacements($versionId, $forUpdate);
         $edges = $this->requirements->allPrerequisites($versionId, $forUpdate);
         // period_position: the validator's own academic order (null when year or semester cannot be verified), so clients never parse labels.
-        $placements = array_map(fn($p) => $p + ['period_position' => AcademicSequenceValidator::position($p)], $placements);
+        $placements = array_map(fn($p) => $p + ['period_position' => AcademicSequenceValidator::sequenceOrder($p)], $placements);
+        // Version state for the client: a protected version (including the CHED sample reference) is read-only.
+        $version = $this->requirements->versionRow($versionId);
         return ['placements' => $placements, 'relationships' => $edges,
-            'review' => PrerequisiteGraph::review($placements, $edges)];
+            'review' => PrerequisiteGraph::review($placements, $edges),
+            'version' => ['editable' => CurriculumVersionEditPolicy::isEditable($version), 'sample' => ched_sample_is_version($version) ? CHED_SAMPLE_LABEL : null]];
     }
 
     public function previewSequence(int $versionId, int $target, array $required): array
