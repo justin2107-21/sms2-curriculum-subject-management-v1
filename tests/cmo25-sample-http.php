@@ -62,7 +62,9 @@ try {
 
     // RBAC unchanged: guests are refused, the restricted viewer cannot read the sample or draft BCP versions.
     check($guest->api('outcome_mapping', 'workspace', ['curriculum_version_id' => $sampleId])['status'] === 401, 'Guest refused');
-    check($viewer->api('outcome_mapping', 'workspace', ['curriculum_version_id' => $sampleId])['status'] === 403, 'Restricted viewer cannot read the sample (read scope unchanged)');
+    // The labelled, read-only reference is readable by anyone who can read curricula; BCP drafts stay hidden from restricted readers.
+    $vr = $viewer->api('outcome_mapping', 'workspace', ['curriculum_version_id' => $sampleId]);
+    check($vr['status'] === 200 && ($vr['json']['sample']['label'] ?? '') === CHED_SAMPLE_LABEL && ($vr['json']['context']['editable'] ?? true) === false, 'Restricted viewer reads the labelled, read-only reference');
     check($viewer->api('outcome_mapping', 'workspace', ['curriculum_version_id' => $bcpVersionId])['status'] === 403, 'Restricted viewer cannot read the draft BCP version either');
     check($viewer->api('outcome_mapping', 'add', ['curriculum_version_id' => $sampleId, 'placement_id' => 1, 'outcome_id' => 1, 'rationale' => 'x'], 'POST')['status'] === 403, 'Viewer cannot add mappings');
 
