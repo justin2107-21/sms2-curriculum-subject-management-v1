@@ -1,14 +1,16 @@
 (function () {
     'use strict';
     const ui = window.CurriculumUI, $ = id => document.getElementById(id), esc = ui.escapeHtml;
-    const root = $('prerequisiteWorkspace'), api = root.dataset.requirementApi, manage = root.dataset.canManageRequirements === '1';
+    const root = $('prerequisiteWorkspace'), api = root.dataset.requirementApi, permitted = root.dataset.canManageRequirements === '1';
+    // manage = the role may manage rules AND the selected version is editable (the CHED sample and other protected versions are read-only).
+    let manage = permitted;
     const state = { placements: [], edges: [], review: {}, context: [null, null, null], request: 0, focus: null, dir: 'requires', target: null, draft: [], expected: [], editing: false, remove: null, loaded: false };
     window.CSMSPageCIMFContext = () => ({academic_program_id:$('programId').value,curriculum_id:$('curriculumId').value,curriculum_version_id:$('versionId').value,subject_id:$('focusId').value});
     window.PrerequisiteCIMFContext = () => ({ versionId: $('versionId').value, revision: state.request, context: state.context, placements: state.placements, loaded: state.loaded });
     const row = id => state.placements.find(p => Number(p.subject_id) === Number(id));
     const rules = id => state.edges.filter(e => Number(e.subject_id) === Number(id));
     const dependents = id => [...new Set(state.edges.filter(e => Number(e.required_subject_id) === Number(id)).map(e => Number(e.subject_id)))];
-    const placement = p => [p?.year_level || 'Missing year / grade', p?.semester || 'Missing semester'].join(' · ');
+    const placement = p => (state.sample && !(p?.year_level && p?.semester)) ? 'Term not specified in the CHED sample' : [p?.year_level || 'Missing year / grade', p?.semester || 'Missing semester'].join(' · ');
     const subject = (id, showPlacementLabel = false) => { const p = row(id); return '<div class="pr-subject"><strong>' + esc(p?.subject_code || 'Subject #' + id) + '</strong><span>' + esc(p?.subject_title || '') + '</span><small>' + (showPlacementLabel === true ? 'Placement \u00b7 ' : '') + esc(placement(p)) + '</small></div>'; };
     const builderUrl = () => 'curriculum_builder.php?' + new URLSearchParams({ program_id: $('programId').value, curriculum_id: $('curriculumId').value, version_id: $('versionId').value });
     const controls = (id, name, search, onSelect, extra = {}) => ({ input: $(id + 'Search'), valueInput: $(id + 'Id'), list: $(id + 'Options'), minimumLength: 0, showSuggestionsOnFocus: true, showSuggestionsOnEnable: true, placeholder: 'Search ' + name,
@@ -40,8 +42,18 @@
     const target = manage ? subjectControl('target', () => { required.clear(false); updateHint(); preview(); }) : null, required = manage ? subjectControl('required', preview, findEarlier) : null;
     const dialogs = {}; ['details', 'editor', 'remove', 'warn'].forEach(name => dialogs[name] = ui.createModal($(name + 'Modal')));
     function options(id, values, label) { const old = $(id).value; $(id).innerHTML = '<option value="">' + label + '</option>' + values.map(v => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join(''); if (values.includes(old)) $(id).value = old; }
+    // Show or hide every write control for the current version state (inline display: a class rule must not override it).
+    function applyVersionState() {
+        ['addRequirementButton', 'detailsEdit', 'detailsRemove', 'warnEdit'].forEach(id => { const el = $(id); if (el) { el.hidden = !manage; el.style.display = manage ? '' : 'none'; } });
+        const banner = $('prSampleBanner');
+        if (banner) {
+            banner.hidden = !state.sample;
+            banner.innerHTML = state.sample ? '<p><strong>' + esc(state.sample) + '</strong></p><p>Read-only reference: prerequisites are shown as printed and cannot be changed. Courses without a printed term show a note, not a warning.</p>' : '';
+        }
+    }
     async function load() {
         const request = ++state.request, version = $('versionId').value;
+        state.sample = null; manage = permitted; applyVersionState();
         root.dataset.contextReady = version && state.context.every(Boolean) ? '1' : '0';
         state.loaded = false; state.placements = []; state.edges = []; state.review = {}; state.focus = null; focus.clear(false);
         ['details', 'editor', 'remove', 'warn'].forEach(n => dialogs[n]?.close());
@@ -53,12 +65,13 @@
             const data = await ui.fetchJson(api, { action: 'workspace', curriculum_version_id: version });
             if (request !== state.request) return;
             state.loaded = true; state.placements = data.placements; state.edges = data.relationships; state.review = data.review;
+            state.sample = data.version?.sample || null; manage = permitted && data.version?.editable !== false; applyVersionState();
             document.dispatchEvent?.(new Event('prerequisite-context-loaded'));
             const shs = /shs|senior high|strand/i.test(JSON.stringify(state.context[0])) || state.placements.some(p => /^grade /i.test(p.year_level || ''));
             options('yearFilter', [...new Set([...(shs ? ['Grade 11', 'Grade 12'] : ['1st Year', '2nd Year', '3rd Year', '4th Year']), ...state.placements.map(p => p.year_level).filter(Boolean)])], shs ? 'All Grades' : 'All Years');
             options('semesterFilter', [...new Set(state.placements.map(p => p.semester).filter(Boolean))], 'All Semesters');
             $('workspaceStatus').textContent = '';
-            if ($('addRequirementButton')) $('addRequirementButton').disabled = state.placements.length < 2;
+            if ($('addRequirementButton')) $('addRequirementButton').disabled = state.placements.length < 2 || !manage;
             render();
         } catch (e) { if (request === state.request) $('workspaceStatus').textContent = e.message; }
     }
@@ -69,7 +82,8 @@
     function issuesFor(id) {
         const out = [], r = state.review || {};
         (r.cycles || []).forEach(c => { if (c.map(Number).includes(Number(id))) out.push({ kind: 'Circular dependency', text: c.map(n => row(n)?.subject_code || n).join(' \u2192 ') }); });
-        ['duplicates', 'sequencing', 'missing'].forEach(key => (r[key] || []).forEach(e => {
+        // In the CHED sample a course without a printed term is a neutral note (shown in the row), not a warning.
+        ['duplicates', 'sequencing', 'missing'].filter(key => !(key === 'missing' && state.sample)).forEach(key => (r[key] || []).forEach(e => {
             if (Number(e.subject_id) !== Number(id) && Number(e.required_subject_id) !== Number(id)) return;
             const label = { duplicates: 'Duplicate rule', sequencing: 'Sequencing conflict', missing: 'Missing placement' }[key];
             const text = key === 'sequencing' ? (e.message || 'A prerequisite must be placed in an earlier term.') : key === 'missing' ? 'Placement information is incomplete for ' + (row(e.required_subject_id)?.subject_code || e.required_subject_id) + ' \u2192 ' + (row(e.subject_id)?.subject_code || e.subject_id) + '.' : (row(e.subject_id)?.subject_code || e.subject_id) + ' lists ' + (row(e.required_subject_id)?.subject_code || e.required_subject_id) + ' more than once.';
@@ -88,7 +102,7 @@
             html += '<div class="csms-term"><header><strong>' + esc(groupView.yearLabel(yearKey) || 'Year level not specified') + ' \u00b7 ' + esc(semesterKey || 'Semester not specified') + '</strong><span class="csms-term__count">' + bucket.rows.length + (bucket.rows.length === 1 ? ' subject' : ' subjects') + '</span></header><div class="csms-table-scroll"><table class="csms-ctable pr-table"><thead><tr><th class="csms-ctable__code" scope="col">Code</th><th scope="col">Subject</th><th scope="col">Requires</th><th class="csms-ctable__action" scope="col"><span class="sr-only">Issues</span></th><th class="csms-ctable__action" scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>';
             bucket.rows.forEach(p => {
                 const id = Number(p.subject_id), edges = rules(id), issues = issuesFor(id);
-                html += '<tr class="csms-row-click" tabindex="0" data-row="' + id + '" aria-haspopup="dialog" aria-label="' + (manage ? 'Edit' : 'View') + ' prerequisite rule for ' + esc(p.subject_code) + '"><td class="csms-ctable__code">' + codeText(p) + '</td><td>' + esc(p.subject_title) + '</td><td>' + (edges.length ? edges.map(e => codeText(row(e.required_subject_id)) || esc(e.required_subject_id)).join(', ') : '<span class="pr-muted">\u2013</span>') + '</td><td class="csms-ctable__action">' + (issues.length ? '<button type="button" class="csms-warn" data-warn="' + id + '" aria-label="' + issues.length + (issues.length === 1 ? ' issue' : ' issues') + ' for ' + esc(p.subject_code) + '" title="' + issues.length + (issues.length === 1 ? ' issue' : ' issues') + '"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></button>' : '') + '</td><td class="csms-ctable__action"><button type="button" class="csms-rowmenu" data-menu="' + id + '" aria-haspopup="menu" aria-label="Actions for ' + esc(p.subject_code) + '"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button></td></tr>';
+                html += '<tr class="csms-row-click" tabindex="0" data-row="' + id + '" aria-haspopup="dialog" aria-label="' + (manage ? 'Edit' : 'View') + ' prerequisite rule for ' + esc(p.subject_code) + '"><td class="csms-ctable__code">' + codeText(p) + '</td><td>' + esc(p.subject_title) + '</td><td>' + (edges.length ? edges.map(e => codeText(row(e.required_subject_id)) || esc(e.required_subject_id)).join(', ') : '<span class="pr-muted">\u2013</span>') + '</td><td class="csms-ctable__action">' + (issues.length ? '<button type="button" class="csms-warn" data-warn="' + id + '" aria-label="' + issues.length + (issues.length === 1 ? ' issue' : ' issues') + ' for ' + esc(p.subject_code) + '" title="' + issues.length + (issues.length === 1 ? ' issue' : ' issues') + '"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></button>' : (state.sample && (!p.year_level || !p.semester) ? '<span class="pr-term-note">Term not specified in the CHED sample</span>' : '')) + '</td><td class="csms-ctable__action"><button type="button" class="csms-rowmenu" data-menu="' + id + '" aria-haspopup="menu" aria-label="Actions for ' + esc(p.subject_code) + '"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button></td></tr>';
             });
             html += '</tbody></table></div></div>';
         }));
@@ -160,6 +174,7 @@
         state.draft.push(id); required.clear(false); renderDraft(); preview();
     }
     function confirmRemoval(targetId, requiredId = null) {
+        if (!manage) return;
         dialogs.details.close();
         state.remove = { targetId, requiredId, draft: requiredId !== null };
         $('removeMessage').innerHTML = '<p>Remove</p>' + (requiredId === null ? rules(targetId).map(e => subject(e.required_subject_id)).join('') : subject(requiredId)) + '<p>as a prerequisite of</p>' + subject(targetId) + (requiredId !== null ? '<p>This change is applied when you save the edited rule.</p>' : '');
@@ -248,7 +263,7 @@
             { key: 'cycles', rows: r.cycles || [], columns: [{ header: 'Path', cell: c => c.map(codeOf).join(' \u2192 ') }], actions: c => ruleAction(c[0]) },
             { key: 'duplicates', rows: r.duplicates || [], columns: pair, actions: e => ruleAction(e.subject_id) },
             { key: 'sequencing', rows: r.sequencing || [], columns: [...pair, { header: 'Detail', cell: e => esc(e.message || 'A prerequisite must be placed in an earlier term.') }], actions: fix },
-            { key: 'missing', rows: r.missing || [], columns: [...pair, { header: 'Detail', cell: () => 'Placement information is incomplete.' }], actions: fix },
+            { key: 'missing', rows: state.sample ? [] : (r.missing || []), columns: [...pair, { header: 'Detail', cell: () => 'Placement information is incomplete.' }], actions: fix },
             { key: 'inactive', rows: inactiveRows(), columns: [...pair, { header: 'Not active', cell: e => codeOf(e.bad) + ' (' + esc(e.status) + ')' }], actions: e => ruleAction(e.subject_id) }
         ].map(c => ({ ...c, label: reviewMeta[c.key][0], hint: reviewMeta[c.key][1] }));
     }

@@ -62,6 +62,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
 <button class="primary-action-button" id="addRequirementButton" disabled>+ Add Prerequisite</button><?php endif; ?>
 </div>
 </div>
+    <div id="prSampleBanner" class="pr-sample-note" role="note" hidden></div>
     <section class="pr-panel pr-selectors" aria-label="Curriculum prerequisite context">
 <label class="form-field"><span>Program / Strand</span>
 <div class="record-autocomplete">
