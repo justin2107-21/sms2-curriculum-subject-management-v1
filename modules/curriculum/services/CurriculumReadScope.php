@@ -40,7 +40,9 @@ final class CurriculumReadScope
         $userId ??= function_exists('current_user_id') ? current_user_id() : null;
         if (!self::restricted($userId)) return '';
         $approved = "$alias.review_status = 'approved'";
-        return self::setting() === 'approved' ? "($approved)" : "($approved OR $alias.status = 'active')";
+        // The labelled CHED sample is a read-only reference: anyone who may read curricula may read it (no new permission).
+        $sample = "$alias.record_source IS NOT NULL";
+        return self::setting() === 'approved' ? "($approved OR $sample)" : "($approved OR $alias.status = 'active' OR $sample)";
     }
 
     public static function allows(array $version, ?int $userId): bool
@@ -50,6 +52,7 @@ final class CurriculumReadScope
 
     public static function inRestrictedScope(array $version): bool
     {
+        if (($version['record_source'] ?? null) !== null) return true;
         if (($version['review_status'] ?? '') === 'approved') return true;
         return self::setting() === 'active_or_approved' && ($version['status'] ?? '') === 'active';
     }
@@ -60,14 +63,14 @@ final class CurriculumReadScope
         $userId = current_user_id();
         if (!self::restricted($userId)) return;
         $lookups = [
-            'curriculum_version_id' => 'SELECT status, review_status FROM curriculum_versions WHERE id = ?',
-            'version_id' => 'SELECT status, review_status FROM curriculum_versions WHERE id = ?',
-            'version_a_id' => 'SELECT status, review_status FROM curriculum_versions WHERE id = ?',
-            'version_b_id' => 'SELECT status, review_status FROM curriculum_versions WHERE id = ?',
-            'source_version_id' => 'SELECT status, review_status FROM curriculum_versions WHERE id = ?',
-            'placement_id' => 'SELECT v.status, v.review_status FROM curriculum_version_subjects x JOIN curriculum_versions v ON v.id = x.curriculum_version_id WHERE x.id = ?',
-            'curriculum_version_subject_id' => 'SELECT v.status, v.review_status FROM curriculum_version_subjects x JOIN curriculum_versions v ON v.id = x.curriculum_version_id WHERE x.id = ?',
-            'elective_group_id' => 'SELECT v.status, v.review_status FROM curriculum_elective_groups x JOIN curriculum_versions v ON v.id = x.curriculum_version_id WHERE x.id = ?',
+            'curriculum_version_id' => 'SELECT status, review_status, record_source FROM curriculum_versions WHERE id = ?',
+            'version_id' => 'SELECT status, review_status, record_source FROM curriculum_versions WHERE id = ?',
+            'version_a_id' => 'SELECT status, review_status, record_source FROM curriculum_versions WHERE id = ?',
+            'version_b_id' => 'SELECT status, review_status, record_source FROM curriculum_versions WHERE id = ?',
+            'source_version_id' => 'SELECT status, review_status, record_source FROM curriculum_versions WHERE id = ?',
+            'placement_id' => 'SELECT v.status, v.review_status, v.record_source FROM curriculum_version_subjects x JOIN curriculum_versions v ON v.id = x.curriculum_version_id WHERE x.id = ?',
+            'curriculum_version_subject_id' => 'SELECT v.status, v.review_status, v.record_source FROM curriculum_version_subjects x JOIN curriculum_versions v ON v.id = x.curriculum_version_id WHERE x.id = ?',
+            'elective_group_id' => 'SELECT v.status, v.review_status, v.record_source FROM curriculum_elective_groups x JOIN curriculum_versions v ON v.id = x.curriculum_version_id WHERE x.id = ?',
         ];
         foreach ($lookups as $key => $sql) {
             $id = filter_var($input[$key] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
@@ -78,7 +81,7 @@ final class CurriculumReadScope
 
     public static function enforceVersion(mysqli $db, int $versionId): void
     {
-        self::enforceRow($db, 'SELECT status, review_status FROM curriculum_versions WHERE id = ?', $versionId, current_user_id());
+        self::enforceRow($db, 'SELECT status, review_status, record_source FROM curriculum_versions WHERE id = ?', $versionId, current_user_id());
     }
 
     private static function enforceRow(mysqli $db, string $sql, int $id, ?int $userId): void
@@ -118,7 +121,7 @@ final class CurriculumReadScope
     {
         $id = filter_var($versionId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         if ($id === false) return true;
-        $stmt = $db->prepare('SELECT status, review_status FROM curriculum_versions WHERE id = ?');
+        $stmt = $db->prepare('SELECT status, review_status, record_source FROM curriculum_versions WHERE id = ?');
         $stmt->bind_param('i', $id);
         $stmt->execute();
         $row = $stmt->get_result()->fetch_assoc();

@@ -65,7 +65,7 @@ final class CurriculumOutcomeMappingService
                  WHERE p.curriculum_version_id=? ORDER BY p.year_level,p.semester,p.sequence_order,s.subject_code,p.id', 'i', [$versionId]
             );
             $mappings = $this->rows(
-                'SELECT m.id,m.curriculum_version_subject_id placement_id,m.outcome_id,m.rationale,m.level,m.mapping_origin,
+                'SELECT m.id,m.curriculum_version_subject_id placement_id,m.outcome_id,m.rationale,m.level,(INSTR(m.rationale,?)>0) level_inferred,m.mapping_origin,
                         m.inherited_from_mapping_id,m.created_by,m.created_at,o.outcome_code,COALESCE(sn.subject_code_snapshot,s.subject_code) subject_code,COALESCE(sn.subject_title_snapshot,s.subject_title) subject_title,
                         p.year_level,p.semester,p.sequence_order
                  FROM curriculum_version_subject_outcomes m
@@ -74,7 +74,7 @@ final class CurriculumOutcomeMappingService
                  JOIN curriculum_versions pv ON pv.id=p.curriculum_version_id
                  LEFT JOIN curriculum_version_subject_snapshots sn ON sn.curriculum_version_subject_id=p.id AND pv.record_source IS NOT NULL
                  JOIN curriculum_outcome_catalog o ON o.id=m.outcome_id AND o.source_key=?
-                 ORDER BY o.source_order,p.year_level,p.semester,p.sequence_order,p.id', 'is', [$versionId, self::SOURCE_KEY]
+                 ORDER BY o.source_order,p.year_level,p.semester,p.sequence_order,p.id', 'sis', [CHED_SAMPLE_INFERRED_NOTE, $versionId, self::SOURCE_KEY]
             );
             foreach ($outcomes as &$outcome) {
                 $count = (int)$outcome['mapping_count'];

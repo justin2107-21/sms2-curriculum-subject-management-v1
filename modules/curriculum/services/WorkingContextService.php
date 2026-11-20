@@ -153,7 +153,7 @@ class WorkingContextService
         $stmt = RepositoryQuery::execute($this->db,
             'SELECT p.id AS program_id, p.program_code, p.program_name,
                     c.id AS curriculum_id, c.curriculum_code, c.curriculum_name,
-                    v.id AS version_id, v.version_label, v.status, v.review_status, v.effective_academic_year
+                    v.id AS version_id, v.version_label, v.status, v.review_status, v.record_source, v.effective_academic_year
              FROM curriculum_versions v
              JOIN curricula c ON c.id = v.curriculum_id
              JOIN academic_programs p ON p.id = c.academic_program_id
