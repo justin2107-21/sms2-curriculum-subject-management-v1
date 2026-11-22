@@ -168,7 +168,8 @@ class WorkingContextService
             return null;
         }
         $exportKey = $row['review_status'] === 'approved' ? 'curriculum_export.official' : 'curriculum_export.draft';
-        if ($this->scopeModule === 'export' && !($this->can)($user, $exportKey)) {
+        // The labelled reference is selectable in the Export Tool for everyone who may open it (it is never exportable), so the export key is not tested for it.
+        if ($this->scopeModule === 'export' && ($row['record_source'] ?? null) === null && !($this->can)($user, $exportKey)) {
             return null;
         }
         return [

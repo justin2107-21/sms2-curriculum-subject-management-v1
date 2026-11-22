@@ -56,7 +56,7 @@
             state.data=data;
             $('yearFilter').innerHTML=option('','All Years')+data.years.map(v=>option(v,yearText(v))).join('');
             $('termFilter').innerHTML=option('','All Semesters')+data.terms.map(v=>option(v)).join('');
-            if ($('createElectiveGroupButton')) $('createElectiveGroupButton').disabled=false;
+            if ($('createElectiveGroupButton')) $('createElectiveGroupButton').disabled=!!data.reference;
             render();
         } catch(error) {
             if(ticket!==state.request) return;
@@ -133,6 +133,12 @@
     }
     // Empty states: a filter or search is active -> "No groups match"; otherwise the version simply has no (visible) groups.
     const filtersActive = () => !!($('groupSearch').value.trim() || $('yearFilter').value || $('termFilter').value || $('statusFilter').value);
+    // The CHED reference defines no elective groups; the courses its list prints as electives are shown as printed, read-only.
+    function referenceBlock(ref) {
+        const rows = (ref.printed_electives || []).map(c => '<tr><td class="csms-ctable__code">' + esc(c.subject_code) + '</td><td>' + esc(c.subject_title) + '</td><td class="csms-ctable__num">' + esc(ui.formatUnits(c.units)) + '</td><td>' + (c.year_level && c.semester ? esc(c.year_level + ' / ' + c.semester) : '<span class="elective-muted">Not placed in the printed curriculum</span>') + '</td></tr>').join('');
+        return '<div class="csms-reference-empty" role="status" id="referenceNoGroups"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><br/><strong>The CHED CMO 25 sample defines no elective groups</strong><br/><span>No pool, "choose N" rule or elective type is printed in the sample. Nothing is invented here.</span></div>'
+            + (rows ? '<h2 class="csms-section-title">Courses printed as electives in the CHED course list</h2><div class="csms-table-scroll"><table class="csms-ctable elective-pool" id="referenceElectives"><thead><tr><th class="csms-ctable__code" scope="col">Code</th><th scope="col">Subject</th><th class="csms-ctable__num" scope="col">Units</th><th scope="col">Placement as printed</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '');
+    }
     function emptyGroups() {
         if (filtersActive() && state.data.groups.length) return '<div class="csms-empty"><i class="fa-solid fa-filter" aria-hidden="true"></i><strong>No groups match these filters</strong><button type="button" class="secondary-action-button" data-clear-filters>Clear filters</button></div>';
         return '<div class="csms-empty"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><strong>No elective groups yet</strong><span>An elective group lets a curriculum require N subjects from a pool in one term.</span>'+(canManage?'<button type="button" class="primary-action-button" data-create-group>Create Elective Group</button>':'<span>Ask someone who can manage electives to create one.</span>')+'</div>';
@@ -168,6 +174,11 @@
         const groups=ui.searchRecords(state.data.groups,$('groupSearch').value,g=>[g.group_name,...g.members.flatMap(m=>[m.subject_code,m.subject_title])]).filter(g=> (!$('yearFilter').value || g.year_level===$('yearFilter').value) && (!$('termFilter').value || g.semester===$('termFilter').value) && (!$('statusFilter').value ? g.status!=='archived' : g.status===$('statusFilter').value));
         const pools=new Set(groups.flatMap(g=>g.members.map(m=>Number(m.subject_id))));
         $('groupSummary').innerHTML=plural(groups.length,'group','groups')+' · '+plural(pools.size,'pool subject','pool subjects');
+        if (state.data.reference) {
+            $('groupSummary').textContent='Reference: no elective groups'; $('groupCards').innerHTML=referenceBlock(state.data.reference);
+            $('reviewChecks').innerHTML=''; $('reviewResult').innerHTML='<div class="csms-reference-empty">The review checks apply to BCP elective groups only.</div>';
+            return;
+        }
         $('groupCards').innerHTML=groups.length?groupTables(groups):emptyGroups();
         renderReview();
     }

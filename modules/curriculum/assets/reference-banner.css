@@ -1,0 +1,9 @@
+/* The labelled CHED CMO 25 s.2015 sample reference, shown identically in every module that has a version picker (see reference-banner.js). */
+.csms-reference-banner { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--csms-border, #d1d5db); border-left: 4px solid var(--csms-navy, #1a3a8c); border-radius: 6px; background: var(--csms-surface-muted, #f3f4f6); font-size: 13px; color: var(--csms-text-secondary, #374151); }
+.csms-reference-banner[hidden] { display: none; }
+.csms-reference-banner p { margin: 2px 0; }
+.csms-reference-banner__chip { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--csms-navy, #1a3a8c); color: #fff; font-size: 12px; font-weight: 600; }
+.csms-reference-empty { margin: 12px 0; padding: 18px 16px; border: 1px dashed var(--csms-border, #d1d5db); border-radius: 6px; text-align: center; color: var(--csms-text-secondary, #374151); background: #fff; }
+.csms-reference-empty[hidden] { display: none; }
+/* A control that a page marks data-reference-locked is hidden while the reference is selected (the server refuses the action anyway). */
+[data-csms-reference="1"] [data-reference-locked] { display: none !important; }

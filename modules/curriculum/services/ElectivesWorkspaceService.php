@@ -4,6 +4,7 @@ require_once __DIR__ . '/CurriculumVersionEditPolicy.php';
 require_once __DIR__ . '/../validators/DomainValidator.php';
 require_once __DIR__ . '/../repositories/ElectivesWorkspaceRepository.php';
 require_once __DIR__ . '/../../../shared/audit.php';
+require_once __DIR__ . '/../../../shared/ched_sample.php';
 
 class ElectivesWorkspaceService
 {
@@ -53,8 +54,11 @@ class ElectivesWorkspaceService
             usort($yearTerms, [self::class, 'academicOrder']);
         }
         unset($yearTerms);
+        // The CHED reference defines no elective groups; the courses its list prints as electives are shown as printed, read-only.
+        $reference = ($context['record_source'] ?? null) === null ? null
+            : ['label'=>CHED_SAMPLE_LABEL, 'defines_groups'=>false, 'printed_electives'=>$this->repo->referenceElectives($version)];
         return ['groups'=>$groups, 'placements'=>$placements, 'prerequisites'=>$this->repo->prerequisites($version),
-            'years'=>$years, 'terms'=>$terms, 'terms_by_year'=>$termsByYear, 'review'=>self::review($groups)];
+            'years'=>$years, 'terms'=>$terms, 'terms_by_year'=>$termsByYear, 'review'=>self::review($groups), 'reference'=>$reference];
     }
 
     public static function academicOrder(string $a, string $b): int

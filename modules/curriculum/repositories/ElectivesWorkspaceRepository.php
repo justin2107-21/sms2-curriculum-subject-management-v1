@@ -34,14 +34,19 @@ class ElectivesWorkspaceRepository
         } elseif ($level === 'curriculum') {
             $fields = ['curriculum_code','curriculum_name']; $from = 'curricula'; $id = 'id'; $scope = 'academic_program_id=? AND '; $types = 'i'; $params = [$program]; $extra = '';
         } else {
-            $extra = ', v.status AS status'; $fields = ['v.version_label','v.effective_academic_year']; $from = 'curriculum_versions v JOIN curricula c ON c.id=v.curriculum_id'; $id = 'v.id'; $scope = 'c.academic_program_id=? AND c.id=? AND '; $types = 'ii'; $params = [$program,$curriculum];
+            $extra = ', v.status AS status, v.record_source AS record_source'; $fields = ['v.version_label','v.effective_academic_year']; $from = 'curriculum_versions v JOIN curricula c ON c.id=v.curriculum_id'; $id = 'v.id'; $scope = 'c.academic_program_id=? AND c.id=? AND '; $types = 'ii'; $params = [$program,$curriculum];
         }
-        if ($level !== 'program' && $level !== 'curriculum' && ($readScope = CurriculumReadScope::sql('v')) !== '') $scope .= $readScope . ' AND ';
+        // The version picker of every module that uses this lookup also offers the labelled, read-only CHED sample (no new permission); BCP versions sort first.
+        $sampleLast = '';
+        if ($level !== 'program' && $level !== 'curriculum') {
+            $sampleLast = '(v.record_source IS NOT NULL), ';
+            if (($readScope = CurriculumReadScope::sqlIncludingSample('v')) !== '') $scope .= $readScope . ' AND ';
+        }
         $where = implode(' OR ', array_map(fn($field) => RepositoryQuery::searchColumn($field) . " LIKE ? ESCAPE '='", $fields));
         array_push($params, RepositoryQuery::likePattern($search), RepositoryQuery::likePattern($search)); $types .= 'ss';
         $rankParams = [];
         $order = RepositoryQuery::searchOrder($fields, $search, $rankParams);
-        return $this->rows("SELECT $id AS id, {$fields[0]} AS code, {$fields[1]} AS title$extra FROM $from WHERE $scope ($where) ORDER BY $order {$fields[0]}, $id LIMIT 50", $types . str_repeat('s',count($rankParams)), array_merge($params,$rankParams));
+        return $this->rows("SELECT $id AS id, {$fields[0]} AS code, {$fields[1]} AS title$extra FROM $from WHERE $scope ($where) ORDER BY $sampleLast$order {$fields[0]}, $id LIMIT 50", $types . str_repeat('s',count($rankParams)), array_merge($params,$rankParams));
     }
 
     public function lockGroup(int $id, int $version): ?array
@@ -112,6 +117,16 @@ class ElectivesWorkspaceRepository
         return $this->rows('SELECT p.*,s.subject_code,s.subject_title,s.units,s.status AS subject_status
             FROM curriculum_version_subjects p JOIN subjects s ON s.id=p.subject_id
             WHERE p.curriculum_version_id=? ORDER BY s.subject_code' . ($lock ? ' FOR UPDATE' : ''), 'i', [$version]);
+    }
+
+    /** The CHED reference only: courses printed as electives in the CHED course list (stored as non-required placements), with the printed code, title and units. */
+    public function referenceElectives(int $version): array
+    {
+        return $this->rows('SELECT p.id AS placement_id, COALESCE(sn.subject_code_snapshot, s.subject_code) AS subject_code,
+                COALESCE(sn.subject_title_snapshot, s.subject_title) AS subject_title, COALESCE(sn.units_snapshot, s.units) AS units, p.year_level, p.semester
+            FROM curriculum_version_subjects p JOIN subjects s ON s.id=p.subject_id
+            LEFT JOIN curriculum_version_subject_snapshots sn ON sn.curriculum_version_subject_id=p.id
+            WHERE p.curriculum_version_id=? AND p.is_required=0 ORDER BY subject_code', 'i', [$version]);
     }
 
     public function prerequisites(int $version): array
