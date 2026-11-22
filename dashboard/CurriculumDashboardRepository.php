@@ -11,7 +11,7 @@ class CurriculumDashboardRepository
         $result = $this->db->query(
             'SELECT
                 (SELECT COUNT(*) FROM academic_programs) AS academic_programs,
-                (SELECT COUNT(*) FROM subjects WHERE record_source IS NULL) AS subjects,
+                (SELECT COUNT(*) FROM subjects WHERE record_source IS NULL AND archived_at IS NULL) AS subjects,
                 (SELECT COUNT(*) FROM curricula) AS curricula,
                 (SELECT COUNT(*) FROM curriculum_versions WHERE record_source IS NULL) AS curriculum_versions,
                 (SELECT COUNT(*) FROM curriculum_version_subjects sm JOIN curriculum_versions sv ON sv.id = sm.curriculum_version_id WHERE sv.record_source IS NULL) AS subject_mappings,
@@ -38,7 +38,7 @@ class CurriculumDashboardRepository
 
     public function subjectMasterCount(): int
     {
-        $result = $this->db->query('SELECT COUNT(*) AS total FROM subjects WHERE record_source IS NULL');
+        $result = $this->db->query('SELECT COUNT(*) AS total FROM subjects WHERE record_source IS NULL AND archived_at IS NULL');
         return $result ? (int)$result->fetch_assoc()['total'] : 0;
     }
 

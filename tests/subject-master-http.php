@@ -142,6 +142,16 @@ try {
     $upd = $api($mgr, 'update', ['id' => 12, 'subject_code' => 'T12', 'subject_title' => 'Renamed unplaced', 'units' => 4, 'lecture_units' => 3, 'laboratory_units' => 1, 'status' => 'active'], 'POST');
     ok($upd['status'] === 200 && $upd['json']['subject']['subject_title'] === 'Renamed unplaced' && (float)$upd['json']['subject']['units'] === 4.0, 'An unplaced subject can be edited');
     ok($api($mgr, 'archive', ['id' => 12], 'POST')['status'] === 200 && !in_array('T12', $codes($api($mgr, 'list', ['search' => 'T12'])), true), 'An unplaced subject can be archived (it leaves the list)');
+    // The dashboard subject counts (the live analytics repository and both legacy queries) must agree with the Subject Master list after an archive.
+    require_once __DIR__ . '/../dashboard/DashboardAnalyticsRepository.php';
+    require_once __DIR__ . '/../dashboard/CurriculumDashboardRepository.php';
+    $dashCounts = fn(): array => [
+        (int)(new DashboardAnalyticsRepository($db))->overallCounts(null)['subjects'],
+        (int)(new CurriculumDashboardRepository($db))->summaryCounts()['subjects'],
+        (new CurriculumDashboardRepository($db))->subjectMasterCount(),
+    ];
+    $masterTotal = $total($api($mgr, 'list'));
+    ok($masterTotal === 29 && $dashCounts() === [29, 29, 29], 'After archiving 1 of 30 BCP subjects, Subject Master (' . $masterTotal . ') and the dashboard counts (' . implode('/', $dashCounts()) . ') agree at 29');
 
     // ---- Create without and with a placement ----
     $c1 = $api($mgr, 'create', ['subject_code' => 'NEW1', 'subject_title' => 'Master only', 'units' => 3, 'status' => 'active'], 'POST');

@@ -86,7 +86,7 @@ final class DashboardAnalyticsRepository
         )[0] ?? [];
         $other = $this->rows(
             'SELECT (SELECT COUNT(*) FROM academic_programs) AS programs,
-                    (SELECT COUNT(*) FROM subjects WHERE record_source IS NULL) AS subjects,
+                    (SELECT COUNT(*) FROM subjects WHERE record_source IS NULL AND archived_at IS NULL) AS subjects,
                     (SELECT COUNT(*) FROM curriculum_elective_groups) AS elective_groups,
                     (SELECT COUNT(*) FROM subject_equivalencies WHERE archived_at IS NULL) AS equivalencies'
         )[0] ?? [];
