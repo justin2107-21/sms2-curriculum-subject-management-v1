@@ -55,7 +55,7 @@ class SubjectOfferingHistoryService
         }
         unset($row);
         return ['subjects' => $result['records'], 'pagination' => $result['pagination'],
-                'version' => ['id' => $versionId, 'status' => $version['status']]];
+                'version' => ['id' => $versionId, 'status' => $version['status'], 'reference' => ($version['record_source'] ?? null) !== null]];
     }
 
     /** One subject across every readable version of the selected placement's program. */
@@ -63,7 +63,8 @@ class SubjectOfferingHistoryService
     {
         $record = $this->history->findPlacement($placementId);
         if (!$record) throw new DomainNotFoundException('Stored subject placement not found.');
-        $timeline = $this->history->subjectTimeline((int)$record['subject_id'], (int)$record['academic_program_id']);
+        // A CHED reference placement is shown by itself and labelled; a BCP subject's timeline never includes the reference.
+        $timeline = $this->history->subjectTimeline((int)$record['subject_id'], (int)$record['academic_program_id'], ($record['record_source'] ?? null) !== null ? $placementId : null);
         $eventsByVersion = [];
         foreach ($this->history->reviewEvents(array_column($timeline, 'version_id')) as $event) {
             $eventsByVersion[(int)$event['version_id']][] = ['action' => $event['action'], 'previous_status' => $event['previous_status'],
@@ -72,11 +73,13 @@ class SubjectOfferingHistoryService
         foreach ($timeline as &$row) {
             foreach (['placement_id', 'version_id', 'snapshot_complete', 'is_required'] as $key) $row[$key] = (int)$row[$key];
             $row['is_selected'] = $row['placement_id'] === $placementId;
+            $row['is_reference'] = ($row['record_source'] ?? null) !== null;
             $row['lifecycle'] = $eventsByVersion[$row['version_id']] ?? [];
         }
         unset($row);
         // Reported by other subsystems through the API: separate from placements, not verified here, read-scoped.
-        [$reportedTotal, $reportedRows] = $this->history->reportedOfferings((int)$record['subject_id'], (int)$record['academic_program_id']);
+        // Nothing is reported against the CHED reference, so a reused BCP subject's reported offerings are not shown beside its reference placement.
+        [$reportedTotal, $reportedRows] = ($record['record_source'] ?? null) !== null ? [0, []] : $this->history->reportedOfferings((int)$record['subject_id'], (int)$record['academic_program_id']);
         $reported = array_map(static fn(array $r): array => [
             'academic_year' => $r['academic_year'], 'term' => $r['term'], 'status' => $r['status'],
             'section_count' => (int)$r['section_count'], 'enrolled_count' => $r['enrolled_count'] === null ? null : (int)$r['enrolled_count'],
@@ -226,7 +229,7 @@ class SubjectOfferingHistoryService
             throw new DomainNotFoundException('Curriculum not found.');
         }
         $query = DomainValidator::listQuery($input, ['draft', 'active', 'archived']);
-        $query['scope_sql'] = CurriculumReadScope::sql('curriculum_versions');
+        $query['scope_sql'] = CurriculumReadScope::sqlIncludingSample('curriculum_versions');
         $result = $this->versions->paginateByCurriculum($curriculumId, $query);
         return ['versions' => $result['records'], 'pagination' => $result['pagination']];
     }

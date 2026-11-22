@@ -168,7 +168,7 @@ class SubjectOfferingHistoryRepository
                     subject_snapshots.captured_at AS snapshot_captured_at,
                     subject_snapshots.capture_method,
                     COALESCE(subject_snapshots.snapshot_complete, 0) AS snapshot_complete,
-                    curriculum_versions.version_label, curriculum_versions.status AS version_status,
+                    curriculum_versions.version_label, curriculum_versions.status AS version_status, curriculum_versions.record_source,
                     curriculum_versions.created_at AS version_created_at, curriculum_versions.updated_at AS version_updated_at,
                     curricula.curriculum_code, curricula.curriculum_name,
                     academic_programs.id AS academic_program_id, academic_programs.program_code, academic_programs.program_name, academic_programs.program_type
@@ -179,7 +179,7 @@ class SubjectOfferingHistoryRepository
              JOIN academic_programs ON academic_programs.id = curricula.academic_program_id
              LEFT JOIN curriculum_version_subject_snapshots AS subject_snapshots
                 ON subject_snapshots.curriculum_version_subject_id=cvs.id
-             WHERE cvs.id = ?' . (($readScope = CurriculumReadScope::sql('curriculum_versions')) !== '' ? ' AND ' . $readScope : '') . ' LIMIT 1', 'i', [$placementId]);
+             WHERE cvs.id = ?' . (($readScope = CurriculumReadScope::sqlIncludingSample('curriculum_versions')) !== '' ? ' AND ' . $readScope : '') . ' LIMIT 1', 'i', [$placementId]);
         $record = $stmt->get_result()->fetch_assoc() ?: null;
         $stmt->close();
         return $record;
@@ -355,14 +355,15 @@ class SubjectOfferingHistoryRepository
      * Every readable version of the program that contains the subject, oldest first. Snapshot values are returned only when
      * complete; Subject Master values are never returned as historical ones.
      */
-    public function subjectTimeline(int $subjectId, int $programId): array
+    public function subjectTimeline(int $subjectId, int $programId, ?int $onlyPlacement = null): array
     {
-        $scope = ($readScope = CurriculumReadScope::sql('v')) !== '' ? ' AND ' . $readScope : '';
+        // $onlyPlacement: a placement of the CHED reference is shown by itself (labelled), so a BCP subject's appearances and counts never change.
+        $scope = $onlyPlacement !== null ? ' AND cvs.id = ' . $onlyPlacement : (($readScope = CurriculumReadScope::sql('v')) !== '' ? ' AND ' . $readScope : '');
         $stmt = RepositoryQuery::execute($this->db,
             'SELECT cvs.id AS placement_id, cvs.curriculum_version_id AS version_id, cvs.year_level, cvs.semester, cvs.sequence_order, cvs.is_required,
                     cvs.created_at AS placement_created_at,
                     c.id AS curriculum_id, c.curriculum_code, c.curriculum_name,
-                    v.version_label, v.effective_academic_year, v.status AS version_status, v.review_status, v.created_at AS version_created_at,
+                    v.version_label, v.effective_academic_year, v.status AS version_status, v.review_status, v.record_source, v.created_at AS version_created_at,
                     COALESCE(snap.snapshot_complete, 0) AS snapshot_complete,
                     CASE WHEN snap.snapshot_complete = 1 THEN snap.subject_code_snapshot ELSE NULL END AS subject_code,
                     CASE WHEN snap.snapshot_complete = 1 THEN snap.subject_title_snapshot ELSE NULL END AS subject_title,
@@ -450,11 +451,11 @@ class SubjectOfferingHistoryRepository
     /** Program / curriculum / version chain for the context strip. Null when the chain is wrong or the version is out of the user's read scope. */
     public function versionContext(int $program, int $curriculum, int $version): ?array
     {
-        $scope = ($readScope = CurriculumReadScope::sql('v')) !== '' ? ' AND ' . $readScope : '';
+        $scope = ($readScope = CurriculumReadScope::sqlIncludingSample('v')) !== '' ? ' AND ' . $readScope : '';
         $stmt = RepositoryQuery::execute($this->db,
             'SELECT p.id AS program_id, p.program_code, p.program_name, p.program_type, p.status AS program_status,
                     c.id AS curriculum_id, c.curriculum_code, c.curriculum_name,
-                    v.id AS version_id, v.version_label, v.effective_academic_year, v.status AS version_status, v.review_status, v.version_role, v.baseline_version_id,
+                    v.id AS version_id, v.version_label, v.effective_academic_year, v.status AS version_status, v.review_status, v.version_role, v.baseline_version_id, v.record_source,
                     v.created_at AS version_created_at, v.updated_at AS version_updated_at
              FROM curriculum_versions v JOIN curricula c ON c.id = v.curriculum_id JOIN academic_programs p ON p.id = c.academic_program_id
              WHERE p.id = ? AND c.id = ? AND v.id = ?' . $scope . ' LIMIT 1', 'iii', [$program, $curriculum, $version]);

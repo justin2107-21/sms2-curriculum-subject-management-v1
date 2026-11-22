@@ -40,7 +40,7 @@
         try {
             const record = (await ui.fetchJson(api, { action: 'context', program_id: programId(), curriculum_id: curriculumId(), version_id: version })).record;
             if (ticket !== state.request) return;
-            state.context = record; showPanel('panel');
+            state.context = record; window.CSMSReference?.mark(Boolean(record.record_source)); showPanel('panel');
             await loadRows(ticket);
         } catch (error) {
             if (ticket !== state.request) return;
@@ -65,12 +65,15 @@
     const plural = (n, one) => n + ' ' + one + (Number(n) === 1 ? '' : 's');
     const typeText = row => Number(row.is_required) === 1 ? 'Required' : 'Elective';
     function rowHtml(row, i) {
+        // A CHED reference row never shows BCP history counts: the "versions" cell says it is the reference and nothing is reported against it.
+        const reference = Boolean(state.context && state.context.record_source);
+        const tail = reference ? '<td><span class="csms-chip csms-chip--draft">Reference - CHED sample</span></td><td class="csms-ctable__num">-</td></tr>'
+            : '<td>' + esc(plural(row.version_count, 'version')) + '</td><td class="csms-ctable__num">' + (Number(row.reported_count) > 0 ? esc(row.reported_count) : '-') + '</td></tr>';
         return '<tr class="csms-row-click" tabindex="0" data-row="' + i + '" aria-haspopup="dialog" aria-label="View version history of ' + esc(row.subject_code || 'subject') + '">' +
             '<td class="csms-ctable__code">' + esc(row.subject_code || '—') + '</td>' +
             '<td>' + esc(row.subject_title || '') + '</td>' +
             '<td class="csms-ctable__num">' + esc(ui.formatUnits(row.units)) + '</td>' +
-            '<td>' + esc(termText(row)) + '</td><td>' + typeText(row) + '</td><td>' + esc(plural(row.version_count, 'version')) + '</td>' +
-            '<td class="csms-ctable__num">' + (Number(row.reported_count) > 0 ? esc(row.reported_count) : '-') + '</td></tr>';
+            '<td>' + esc(termText(row)) + '</td><td>' + typeText(row) + '</td>' + tail;
     }
 
     // ---- Dialog: the subject's version timeline across the program ----
@@ -116,7 +119,7 @@
             state.cimfSubjectId = String(s.id);
             $('historyDetailsBody').innerHTML = '<dt>Subject Master (current)</dt><dd class="csms-ctable__code">' + esc((s.current_code || '—') + ' — ' + (s.current_title || '—') + (s.current_units != null ? ' · ' + plural(ui.formatUnits(s.current_units), 'unit') : '')) + '</dd>' +
                 '<dt>Program / Strand</dt><dd>' + esc(p.code === p.name ? p.code : p.code + ' — ' + p.name) + '</dd>' +
-                '<dt>Appears in</dt><dd>' + esc(plural(data.timeline.length, 'version')) + '</dd>';
+                '<dt>Appears in</dt><dd>' + (data.timeline.length && data.timeline.every(t => t.is_reference) ? 'The CHED reference sample only (Reference - CHED sample)' : esc(plural(data.timeline.length, 'version'))) + '</dd>';
             $('historyTimelineRows').innerHTML = data.timeline.map(timelineRow).join('');
             renderReported(data.reported);
             $('historyMappingLink').href = 'subject_mapping.php?version_id=' + Number(state.context.version_id) + '&subject_id=' + Number(row.subject_id);

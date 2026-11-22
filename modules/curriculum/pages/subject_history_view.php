@@ -26,6 +26,7 @@ $scriptVersion = (int)filemtime(__DIR__ . '/../assets/offering-history.js');
   <title>Subject Offering History - BCP Student Management System</title>
   <link rel="stylesheet" href="../../../css/dashboard.css"/>
   <link rel="stylesheet" href="../assets/curriculum.css"/>
+  <link rel="stylesheet" href="../assets/reference-banner.css?v=<?= (int)filemtime(__DIR__ . '/../assets/reference-banner.css') ?>"/>
   <link rel="stylesheet" href="../assets/subject-mapping.css"/>
   <link rel="stylesheet" href="../assets/subject-history.css?v=<?= $historyCssVersion ?>"/>
   <link rel="stylesheet" href="../../../css/csms-typography.css"/>
@@ -108,6 +109,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
 
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
 <script src="../assets/curriculum-common.js?v=<?= $commonVersion ?>"></script>
+<script src="../assets/reference-banner.js?v=<?= (int)filemtime(__DIR__ . '/../assets/reference-banner.js') ?>"></script>
 <script src="../assets/offering-history.js?v=<?= $scriptVersion ?>"></script>
 </body>
 </html>
