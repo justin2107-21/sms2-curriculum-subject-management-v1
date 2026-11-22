@@ -70,6 +70,10 @@ database/seeds
 !database/seeds/bsit_preoral_manifest.json
 tests
 docs
+# The CHED CMO 25 sample importer reads these three files at container start (database/seeds/import_cmo25_sample.php).
+!docs/source-data/ched-cmo25-2015-bsit.json
+!docs/source-data/ched-cmo25-2015-bsit-sample-map.json
+!docs/source-data/ched-cmo25-2015-bsit-sample-map.json.sha256
 tmp
 temp
 backups
