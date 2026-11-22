@@ -244,7 +244,7 @@ class ComplianceValidationService
         }
         $sampleRow = $this->db->query('SELECT record_source FROM curriculum_versions WHERE id = ' . (int)$versionId)->fetch_row();
         if ($sampleRow && $sampleRow[0] !== null) {
-            throw new DomainConflictException(CHED_SAMPLE_LABEL . '. Compliance validation applies to BCP curricula only.');
+            throw new DomainConflictException(CHED_SAMPLE_LABEL . '. Not available for the CHED reference sample.');
         }
         $rules = $this->rules->eligibleForContext(
             (int)$context['academic_program_id'],

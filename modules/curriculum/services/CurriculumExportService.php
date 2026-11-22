@@ -52,7 +52,9 @@ class CurriculumExportService
         }
         $query = DomainValidator::listQuery($input, ['draft', 'active', 'archived']);
         $exportScope = CurriculumReadScope::exportSql('curriculum_versions');
-        $query['scope_sql'] = 'curriculum_versions.record_source IS NULL' . ($exportScope !== '' ? ' AND (' . $exportScope . ')' : '');
+        // The labelled CHED reference is listed for everyone who may open the Export Tool (so it can be seen), but it can never be exported:
+        // scope_options, preview and every download refuse it. BCP versions keep the export-key scope.
+        $query['scope_sql'] = '(curriculum_versions.record_source IS NOT NULL OR (curriculum_versions.record_source IS NULL' . ($exportScope !== '' ? ' AND (' . $exportScope . ')' : '') . '))';
         $result = $this->versions->paginateByCurriculum($curriculumId, $query);
         return ['versions' => $result['records'], 'pagination' => $result['pagination']];
     }
@@ -77,7 +79,7 @@ class CurriculumExportService
         }
         $sampleRow = $this->db->query('SELECT record_source FROM curriculum_versions WHERE id = ' . (int)$versionId)->fetch_row();
         if ($sampleRow && $sampleRow[0] !== null) {
-            throw new DomainConflictException(CHED_SAMPLE_LABEL . '. This reference is view-only and is not exported.');
+            throw new DomainConflictException(CHED_SAMPLE_LABEL . '. Not available for the CHED reference sample.');
         }
         if ((int)$context['curriculum_id'] !== $curriculumId) {
             throw new DomainValidationException(
@@ -212,6 +214,10 @@ class CurriculumExportService
         $versionId = DomainValidator::positiveId($input['curriculum_version_id'] ?? null, 'Curriculum version');
         $context = $this->exports->contextByVersion($versionId);
         if (!$context) throw new DomainNotFoundException('Curriculum version not found.');
+        $sampleRow = $this->db->query('SELECT record_source FROM curriculum_versions WHERE id = ' . (int)$versionId)->fetch_row();
+        if ($sampleRow && $sampleRow[0] !== null) {
+            throw new DomainConflictException(CHED_SAMPLE_LABEL . '. Not available for the CHED reference sample.');
+        }
         if ((int)$context['curriculum_id'] !== $curriculumId || (int)$context['academic_program_id'] !== $programId) {
             throw new DomainValidationException('The selected curriculum context is invalid.');
         }

@@ -26,6 +26,7 @@ $exportJsVersion = (int)filemtime(__DIR__ . '/../assets/curriculum-export.js');
   <title>Curriculum Export - BCP Student Management System</title>
   <link rel="stylesheet" href="../../../css/dashboard.css"/>
   <link rel="stylesheet" href="../assets/curriculum.css?v=<?= $curriculumCssVersion ?>"/>
+  <link rel="stylesheet" href="../assets/reference-banner.css?v=<?= (int)filemtime(__DIR__ . '/../assets/reference-banner.css') ?>"/>
   <link rel="stylesheet" href="../assets/subject-mapping.css?v=<?= $mappingCssVersion ?>"/>
   <link rel="stylesheet" href="../../../css/csms-typography.css?v=<?= $typographyCssVersion ?>"/>
   <link rel="stylesheet" href="../assets/subject-mapping-final.css?v=<?= $mappingFinalCssVersion ?>"/>
@@ -101,6 +102,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
 </div>
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
 <script src="../assets/curriculum-common.js?v=<?= $commonJsVersion ?>"></script>
+<script src="../assets/reference-banner.js?v=<?= (int)filemtime(__DIR__ . '/../assets/reference-banner.js') ?>"></script>
 <script src="../assets/curriculum-export.js?v=<?= $exportJsVersion ?>"></script>
 </body>
 </html>

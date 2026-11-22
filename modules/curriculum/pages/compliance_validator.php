@@ -31,6 +31,7 @@ $v = static fn(string $file): int => (int)filemtime(__DIR__ . '/' . $file);
   <title>CHED/DepEd Compliance Validator - BCP Student Management System</title>
   <link rel="stylesheet" href="../../../css/dashboard.css"/>
   <link rel="stylesheet" href="../assets/curriculum.css?v=<?= $v('../assets/curriculum.css') ?>"/>
+  <link rel="stylesheet" href="../assets/reference-banner.css?v=<?= (int)filemtime(__DIR__ . '/../assets/reference-banner.css') ?>"/>
   <link rel="stylesheet" href="../assets/subject-mapping.css?v=<?= $v('../assets/subject-mapping.css') ?>"/>
   <link rel="stylesheet" href="../../../css/csms-typography.css?v=<?= $v('../../../css/csms-typography.css') ?>"/>
   <link rel="stylesheet" href="../assets/subject-mapping-final.css?v=<?= $v('../assets/subject-mapping-final.css') ?>"/>
@@ -79,6 +80,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <div id="viewResults" data-panel="results" hidden>
           <div class="csms-empty" id="resultsLoading" role="status"><i class="fa-solid fa-spinner" aria-hidden="true"></i><strong>Loading your working context…</strong></div>
           <div class="csms-empty" id="resultsNoVersion" role="status" hidden><i class="fa-solid fa-bullseye" aria-hidden="true"></i><strong>No curriculum version selected</strong><span>Use the context bar above to pick a curriculum version.</span></div>
+          <div class="csms-reference-empty" id="resultsReference" role="status" hidden><i class="fa-solid fa-ban" aria-hidden="true"></i><br/><strong>Not available for the CHED reference sample</strong><br/><span>Compliance is checked for BCP curricula only. No run is stored for the reference, and Run validation and Save results are unavailable.</span></div>
           <div id="resultsPanel" hidden>
             <div class="csms-filter-row">
               <?php if ($canRun): ?><button type="button" class="primary-action-button" id="runValidation" disabled><i class="fa-solid fa-play" aria-hidden="true"></i> Run validation</button><?php endif; ?>
@@ -172,6 +174,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
 
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
 <script src="../assets/curriculum-common.js?v=<?= $v('../assets/curriculum-common.js') ?>"></script>
+<script src="../assets/reference-banner.js?v=<?= (int)filemtime(__DIR__ . '/../assets/reference-banner.js') ?>"></script>
 <script src="../assets/compliance-validator.js?v=<?= $v('../assets/compliance-validator.js') ?>"></script>
 </body>
 </html>

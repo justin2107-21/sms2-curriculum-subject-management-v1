@@ -299,7 +299,16 @@
                 yearSelect.disabled = true;
                 semesterSelect.disabled = true;
             }
-            if (index === 2 && action === 'select') { showPanel(true); loadScopeOptions(true); } else showPanel(false);
+            if (index === 2 && action === 'select' && item && item.record_source) {
+                // The labelled CHED reference is listed so it can be seen, but it is never exported: no preview, no file, no print.
+                showPanel(true);
+                dataset = null;
+                setActionsEnabled(false);
+                document.getElementById('exportPreviewSummary').textContent = '';
+                document.getElementById('exportPreviewScope').textContent = '';
+                document.getElementById('exportPreviewStatus').hidden = true;
+                preview.innerHTML = '<div class="csms-reference-empty" role="status" id="exportReferenceNotice"><i class="fa-solid fa-ban" aria-hidden="true"></i><br/><strong>Not available for the CHED reference sample</strong><br/><span>The reference is read-only and is never exported. No file or snapshot is created for it.</span></div>';
+            } else if (index === 2 && action === 'select') { showPanel(true); loadScopeOptions(true); } else showPanel(false);
         }
     });
 

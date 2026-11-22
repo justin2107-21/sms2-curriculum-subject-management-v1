@@ -217,6 +217,7 @@
         $('resultsBeforeRun').hidden = which !== 'before';
         $('resultsNoRules').hidden = which !== 'norules';
         $('resultsBody').hidden = which !== 'body';
+        if ($('resultsReference')) $('resultsReference').hidden = which !== 'reference';
     }
     function resultRow(result) {
         const pair = RESULT_CHIP[result.result_status] || RESULT_CHIP.NOT_EVALUATED;
@@ -242,6 +243,8 @@
         const ticket = ++state.contextTicket, version = versionId();
         state.run = null;
         if (!version) { resultsStates('noVersion'); if ($('runValidation')) $('runValidation').disabled = true; return; }
+        // The CHED reference is shown and selectable but never validated: no run, no stored result.
+        if (window.CSMSReference?.active()) { resultsStates('reference'); if ($('runValidation')) $('runValidation').disabled = true; return; }
         resultsStates('loading');
         if ($('runValidation')) $('runValidation').disabled = false;
         try {
@@ -274,7 +277,7 @@
             if (!payload.run) { state.run = null; $('resultsCaption').textContent = ''; resultsStates('norules'); }
             else showRun(payload.run, 'Run just now. ' + payload.message);
         } catch (error) { ui.showToast(error.message, 'error'); }
-        finally { button.disabled = !versionId(); }
+        finally { button.disabled = !versionId() || Boolean(window.CSMSReference?.active()); }
     });
 
     // ---------- dialog shell (read-only details, and the create / edit forms) ----------
