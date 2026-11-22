@@ -12,6 +12,11 @@ happens through the container's startup stage, and every check is a `SELECT`.
   work (migration 034, the importer, the BCP-count exclusions, the dashboard archive filter). Getting it there (merge or a new release branch) is a
   separate decision and is not part of this plan. Do not deploy with 034 in the image but without the filter commits: the reference would then show
   in BCP lists and counts.
+- **The image must contain the importer's source files.** `.dockerignore` excluded `docs/`, which holds the three files the importer reads at start
+  (`docs/source-data/ched-cmo25-2015-bsit-sample-map.json`, its `.sha256`, and `ched-cmo25-2015-bsit.json`). Three re-include lines after `docs` now fix that
+  (commit `9a4c429`); of the 54 files under `docs/`, exactly those three reach the image. Check it any time, without Docker:
+  `php tools/check-docker-importer-files.php` (exit 0 = every required file reaches the image, exit 1 = one is ignored). The Docker build itself has not
+  been run here, so the first Hostforge build is still the real test.
 - **Hosted ESP and MA102 are unrelated.** The local test subjects ESP and MA102 were archived in local `sms_db` only. Hostforge still has its own
   copies. Removing them there is a separate hosted change (fresh hosted backup, remove ESP's placement from its version, archive both in
   Subject Master). They stay in the hosted Subject Master count until that is done.
@@ -24,6 +29,21 @@ happens through the container's startup stage, and every check is a `SELECT`.
     WHERE r.name='super_admin' AND u.is_active=1;                                                    -- note the usernames
   ```
   If the catalog count is not 13 the importer stops (by design). Load it first with `database/seeds/load_ched_bsit_outcomes.php`.
+
+## Pre-deploy checklist (every box before the redeploy)
+
+- [ ] **Hosted backup confirmed:** a dump or the database service's own backup exists, was taken after the last user edit you care about, and you have seen
+      its size and date (not just "backup started"). Know who can restore it, because the read-only console cannot.
+- [ ] **Actor username confirmed against the hosted account list:** run the super-admin query in section 0 on the **hosted** database and copy the username
+      from its result. Local usernames mean nothing there. The value must be a username (not an id) of exactly one active super admin.
+- [ ] **Prerequisites checked** (section 0 queries): 13 IT outcomes, migration 033 applied, 034 not applied.
+- [ ] **`php database/deploy.php --status`** in the app container console (read-only) lists only `034_cmo25_reference_import_support.sql` as pending.
+      Any other pending name, or a `running` row in `schema_migrations`, stops the deploy (see "If a start-up step fails").
+- [ ] **Image checked:** `php tools/check-docker-importer-files.php` exits 0 on the branch being built.
+- [ ] **Flag set for one deploy only:** `CSMS_RUN_MIGRATIONS=1`, `CSMS_MIGRATION_CONFIRM_DATABASE`, `CSMS_IMPORT_CMO25_SAMPLE=1` and `CSMS_CMO25_IMPORT_ACTOR`
+      are added together, and you have written down that **all four come out again after the first successful start** (section 5, step 3).
+- [ ] **Before fingerprint saved** (section 1) and the application's own numbers noted.
+- [ ] Someone is available for the first start and the section 4 checks (a failed start takes the whole site down, see "If a start-up step fails").
 
 ## 1. Backup and "before" fingerprint
 
@@ -54,9 +74,35 @@ Expected log lines, in this order:
 1. `Startup migrations: completed and verified.`
 2. exactly one `[cmo25-import] imported: version=<id> courses=30 (...) mappings=184 CLOs=70 prerequisites=27 units=...`
 
-A failure prints a `[cmo25-import] BLOCKED: ...` or `FAILED` line and stops startup like a failed migration. The import is one transaction and rolls
-back completely on failure. Migration 034 is DDL, which MariaDB commits implicitly, so if it fails halfway some columns can already exist:
-check `schema_migrations` and the columns before retrying, and do not run it blind a second time.
+`CSMS_IMPORT_CMO25_SAMPLE` is only looked at when `CSMS_RUN_MIGRATIONS=1` (`database/startup.php:4` exits first otherwise), so the flag alone does nothing.
+With the import flag unset, startup runs migrations only and starts no import.
+
+### If a start-up step fails: the site does NOT start
+
+`docker/apache-entrypoint.sh` runs `set -eu` (line 2) and calls `php /var/www/html/database/startup.php` (line 23) **before** it hands over to Apache
+(`exec docker-php-entrypoint`, line 46). Any non-zero exit therefore ends the container before Apache starts: **nothing is served, BCP pages included.** It
+does not log and carry on. `startup.php` turns every failure into exit 1 with `Startup migrations failed at <stage>; Apache will not start.` (lines 74-76).
+
+| Failure | Where | Result |
+|---|---|---|
+| Source JSON, its `.sha256` or `ched-cmo25-2015-bsit.json` missing | `import_cmo25_sample.php:35`, `:38` | exit 2, nothing written, `startup.php:72` throws, container exits |
+| JSON checksum mismatch | `import_cmo25_sample.php:36` | exit 2, nothing written, container exits |
+| No actor, or an empty one | `import_cmo25_sample.php:27` | exit 2, nothing written, container exits |
+| Actor is not exactly one active super admin | `import_cmo25_sample.php:101` | exit 2, nothing written, container exits |
+| Two (or no) target curricula | `import_cmo25_sample.php:107` | exit 2, nothing written, container exits |
+| Database error during the import | `import_cmo25_sample.php:204-208` | rolled back, exit 1, container exits |
+| Importer file itself missing from the image | PHP "could not open input file", exit 1 | `startup.php:72` throws, container exits |
+| Migration 034 fails | `deploy.php:173-192` exits 1; `startup.php:31` throws | container exits. `deploy.php:161-162` writes a `running` marker **before** the DDL, so every later start also fails closed until the journal is repaired. Repair and restore both need a client with write access (the console is read-only). |
+
+So a failed *optional* import takes the whole site down, and a failed migration keeps it down on every restart until someone with database write access
+steps in. That is why the checklist insists on the backup, the actor check and `--status` before the redeploy, and on someone watching the first start.
+
+**Proposed, not applied (needs your approval):** make only the importer stage non-fatal. In `database/startup.php` line 72, replace
+`if ($importCode!==0) { throw new RuntimeException('CHED sample import failed.'); }` with a line that writes
+`[cmo25-import] import failed; continuing without the reference. Remove CSMS_IMPORT_CMO25_SAMPLE and read the line above.` to STDERR and carries on.
+This is safe because the import is one transaction (a failure leaves no partial data) and the application is correct without the reference. Migration
+failures stay fatal, which is right for schema safety. The code comment at lines 56-57 says a failed import stops startup on purpose, so this reverses a
+documented choice: your call.
 
 ## 4. Prove the import ran exactly once
 
@@ -91,6 +137,24 @@ These counts are the same ones the local sample import test checks (`tests/cmo25
 3. **Delete afterwards:** remove `CSMS_IMPORT_CMO25_SAMPLE` and `CSMS_CMO25_IMPORT_ACTOR`. Remove `CSMS_RUN_MIGRATIONS` and
    `CSMS_MIGRATION_CONFIRM_DATABASE` as well unless they were set before this deploy (the demo guide treats them as one-deploy variables). Restart.
    Keep the section 1 backup until the checks are accepted, then follow your retention rule. Do not commit the dump or the fingerprint output.
+
+## 5b. What each module shows for the reference (post-deploy checks)
+
+The reference version ("CHED CMO 25 s.2015 Sample (Reference)") is selectable in every module that has a version picker, always read-only, always with the
+"Reference - CHED sample" label and a read-only banner. Check these as a user who can open each module (Acad Faculty can open only Electives Manager):
+
+| Module | Expected for the reference |
+|---|---|
+| Electives Manager | "The CHED CMO 25 sample defines no elective groups", then the 6 courses printed as electives (as printed); Create is disabled |
+| Academic Strand/Course Assignment | the 30 placed courses as printed, Placed = 30; Assign and "Assign placed subjects" disabled |
+| Subject Offering History | 30 placements, each labelled "Reference - CHED sample"; BCP history counts unchanged |
+| Subject Equivalency Tool | has no version picker, so nothing changes |
+| Grade Weighting Setup | "The CHED sample defines no grade weights" |
+| CHED/DepEd Compliance Validator | "Not available for the CHED reference sample"; no run is stored |
+| Curriculum Export Tool | selectable; "Not available for the CHED reference sample"; no file |
+
+Every write for the reference is refused on the server (409, or 422 where the action is not version-scoped), and BCP counts are unchanged. After the check,
+the BCP version still lists first in every picker. The same behaviour is covered by `tests/cmo25-modules-http.php` and `tests/cmo25-protected-writes-http.php`.
 
 ## 6. Rollback and its limits
 
