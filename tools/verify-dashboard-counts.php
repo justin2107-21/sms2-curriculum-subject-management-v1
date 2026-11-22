@@ -57,7 +57,7 @@ $pipelineSql = static function (?int $p) use ($pc): array {
             SUM(v.status<>'archived' AND v.review_status='approved') AS approved,
             SUM(v.status='archived') AS archived, COUNT(*) AS total
         FROM academic_programs pr JOIN curricula c ON c.academic_program_id=pr.id JOIN curriculum_versions v ON v.curriculum_id=c.id
-        WHERE 1=1{$pc($p)} GROUP BY pr.id, pr.program_code") as $r) {
+        WHERE v.record_source IS NULL{$pc($p)} GROUP BY pr.id, pr.program_code") as $r) {
         $out[] = ['label' => $r['label'], 'counts' => ['draft' => (int)$r['draft'], 'active' => (int)$r['active'], 'in_review' => (int)$r['in_review'],
             'returned' => (int)$r['returned'], 'approved' => (int)$r['approved'], 'archived' => (int)$r['archived']], 'total' => (int)$r['total']];
     }
@@ -154,7 +154,7 @@ foreach ([null, (int)one("SELECT c.academic_program_id FROM curricula c JOIN cur
                     check($R, $scope, "Term load totals (version $sel): units", $tl['units'], round((float)$t['u'], 2));
                     $run = rows("SELECT passed_count p, failed_count f, not_evaluated_count n FROM compliance_validation_runs WHERE curriculum_version_id=$sel ORDER BY id DESC LIMIT 1")[0] ?? null;
                     $seg = []; foreach ($C['compliance_working']['data']['segments'] ?? [] as $s) $seg[$s['label']] = $s['value'];
-                    check($R, $scope, "Compliance of working version $sel (donut)", $seg ?: 'empty', $run ? ['Pass' => (int)$run['p'], 'Fail' => (int)$run['f'], 'Not evaluated' => (int)$run['n']] : 'empty');
+                    check($R, $scope, "Compliance of working version $sel (donut)", $seg ?: 'empty', $run ? ['Met' => (int)$run['p'], 'Not met' => (int)$run['f'], 'Cannot determine' => (int)$run['n']] : 'empty');
                 } else check($R, $scope, 'Term load', $C['term_load']['status'], 'empty');
                 $ph = $C['prerequisite_health']['data']['rows'] ?? [];
                 $byLabel = []; foreach ($ccv as $v) $byLabel[$v['label']] = $v['id'];
