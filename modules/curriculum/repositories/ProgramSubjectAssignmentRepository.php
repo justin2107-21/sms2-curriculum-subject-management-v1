@@ -89,7 +89,9 @@ class ProgramSubjectAssignmentRepository
     /** Placed in the SELECTED version: constant SQL plus two parameters (program id, version id; 0 matches nothing). Read scope still applies. */
     private function placedSql(): string
     {
-        $scope = CurriculumReadScope::sql('v');
+        // Only the one selected version (v.id=?) is matched, so the labelled CHED reference can be shown as "placed" when it is the
+        // selection; every cross-version count elsewhere in this class keeps the BCP-only scope.
+        $scope = CurriculumReadScope::sqlIncludingSample('v');
         return 'EXISTS (SELECT 1 FROM curriculum_version_subjects cvs JOIN curriculum_versions v ON v.id=cvs.curriculum_version_id JOIN curricula c ON c.id=v.curriculum_id WHERE cvs.subject_id=s.id AND c.academic_program_id=? AND v.id=?' . ($scope !== '' ? " AND $scope" : '') . ')';
     }
 
@@ -200,7 +202,16 @@ class ProgramSubjectAssignmentRepository
         $stmt->bind_param('iiisssii', $programId, $versionId, $programId, $search, $pattern, $pattern, $perPage, $offset); $stmt->execute();
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
         $byId = $this->placementsForSubjects($programId, $versionId, array_column($rows, 'subject_id'));
+        // The CHED reference shows its courses as printed (printed code, title and units from the stored snapshot), not the internal CMO25- codes.
+        $printed = [];
+        if ($versionId > 0 && $rows && ($this->db->query('SELECT record_source FROM curriculum_versions WHERE id = ' . (int)$versionId)->fetch_row()[0] ?? null) !== null) {
+            $in = implode(',', array_map('intval', array_column($rows, 'subject_id')));
+            foreach ($this->db->query("SELECT cvs.subject_id, sn.subject_code_snapshot code, sn.subject_title_snapshot title, sn.units_snapshot units
+                FROM curriculum_version_subjects cvs JOIN curriculum_version_subject_snapshots sn ON sn.curriculum_version_subject_id=cvs.id
+                WHERE cvs.curriculum_version_id=" . (int)$versionId . " AND cvs.subject_id IN ($in)")->fetch_all(MYSQLI_ASSOC) as $p) $printed[(int)$p['subject_id']] = $p;
+        }
         foreach ($rows as &$row) {
+            if (isset($printed[(int)$row['subject_id']])) { $p = $printed[(int)$row['subject_id']]; $row['subject_code'] = $p['code']; $row['subject_title'] = $p['title']; $row['units'] = $p['units']; $row['printed_as_in_reference'] = true; }
             $row['subject_id'] = (int)$row['subject_id']; $row['assignment_id'] = $row['assignment_id'] === null ? null : (int)$row['assignment_id'];
             $row['assigned'] = (bool)$row['assigned']; $row['placed'] = (bool)$row['placed'];
             $row['placements'] = $byId[$row['subject_id']] ?? [];
@@ -214,7 +225,7 @@ class ProgramSubjectAssignmentRepository
     {
         $ids = array_values(array_unique(array_map('intval', $subjectIds)));
         if (!$ids) return [];
-        $scope = CurriculumReadScope::sql('v');
+        $scope = CurriculumReadScope::sqlIncludingSample('v'); // the one selected version only (v.id=?), so the labelled CHED reference can show its terms
         $sql = 'SELECT cvs.subject_id, c.id curriculum_id, c.curriculum_code, v.id version_id, v.version_label, cvs.year_level, cvs.semester
                 FROM curriculum_version_subjects cvs JOIN curriculum_versions v ON v.id=cvs.curriculum_version_id JOIN curricula c ON c.id=v.curriculum_id
                 WHERE c.academic_program_id=? AND v.id=? AND cvs.subject_id IN (' . implode(',', $ids) . ')' . ($scope !== '' ? " AND $scope" : '') . '

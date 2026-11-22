@@ -34,6 +34,7 @@
     const assignBlockReason = () => {
         if (!manage) return 'You do not have permission to assign.';
         if (!state.context) return 'Select a program first.';
+        if (state.context.version_reference) return 'The CHED reference sample is read-only. Select a BCP version to assign subjects.';
         if (state.context.status !== 'active') return 'Inactive programs cannot receive new assignments.';
         return '';
     };
@@ -93,6 +94,7 @@
         const r = state.context;
         if (!manage) return 'You do not have permission to assign.';
         if (!r) return 'Select a program first.';
+        if (r.version_reference) return 'Not available for the CHED reference sample. Its placed courses are shown read-only.';
         if (!r.version_id) return 'Select a curriculum version to see the subjects placed in it.';
         if (r.status !== 'active') return 'Inactive programs cannot receive new assignments.';
         if (r.assignable_count === 0) return r.placed_not_assigned > 0 ? 'The placed subjects that are not assigned are all inactive, and inactive subjects are never assigned.' : 'Every subject placed in this version is already assigned.';
@@ -100,7 +102,7 @@
     };
     function syncReconcileState() {
         const button = $('reconcileButton'); if (!button) return;
-        const reason = reconcileBlockReason(), n = state.context?.version_id ? state.context.assignable_count : 0;
+        const reason = reconcileBlockReason(), n = state.context?.version_id && !state.context.version_reference ? state.context.assignable_count : 0;
         button.textContent = n ? `Assign ${n} placed subject${n === 1 ? '' : 's'}` : 'Assign placed subjects';
         button.disabled = reason !== '';
         $('reconcileReason').hidden = reason === ''; $('reconcileReasonTip').textContent = reason;
@@ -138,7 +140,7 @@
         try {
             const record = (await ui.fetchJson(api, { action: 'context', type: 'program', id, ...(version ? { version_id: version } : {}) })).record;
             if (ticket !== state.request) return;
-            state.context = record; renderCoverage(); syncAssignState(); $('cimfReviewButton').disabled = false;
+            state.context = record; window.CSMSReference?.mark(Boolean(record.version_reference)); renderCoverage(); syncAssignState(); $('cimfReviewButton').disabled = false;
             await loadRows(ticket);
         } catch (error) {
             if (ticket !== state.request) return;

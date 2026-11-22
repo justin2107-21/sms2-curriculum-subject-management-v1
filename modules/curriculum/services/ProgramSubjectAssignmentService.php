@@ -29,7 +29,11 @@ class ProgramSubjectAssignmentService
         if (!in_array($type, ['program', 'subject'], true)) throw new DomainValidationException('Invalid assignment view.');
         $record = $this->repository->record($type, $id);
         if (!$record) throw new DomainNotFoundException(ucfirst($type) . ' not found.');
-        return $this->repository->summary($type, $id, $record, $type === 'program' ? $this->selectedVersion($id, $versionId) : 0);
+        $version = $type === 'program' ? $this->selectedVersion($id, $versionId) : 0;
+        $summary = $this->repository->summary($type, $id, $record, $version);
+        // True when the selected version is the labelled CHED reference: its placed courses are shown read-only and Assign / reconcile stay unavailable.
+        $summary['version_reference'] = $version > 0 && (($this->db->query('SELECT record_source FROM curriculum_versions WHERE id = ' . $version)->fetch_row()[0] ?? null) !== null);
+        return $summary;
     }
     public function list(int $id, string $type, array $query): array
     {
