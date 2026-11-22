@@ -25,6 +25,7 @@ $v = static fn(string $file): int => (int)filemtime(__DIR__ . '/' . $file);
   <title>Grade Weighting Setup - BCP Student Management System</title>
   <link rel="stylesheet" href="../../../css/dashboard.css"/>
   <link rel="stylesheet" href="../assets/curriculum.css?v=<?= $v('../assets/curriculum.css') ?>"/>
+  <link rel="stylesheet" href="../assets/reference-banner.css?v=<?= (int)filemtime(__DIR__ . '/../assets/reference-banner.css') ?>"/>
   <link rel="stylesheet" href="../assets/subject-mapping.css?v=<?= $v('../assets/subject-mapping.css') ?>"/>
   <link rel="stylesheet" href="../../../css/csms-typography.css?v=<?= $v('../../../css/csms-typography.css') ?>"/>
   <link rel="stylesheet" href="../assets/subject-mapping-final.css?v=<?= $v('../assets/subject-mapping-final.css') ?>"/>
@@ -70,7 +71,8 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <div class="csms-empty" id="weightingEmpty" role="status" hidden><i class="fa-solid fa-bullseye" aria-hidden="true"></i><strong>No curriculum version selected</strong><span>Use the context bar above to pick a curriculum version.</span></div>
         <div id="weightingPanel" hidden>
           <p class="weighting-notice" id="weightingVersionNotice" role="status" hidden></p>
-          <div class="csms-filter-row">
+          <div class="csms-reference-empty" id="weightingReference" role="status" hidden><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i><br/><strong>The CHED sample defines no grade weights</strong><br/><span>No grading components or percentages are printed in CMO 25, so none are shown and no defaults are applied.</span></div>
+          <div class="csms-filter-row" id="weightingFilterRow">
             <label class="csms-search"><span class="sr-only">Search subject code or title</span><input type="search" id="weightingSearch" maxlength="100" placeholder="Search subject code or title"/></label>
             <select class="csms-select" id="weightingStatus" aria-label="Status"><option value="">All statuses</option><option value="configured">Configured</option><option value="not_configured">Not configured</option><option value="incomplete">Incomplete</option></select>
             <select class="csms-select" id="weightingYear" aria-label="Year level"><option value="">All year levels</option></select>
@@ -155,6 +157,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
 
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
 <script src="../assets/curriculum-common.js?v=<?= $v('../assets/curriculum-common.js') ?>"></script>
+<script src="../assets/reference-banner.js?v=<?= (int)filemtime(__DIR__ . '/../assets/reference-banner.js') ?>"></script>
 <script src="../../../js/csms-menu.js?v=<?= $v('../../../js/csms-menu.js') ?>"></script>
 <script src="../assets/grade-weighting.js?v=<?= $v('../assets/grade-weighting.js') ?>"></script>
 </body>

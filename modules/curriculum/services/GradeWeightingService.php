@@ -50,6 +50,7 @@ class GradeWeightingService
         $userId = current_user_id();
         $reason = null;
         if ($userId === null || !user_can($userId, 'grade_weighting.manage')) $reason = 'role';
+        elseif (($version['version_role'] ?? '') === 'reference') $reason = 'reference';
         elseif (($version['status'] ?? '') === 'archived') $reason = 'archived';
         elseif (($version['review_status'] ?? '') === 'approved') $reason = 'approved';
         elseif (($version['review_status'] ?? '') === 'under_review') $reason = 'under_review';

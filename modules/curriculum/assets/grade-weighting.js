@@ -120,6 +120,16 @@
             fillSelect($('weightingYear'), payload.years || [], 'All year levels');
             fillSelect($('weightingSemester'), payload.semesters || [], 'All semesters');
             showPanel('panel');
+            // The CHED reference defines no grade weights: say so plainly instead of listing every course as "not configured".
+            const reference = payload.record && payload.record.version_role === 'reference';
+            window.CSMSReference?.mark(reference);
+            $('weightingReference').hidden = !reference;
+            $('weightingFilterRow').hidden = reference;
+            if (reference) {
+                ['weightingChips', 'weightingTableWrap', 'weightingNoSubjects', 'weightingNoMatch', 'weightingError'].forEach(id => { if ($(id)) $(id).hidden = true; });
+                renderNotice();
+                return;
+            }
             renderNotice();
             applyView(false);
         } catch (error) {
