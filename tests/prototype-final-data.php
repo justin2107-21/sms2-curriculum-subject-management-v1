@@ -12,7 +12,7 @@ function ok(bool $cond, string $label): void { global $checks; if (!$cond) throw
 $one = static fn(string $sql) => $db->query($sql)->fetch_row()[0] ?? null;
 
 // Decisions
-$v = $db->query("SELECT v.id, v.version_label, v.status, v.version_role, v.review_status, v.baseline_version_id FROM curriculum_versions v JOIN curricula c ON c.id = v.curriculum_id WHERE c.curriculum_code = 'BSIT-2026' ORDER BY v.id")->fetch_all(MYSQLI_ASSOC);
+$v = $db->query("SELECT v.id, v.version_label, v.status, v.version_role, v.review_status, v.baseline_version_id FROM curriculum_versions v JOIN curricula c ON c.id = v.curriculum_id WHERE c.curriculum_code = 'BSIT-2026' AND v.record_source IS NULL ORDER BY v.id")->fetch_all(MYSQLI_ASSOC);
 ok(count($v) === 1 && $v[0]['version_label'] === 'CMO No. 25, s. 2015', 'the BSIT 2026 version is labelled "CMO No. 25, s. 2015"');
 ok($v[0]['status'] === 'draft' && $v[0]['version_role'] === 'unclassified' && $v[0]['review_status'] === 'not_started' && $v[0]['baseline_version_id'] === null, 'status stays Draft; role Unclassified; no baseline');
 $vid = (int)$v[0]['id'];
@@ -34,7 +34,7 @@ ok(str_contains($by['CMO 25 s.2015']['n'], 'Sec. 8.1') && str_contains($by['CMO 
 ok(str_contains($by['CMO 20 s.2013']['n'], 'Sec. 3') && str_contains($by['CMO 39 s.2021']['n'], 'Sec. 6.1') && str_contains($by['RA 9163']['n'], 'Sec. 6') && str_contains($by['Advisory on CMO 20 (2019)']['n'], 'p. 1'), 'CMO 20, CMO 39, RA 9163 and the advisory carry verified locators');
 ok(str_contains($by['Revised IRR of RA 9163']['n'], 'No section or page locator') && str_contains($by['CMO 46 s.2012']['n'], 'No section or page locator') && str_contains($by['CHED Handbook on Typology, OBE and ISA']['n'], 'printed pp. 32-33') && str_contains($by['CHED Handbook on Typology, OBE and ISA']['n'], 'Annex 3, printed p. 79'), 'the Handbook carries its verified pages; sources whose locator could not be verified say so');
 ok(count(array_filter($links, fn($l) => preg_match('/BCP (has )?(approved|adopted)|adopted by BCP|approved by BCP|is compliant|complies/i', (string)$l['n']))) === 0, 'no note claims BCP approval, adoption or compliance');
-ok((int)$one("SELECT COUNT(*) FROM curriculum_version_subject_snapshots") === 0, 'snapshot capture was not touched');
+ok((int)$one("SELECT COUNT(*) FROM curriculum_version_subject_snapshots s JOIN curriculum_version_subjects p ON p.id=s.curriculum_version_subject_id JOIN curriculum_versions v ON v.id=p.curriculum_version_id WHERE v.record_source IS NULL") === 0, 'snapshot capture was not touched (BCP versions; the CHED sample stores its own snapshots)');
 ok((int)$one("SELECT COUNT(*) FROM compliance_rules") === 0, 'no compliance rule was created');
 ok((int)$one("SELECT COUNT(*) FROM audit_logs WHERE action = 'CURRICULUM_VERSION_REFERENCE_ATTACH'") >= 8 && (int)$one("SELECT COUNT(*) FROM audit_logs WHERE action = 'COMPLIANCE_REFERENCE_UPDATE'") >= 8, 'attachments and locator notes wrote audit entries');
 
