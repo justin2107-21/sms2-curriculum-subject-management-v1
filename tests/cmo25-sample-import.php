@@ -5,7 +5,7 @@
 //
 // Part 1 (no database): no course data is hardcoded outside the source JSON and the importer's data file.
 // Part 2 (database): needs a DISPOSABLE clone named sms_db_cmo25_* with migration 034 applied and the sample imported:
-//   DB_NAME=sms_db_cmo25_x SMS_TEST_CONFIRM_DATABASE=sms_db_cmo25_x CSMS_CMO25_IMPORT_ACTOR=<super admin> php tests/cmo25-sample-import.php
+//   DB_NAME=sms_db_cmo25_x SMS_TEST_CONFIRM_DATABASE=sms_db_cmo25_x CSMS_CMO25_IMPORT_ACTOR=<super admin USERNAME, not an id> php tests/cmo25-sample-import.php
 // It never runs against sms_db; it refuses any other schema name.
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require_once __DIR__ . '/../shared/database_config.php';
@@ -108,6 +108,14 @@ foreach (['database_config.php', 'ched_sample.php'] as $f) copy("$root/shared/$f
 foreach (glob("$root/docs/source-data/ched-cmo25-2015-bsit*.json*") as $f) copy($f, "$tmp/docs/source-data/" . basename($f));
 $run = static function () use ($tmp, $name): array { $o = []; exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg("$tmp/database/seeds/import_cmo25_sample.php") . ' --confirm-database=' . escapeshellarg($name) . ' 2>&1', $o, $rc); return [$rc, implode(' ', $o)]; };
 [$rc, $msg] = $run(); ok($rc === 0, 'Untouched copy runs (no-op): ' . $msg);
+// The actor must be named explicitly, whatever the number of super admins; the importer never picks one itself.
+$superAdmins = (int)$one("SELECT COUNT(DISTINCT u.id) FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id WHERE u.is_active=1 AND r.name='super_admin'");
+$actorBefore = getenv('CSMS_CMO25_IMPORT_ACTOR');
+putenv('CSMS_CMO25_IMPORT_ACTOR');
+[$rc, $msg] = $run(); ok($rc === 2 && str_contains($msg, 'is required'), "No actor named ($superAdmins active super admins here): refused: " . $msg);
+putenv('CSMS_CMO25_IMPORT_ACTOR=csms_no_such_super_admin');
+[$rc, $msg] = $run(); ok($rc === 2 && str_contains($msg, 'exactly one active super admin'), 'An unknown actor name is refused: ' . $msg);
+putenv('CSMS_CMO25_IMPORT_ACTOR=' . $actorBefore);
 $jsonCopy = "$tmp/docs/source-data/ched-cmo25-2015-bsit-sample-map.json";
 file_put_contents($jsonCopy, str_replace('"level": "E"', '"level": "D"', file_get_contents($jsonCopy), $n));
 [$rc, $msg] = $run(); ok($rc === 2 && str_contains($msg, 'checksum'), 'Tampered JSON is refused by checksum: ' . $msg);
