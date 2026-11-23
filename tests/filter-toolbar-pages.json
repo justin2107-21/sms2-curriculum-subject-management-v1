@@ -6,5 +6,6 @@
   ["modules/curriculum/pages/electives_manager.php",["groupSearch"]],
   ["modules/curriculum/pages/academic_program_assignment.php",["assignmentSearch"]],
   ["modules/curriculum/pages/subject_history_view.php",["historySearch"]],
-  ["modules/curriculum/pages/grade_weighting_setup.php",["weightingSearch"]]
+  ["modules/curriculum/pages/grade_weighting_setup.php",["weightingSearch"]],
+  ["modules/curriculum/pages/subject_equivalency.php",["equivalencySearch"]]
 ]
