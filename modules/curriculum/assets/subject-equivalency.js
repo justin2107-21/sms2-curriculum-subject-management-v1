@@ -310,7 +310,7 @@
     function prerequisiteCell(item) {
         if (!item.placed) return '<span class="csms-sub">Not placed</span>';
         if (!item.total) return '<span class="csms-sub">None in placed curricula</span>';
-        const shown = item.rows.map(row => '<li><strong class="csms-ctable__code">' + esc(row.subject_code) + '</strong> ' + esc(row.subject_title) +
+        const shown = item.rows.map(row => '<li><strong class="csms-ctable__code csms-code-cell">' + esc(row.subject_code) + '</strong> ' + esc(row.subject_title) +
             '<span class="csms-sub">' + esc(row.requirement_type) + ' · ' + esc(row.versions) + '</span></li>').join('');
         const more = item.total > item.rows.length ? '<li class="csms-sub">+' + (item.total - item.rows.length) + ' more</li>' : '';
         return '<ul class="equivalency-list">' + shown + more + '</ul>';
@@ -323,7 +323,7 @@
     }
     function renderComparison(payload) {
         const a = payload.subject_a, b = payload.subject_b;
-        const head = subject => '<span class="csms-ctable__code">' + esc(subject.subject_code) + '</span><span class="csms-sub">' + esc(subject.subject_title) + '</span>';
+        const head = subject => '<span class="csms-ctable__code csms-code-cell">' + esc(subject.subject_code) + '</span><span class="csms-sub">' + esc(subject.subject_title) + '</span>';
         $('evidenceHeadA').innerHTML = head(a);
         $('evidenceHeadB').innerHTML = head(b);
         const status = (payload.differences || []).find(row => row.field === 'status') || {};
@@ -426,7 +426,7 @@
         $('equivalencyPickers').hidden = mode !== 'create';
         const lines = $('equivalencySubjectLines');
         lines.hidden = mode === 'create' || !record;
-        if (record) lines.innerHTML = '<span><strong class="csms-ctable__code">' + esc(record.subject_a_code) + '</strong> ' + esc(record.subject_a_title) + '</span><span class="csms-sub"> and </span><span><strong class="csms-ctable__code">' + esc(record.subject_b_code) + '</strong> ' + esc(record.subject_b_title) + '</span>';
+        if (record) lines.innerHTML = '<span><strong class="csms-ctable__code csms-code-cell">' + esc(record.subject_a_code) + '</strong> ' + esc(record.subject_a_title) + '</span><span class="csms-sub"> and </span><span><strong class="csms-ctable__code csms-code-cell">' + esc(record.subject_b_code) + '</strong> ' + esc(record.subject_b_title) + '</span>';
         decisionFields.hidden = mode === 'view' || !canManage;
         $('equivalencyViewDetails').hidden = mode !== 'view' || !record;
         if (mode === 'view') renderViewDetails(record);
