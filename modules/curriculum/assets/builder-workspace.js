@@ -156,7 +156,7 @@
 
     function showConflicts(entries, subjectId, context) {
         $('builderConflictSubject').textContent = context;
-        const line = (label, code, title, where, current) => '<tr' + (current ? ' class="is-current"' : '') + '><th scope="row">' + esc(label) + '</th><td><strong>' + esc(code) + '</strong> ' + esc(title || '') + (current ? ' <span class="builder-conflict-this">this subject</span>' : '') + '</td><td>' + esc(where) + '</td></tr>';
+        const line = (label, code, title, where, current) => '<tr' + (current ? ' class="is-current"' : '') + '><th scope="row">' + esc(label) + '</th><td><strong class="csms-code-cell">' + esc(code) + '</strong> ' + esc(title || '') + (current ? ' <span class="builder-conflict-this">this subject</span>' : '') + '</td><td>' + esc(where) + '</td></tr>';
         $('builderConflictBody').innerHTML = entries.map(function (entry, index) {
             let head, body;
             if (entry.kind === 'sequence') {
@@ -297,7 +297,7 @@
                     const problems = conflicts && conflicts.get(String(row.subject_id));
                     const required = Number(row.is_required) === 1;
                     html += '<tr data-search="' + esc((row.subject_code + ' ' + row.subject_title).toLowerCase()) + '"' + (problems ? ' class="has-conflict"' : '') + '>' +
-                        '<td class="builder-subjects__code">' + codeHtml(row.subject_code) + '</td>' +
+                        '<td class="builder-subjects__code csms-code-cell">' + codeHtml(row.subject_code) + '</td>' +
                         '<td class="builder-subjects__title"><div class="builder-title-wrap"><span class="builder-title-text">' + esc(row.subject_title) + (required ? '' : ' <span class="placement-indicator placement-optional">Optional</span>') + '</span>' +
                         (problems ? '<button type="button" class="builder-conflict-btn" data-conflict="' + Number(row.subject_id) + '" aria-label="View conflict for ' + esc(row.subject_code) + '" title="View conflict"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></button>' : '') + '</div></td>' +
                         '<td class="builder-subjects__units">' + esc(ui.formatUnits(row.units)) + '</td>' + (editable ? '<td class="builder-subjects__actions"><button type="button" class="builder-row-btn" data-edit="' + Number(row.id) + '" aria-haspopup="dialog" aria-label="Edit placement" title="Edit placement"><i class="fa-solid fa-pen" aria-hidden="true"></i></button><button type="button" class="builder-row-btn builder-row-btn--remove" data-remove="' + Number(row.id) + '" aria-label="Remove ' + esc(row.subject_code) + '" title="Remove"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></td>' : '') + '</tr>';
