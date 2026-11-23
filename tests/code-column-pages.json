@@ -3,5 +3,6 @@
   ["modules/curriculum/assets/builder-workspace.js",["<td class=\"builder-subjects__code csms-code-cell\">","<td><strong class=\"csms-code-cell\">' + esc(code)"]],
   ["js/csms-review.js",["'<td' + (c.code ? ' class=\"csms-ctable__code csms-code-cell\"' : '') + '>'"]],
   ["modules/curriculum/assets/subject-mapping-matrix.js",["'<tr><td class=\"map-table__code csms-code-cell\">'"]],
-  ["modules/curriculum/assets/outcomes-presentation.js",["<td class=\"csms-ctable__code csms-code-cell\"><span>'+esc(o.outcome_code)","<th scope=\"row\" class=\"csms-ctable__code csms-code-cell\">'+esc(c.clo_code)","<strong class=\"csms-code-cell\">'+esc(m.subject_code","<strong class=\"csms-code-cell\">'+esc(a.outcome_code)"]]
+  ["modules/curriculum/assets/outcomes-presentation.js",["<td class=\"csms-ctable__code csms-code-cell\"><span>'+esc(o.outcome_code)","<th scope=\"row\" class=\"csms-ctable__code csms-code-cell\">'+esc(c.clo_code)","<strong class=\"csms-code-cell\">'+esc(m.subject_code","<strong class=\"csms-code-cell\">'+esc(a.outcome_code)"]],
+  ["modules/curriculum/assets/prerequisite-configuration.js",["'<div class=\"pr-subject\"><strong class=\"csms-code-cell\">' + esc(p?.subject_code","<td class=\"csms-ctable__code csms-code-cell\">' + codeText(p)"]]
 ]
