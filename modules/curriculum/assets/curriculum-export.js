@@ -120,7 +120,7 @@
         const yearMarkup = data.years.map(function (year) {
             const semesterMarkup = year.semesters.map(function (semester) {
                 const rows = semester.subjects.map(function (subject) {
-                    return '<tr><td><strong>' + escape(subject.subject_code) + '</strong></td><td>' + escape(subject.subject_title) + '</td><td class="number-cell">' + displayUnits(subject.units) + '</td><td>' + escape(subject.placement_type) + '</td></tr>';
+                    return '<tr><td><strong class="csms-code-cell">' + escape(subject.subject_code) + '</strong></td><td>' + escape(subject.subject_title) + '</td><td class="number-cell">' + displayUnits(subject.units) + '</td><td>' + escape(subject.placement_type) + '</td></tr>';
                 }).join('');
                 return '<section class="export-semester"><h4>' + escape(semester.semester) + '</h4><div class="export-table-scroll"><table class="export-report-table"><thead><tr><th>Subject Code</th><th>Subject Title</th><th>Units</th><th>Type / Placement</th></tr></thead><tbody>' + rows + '</tbody></table></div><p class="export-subtotal">Semester Units: <strong>' + displayUnits(semester.total_units) + '</strong></p></section>';
             }).join('');
