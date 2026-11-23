@@ -54,7 +54,7 @@ const base={groups:[{id:10,group_name:'<b>Group</b>',status:'active',year_level:
  el('viewGroupModal').hidden=true;
  hit('[data-menu]',{menu:'10'});assert.equal(el('electiveRowMenu').hidden,false);assert.match(el('electiveRowMenu').innerHTML,/View pool/);assert.match(el('electiveRowMenu').innerHTML,/Edit group/);assert.match(el('electiveRowMenu').innerHTML,/is-danger/);
  el('electiveRowMenu').handlers.keydown({key:'Escape',target:el('electiveRowMenu'),preventDefault(){}});assert.equal(el('electiveRowMenu').hidden,true,'Escape closes the menu');
- hit('[data-menu]',{menu:'10'});await el('electiveRowMenu').handlers.click({target:{dataset:{menuAction:'edit',group:'10'},closest:()=>({dataset:{menuAction:'edit',group:'10'}})}});
+ hit('[data-menu]',{menu:'10'});await el('electiveRowMenu').handlers.click({target:{dataset:{menuAction:'edit',group:'10'},closest:()=>({getAttribute:()=>null,dataset:{menuAction:'edit',group:'10'}})}});
  assert.equal(el('electiveRowMenu').hidden,true,'Choosing an item closes the menu');assert.equal(el('groupFormTitle').textContent,'Edit Elective Group');editor_close();
  click('view',10);assert.match(el('viewGroupBody').innerHTML,/Subject 2/);
  el('createElectiveGroupButton').handlers.click();assert.equal(el('groupFormTitle').textContent,'Create Elective Group');
@@ -91,5 +91,9 @@ const base={groups:[{id:10,group_name:'<b>Group</b>',status:'active',year_level:
  // Type column appears only when the workspace carries a type; unset reads "Type not set".
  response={...base,groups:[{...base.groups[0],elective_type:'professional'},{...base.groups[0],id:11,group_name:'No term',year_level:null,semester:null,status:'inactive',elective_type:null,members:[]}]};cascade.onChange();await tick();
  {const html=el('groupCards').innerHTML;assert.match(html,/<th scope="col">Type<\/th>/);assert.match(html,/csms-chip--type">Professional Elective/);assert.match(html,/csms-chip--type-unset">Type not set/);assert.ok(html.indexOf('Year level not specified')>html.indexOf('3rd Year'),'A group with no term sorts last');assert.match(html,/csms-chip--inactive">Inactive/);assert.match(html,/0 subjects/);}assert.doesNotMatch(el('reviewIssues').innerHTML,/No elective group issues/);
+ // CHED reference: the source note appears (and only there); no data is changed by it.
+ {response={groups:[],placements:[],years:[],terms:[],prerequisites:[],reference:{label:'CHED',defines_groups:false,printed_electives:[{subject_code:'ELEC 1',subject_title:'Elective <one>',units:3,year_level:null,semester:null}]}};selected=true;cascade.onChange();await tick();
+  const ref=el('groupCards').innerHTML;assert.match(ref,/id="referenceNoGroups"/);assert.match(ref,/listed as "Recommended Electives" in the CHED CMO 25 course list \(printed p\. 18\)/);assert.match(ref,/program of study \(pp\. 20-21\) marks only some of them as electives/);assert.match(ref,/Elective &lt;one>/);
+  response=base;cascade.onChange();await tick();assert.doesNotMatch(el('groupCards').innerHTML,/Recommended Electives/);}
  console.log('PASS: electives mock-DOM context reset/stale response, filters, escaping, review counts, grouped term tables, row click, shared row menu (Escape, item select), issues dialog, type column/chip, detail dialog pool table, create/edit/archive confirmation, membership uniqueness and selection validation. Browser rendering is checked separately.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

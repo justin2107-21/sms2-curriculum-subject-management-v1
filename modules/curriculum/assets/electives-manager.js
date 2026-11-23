@@ -137,6 +137,7 @@
     function referenceBlock(ref) {
         const rows = (ref.printed_electives || []).map(c => '<tr><td class="csms-ctable__code">' + esc(c.subject_code) + '</td><td>' + esc(c.subject_title) + '</td><td class="csms-ctable__num">' + esc(ui.formatUnits(c.units)) + '</td><td>' + (c.year_level && c.semester ? esc(c.year_level + ' / ' + c.semester) : '<span class="elective-muted">Not placed in the printed curriculum</span>') + '</td></tr>').join('');
         return '<div class="csms-reference-empty" role="status" id="referenceNoGroups"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><br/><strong>The CHED CMO 25 sample defines no elective groups</strong><br/><span>No pool, "choose N" rule or elective type is printed in the sample. Nothing is invented here.</span></div>'
+            + '<p class="elective-muted" id="referenceElectivesSource">Source: these courses are listed as "Recommended Electives" in the CHED CMO 25 course list (printed p. 18). The program of study (pp. 20-21) marks only some of them as electives.</p>'
             + (rows ? '<h2 class="csms-section-title">Courses printed as electives in the CHED course list</h2><div class="csms-table-scroll"><table class="csms-ctable elective-pool" id="referenceElectives"><thead><tr><th class="csms-ctable__code" scope="col">Code</th><th scope="col">Subject</th><th class="csms-ctable__num" scope="col">Units</th><th scope="col">Placement as printed</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '');
     }
     function emptyGroups() {
