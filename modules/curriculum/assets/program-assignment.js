@@ -116,7 +116,7 @@
     function renderRows() {
         const rows = state.records;
         $('assignmentRows').innerHTML = rows.map(r => `<tr class="csms-row-click" tabindex="0" data-row="${r.subject_id}" aria-haspopup="dialog">`
-            + `<td class="csms-ctable__code">${esc(r.subject_code)}</td><td>${esc(r.subject_title)}${r.subject_status !== 'active' ? ' ' + chip('inactive', 'Inactive') : ''}</td>`
+            + `<td class="csms-ctable__code csms-code-cell">${esc(r.subject_code)}</td><td>${esc(r.subject_title)}${r.subject_status !== 'active' ? ' ' + chip('inactive', 'Inactive') : ''}</td>`
             + `<td class="csms-ctable__num">${esc(r.units)}</td><td>${r.assigned ? chip('active', 'Assigned') : chip('warning', 'Not assigned')}</td><td>${placedIn(r)}</td>`
             + `<td class="csms-ctable__action"><button type="button" class="csms-rowmenu" data-menu="${r.subject_id}" aria-haspopup="menu" aria-expanded="false" aria-label="Actions for ${esc(r.subject_code)}"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button></td></tr>`).join('');
         $('assignmentRows').closest('.table-scroll').hidden = rows.length === 0;
@@ -175,7 +175,7 @@
     }
     function renderSelected() {
         $('selectedTitle').textContent = `Selected (${state.selected.length})`;
-        $('selectedRecords').innerHTML = state.selected.map((r, i) => `<li><span><strong>${esc(r.subject_code)}</strong> — ${esc(r.subject_title)}</span><button type="button" class="row-action-button" data-remove-selected="${i}">Remove</button></li>`).join('') || '<li class="subtle-text">No subjects selected.</li>';
+        $('selectedRecords').innerHTML = state.selected.map((r, i) => `<li><span><strong class="csms-code-cell">${esc(r.subject_code)}</strong> — ${esc(r.subject_title)}</span><button type="button" class="row-action-button" data-remove-selected="${i}">Remove</button></li>`).join('') || '<li class="subtle-text">No subjects selected.</li>';
         $('assignForm').querySelector('[type="submit"]').disabled = state.selected.length === 0;
     }
     async function postAssign(ids) {
@@ -234,8 +234,8 @@
 
     // ---- Where used: every program and every curriculum version, whatever is selected in the bar ----
     function usageMarkup(u) {
-        const assigned = u.assigned.length ? u.assigned.map(a => `<li><strong>${esc(a.program_code)}</strong> — ${esc(a.program_name)}${a.program_status !== 'active' ? ' ' + chip('inactive', 'Inactive') : ''}</li>`).join('') : '<li class="subtle-text">Not assigned to any program or strand.</li>';
-        const placed = u.placements.length ? u.placements.map(p => `<li><strong>${esc(p.program_code)}</strong> · ${esc(p.curriculum_code)} / ${esc(p.version_label)}<br><span class="subtle-text">${esc(termText(p))}</span></li>`).join('') : '<li class="subtle-text">Not placed in any curriculum.</li>';
+        const assigned = u.assigned.length ? u.assigned.map(a => `<li><strong class="csms-code-cell">${esc(a.program_code)}</strong> — ${esc(a.program_name)}${a.program_status !== 'active' ? ' ' + chip('inactive', 'Inactive') : ''}</li>`).join('') : '<li class="subtle-text">Not assigned to any program or strand.</li>';
+        const placed = u.placements.length ? u.placements.map(p => `<li><strong class="csms-code-cell">${esc(p.program_code)}</strong> · ${esc(p.curriculum_code)} / ${esc(p.version_label)}<br><span class="subtle-text">${esc(termText(p))}</span></li>`).join('') : '<li class="subtle-text">Not placed in any curriculum.</li>';
         return `<dl class="csms-detail-list"><dt>Subject</dt><dd class="csms-ctable__code">${esc(u.subject.subject_code)}</dd><dt>Title</dt><dd>${esc(u.subject.subject_title)}</dd><dt>Units</dt><dd>${esc(u.subject.units)}</dd><dt>Status</dt><dd>${chip(u.subject.status === 'active' ? 'active' : 'inactive', u.subject.status === 'active' ? 'Active' : 'Inactive')}</dd></dl>`
             + `<h3>Assigned to programs / strands</h3><ul class="placement-list">${assigned}</ul><h3>Placed in curricula</h3><ul class="placement-list">${placed}</ul>`;
     }
