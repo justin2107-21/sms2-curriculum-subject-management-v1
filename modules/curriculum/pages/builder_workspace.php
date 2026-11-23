@@ -110,7 +110,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
         </div>
 
         <section id="panelPlan" role="tabpanel" aria-labelledby="tabPlan" class="builder-panel">
-          <div class="builder-plan-bar"><div class="builder-plan-search" id="builderPlanSearchBox"><label for="builderPlanSearch">Find a subject</label><div class="builder-plan-search__row"><input type="search" id="builderPlanSearch" placeholder="Code or title" autocomplete="off" maxlength="100" aria-describedby="builderPlanSearchStatus"/><span class="builder-plan-search__count" id="builderPlanSearchStatus" role="status"></span></div></div>
+          <div class="builder-plan-bar"><div class="csms-filter-row" id="builderPlanSearchBox"><label class="csms-search"><span class="sr-only">Search code or title</span><input type="search" id="builderPlanSearch" placeholder="Search code or title" autocomplete="off" maxlength="100" aria-describedby="builderPlanSearchStatus"/></label><span class="csms-filter-row__summary" id="builderPlanSearchStatus" role="status"></span></div>
             <p class="builder-plan-note" id="builderPlanNote"></p><button type="button" class="primary-action-button" id="builderAddOpen" hidden><i class="fa-solid fa-plus" aria-hidden="true"></i> Add subject</button></div>
           <div id="builderPlan" class="builder-plan" aria-live="polite"></div>
         </section>
