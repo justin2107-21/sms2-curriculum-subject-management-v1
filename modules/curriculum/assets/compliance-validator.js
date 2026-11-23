@@ -58,7 +58,7 @@
         const library = row.origin === 'library' || row.section_label;
         const lines = [esc([row.issuing_body, year].filter(Boolean).join(' · '))];
         if (library && row.section_label) lines.push(esc(row.section_label) + ' · ' + (row.source_page ? 'p. ' + esc(row.source_page) : 'Page not recorded'));
-        return '<strong class="csms-ctable__code">' + esc(code) + '</strong>' + lines.filter(Boolean).map(l => '<span class="csms-sub">' + l + '</span>').join('');
+        return '<strong class="csms-ctable__code csms-code-cell">' + esc(code) + '</strong>' + lines.filter(Boolean).map(l => '<span class="csms-sub">' + l + '</span>').join('');
     }
     // A client reply has no document: its label says where it came from.
     const sourceCell = row => row.reference_code || row.reference_title ? sourceLine(row) : '<strong class="csms-ctable__code">BCP reply</strong><span class="csms-sub">' + esc(row.source_label || '') + '</span>';
@@ -191,7 +191,7 @@
             filters: () => ({ reference_type: $('sourceType').value, verification_status: $('sourceStatus').value, include_demo: $('sourceDemo').checked ? '1' : '' }),
             readFilters: p => { $('sourceType').value = p.get('type') || ''; $('sourceStatus').value = p.get('status') || ''; $('sourceDemo').checked = p.get('demo') === '1'; },
             writeFilters: () => ({ type: $('sourceType').value, status: $('sourceStatus').value, demo: $('sourceDemo').checked ? '1' : '' }),
-            row: ref => '<tr ' + rowAttrs(ref, ref.reference_code || ref.title) + '><td><strong class="csms-ctable__code">' + esc(ref.reference_code || '—') + '</strong><span class="csms-sub">' + esc(ref.title || '') + '</span>' + (Number(ref.is_demo) ? demoChip : '') + '</td><td>' + esc(ref.issuing_body) + '<span class="csms-sub">' + esc(CATEGORIES[ref.reference_type] || ref.reference_type) + '</span></td><td>' + esc(ref.reference_year || '—') + '</td><td>' + esc(SOURCE_KINDS[ref.source_kind] || ref.source_kind) + '</td><td>' +
+            row: ref => '<tr ' + rowAttrs(ref, ref.reference_code || ref.title) + '><td><strong class="csms-ctable__code csms-code-cell">' + esc(ref.reference_code || '—') + '</strong><span class="csms-sub">' + esc(ref.title || '') + '</span>' + (Number(ref.is_demo) ? demoChip : '') + '</td><td>' + esc(ref.issuing_body) + '<span class="csms-sub">' + esc(CATEGORIES[ref.reference_type] || ref.reference_type) + '</span></td><td>' + esc(ref.reference_year || '—') + '</td><td>' + esc(SOURCE_KINDS[ref.source_kind] || ref.source_kind) + '</td><td>' +
                 chip(SOURCE_STATUS[ref.verification_status] || SOURCE_STATUS.draft) + '</td><td class="csms-ctable__num">' + Number(ref.rule_count || 0) + '</td></tr>',
             open: ref => ref && openSource(ref.id)
         }),
@@ -201,7 +201,7 @@
             filters: () => ({ curriculum_version_id: $('historyOnlyVersion').checked ? versionId() : '', include_demo: $('historyDemo').checked ? '1' : '' }),
             readFilters: p => { $('historyOnlyVersion').checked = p.get('only') === '1'; $('historyDemo').checked = p.get('demo') === '1'; },
             writeFilters: () => ({ only: $('historyOnlyVersion').checked ? '1' : '', demo: $('historyDemo').checked ? '1' : '' }),
-            row: run => '<tr ' + rowAttrs(run, 'the run of ' + dateTime(run.created_at)) + '><td>' + esc(dateTime(run.created_at)) + '</td><td>' + esc(run.program_code) + '</td><td>' + esc(run.curriculum_code) + '</td><td>' + esc(run.version_label) + '</td><td class="csms-ctable__num">' + Number(run.rules_evaluated) + '</td><td class="csms-ctable__num">' + Number(run.passed_count) + '</td><td class="csms-ctable__num">' + Number(run.failed_count) + '</td><td class="csms-ctable__num">' + Number(run.not_evaluated_count) + '</td><td>' + esc(personName(run)) + '</td></tr>',
+            row: run => '<tr ' + rowAttrs(run, 'the run of ' + dateTime(run.created_at)) + '><td>' + esc(dateTime(run.created_at)) + '</td><td class="csms-code-cell">' + esc(run.program_code) + '</td><td>' + esc(run.curriculum_code) + '</td><td>' + esc(run.version_label) + '</td><td class="csms-ctable__num">' + Number(run.rules_evaluated) + '</td><td class="csms-ctable__num">' + Number(run.passed_count) + '</td><td class="csms-ctable__num">' + Number(run.failed_count) + '</td><td class="csms-ctable__num">' + Number(run.not_evaluated_count) + '</td><td>' + esc(personName(run)) + '</td></tr>',
             open: run => run && openRun(run.id)
         })
     };
