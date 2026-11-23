@@ -26,6 +26,7 @@ class Element {
     addEventListener(name, fn) { this.handlers[name] = fn; }
     setAttribute(name, value) { this.attributes[name] = String(value); }
     getAttribute(name) { return this.attributes[name]; }
+    removeAttribute(name) { delete this.attributes[name]; }
     replaceChildren(...items) { this.children = items; this.innerHTML = ''; }
     add(item) { this.children.push(item); }
     focus() { context.document.activeElement=this; }
@@ -36,6 +37,8 @@ class Element {
         if(this.modalCloseNodes) return selector==='[data-modal-close]' ? this.modalCloseNodes : this.modalCloseNodes.filter(n=>n.id.endsWith('-icon')||n.id.endsWith('-footer'));
         return (this.graphElements || []).filter(node => selector === '[data-graph-link]' ? node.dataset.graphLink != null : selector === '[data-open-relationship-mapping]' && node.dataset.openRelationshipMapping != null); }
     setPointerCapture() {}
+    // The Course outcomes subject picker reads its clear button and outside clicks from the input's parent (subject-mapping-final.js:285).
+    get parentElement() { return this.parent || (this.parent = { querySelector: () => null, contains: () => false }); }
 }
 const elements = new Map();
 const el = id => { if (!elements.has(id)) elements.set(id, new Element(id)); return elements.get(id); };
@@ -162,6 +165,9 @@ assert.equal(issues.duplicates.length, 2, 'different semester placements are not
 assert.equal(issues.missingYear.length, 1); assert.equal(issues.missingSemester.length, 1); assert.equal(issues.placement.length, 1);
 assert.equal(data.edges(mappings, [edge, edge, { ...edge, requirement_type: 'corequisite' }, { ...edge, subject_id: 999 }]).length, 1);
 vm.runInNewContext(fs.readFileSync('modules/curriculum/assets/outcomes-presentation.js', 'utf8'), context);
+// Scripts the page loads before subject-mapping-final.js (same order as subject_mapping.php and tests/subject-mapping-workspace.cjs).
+for (const file of ['modules/curriculum/assets/placement-groups.js', 'modules/curriculum/assets/subject-mapping-matrix.js', 'js/csms-review.js'])
+    vm.runInNewContext(fs.readFileSync(file, 'utf8'), context);
 vm.runInNewContext(options.source || fs.readFileSync('modules/curriculum/assets/subject-mapping-final.js', 'utf8'), context);
 const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); };
 const click = (id, selector, dataset) => el(id).handlers.click({ target: { closest: name => name === selector ? { dataset } : null } });
