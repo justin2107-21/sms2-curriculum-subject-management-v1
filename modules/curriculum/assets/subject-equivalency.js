@@ -50,7 +50,7 @@
         return new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(date);
     }
     const notRecorded = '<span class="csms-sub">Not recorded</span>';
-    function subjectCell(code, title) { return '<strong class="csms-ctable__code">' + esc(code) + '</strong><span class="csms-sub">' + esc(title) + '</span>'; }
+    function subjectCell(code, title) { return '<strong class="csms-ctable__code csms-code-cell">' + esc(code) + '</strong><span class="csms-sub">' + esc(title) + '</span>'; }
     function pairLabel(record) { return record.subject_a_code + ' and ' + record.subject_b_code; }
     function plural(count, one, many) { return count + ' ' + (count === 1 ? one : many); }
 
