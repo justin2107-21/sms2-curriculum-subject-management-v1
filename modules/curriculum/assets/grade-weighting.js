@@ -149,7 +149,7 @@
     function rowHtml(row) {
         const id = Number(row.id), menu = '<td class="csms-ctable__action"><button type="button" class="csms-rowmenu" data-menu="' + id + '" aria-haspopup="menu" aria-expanded="false" aria-label="Actions for ' + esc(row.subject_code) + '"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button></td>';
         return '<tr class="csms-row-click" tabindex="0" data-row="' + id + '" aria-haspopup="dialog" aria-label="Open the grade weighting of ' + esc(row.subject_code) + '">' +
-            '<td class="csms-ctable__code">' + esc(row.subject_code) + '</td><td>' + esc(row.subject_title) + '</td><td>' + esc(termText(row)) + '</td>' +
+            '<td class="csms-ctable__code csms-code-cell">' + esc(row.subject_code) + '</td><td>' + esc(row.subject_title) + '</td><td>' + esc(termText(row)) + '</td>' +
             '<td class="csms-ctable__num">' + row.component_count + '</td><td class="csms-ctable__num">' + (row.component_count ? esc(row.total_weight) : '—') + '</td>' +
             '<td>' + statusChip(row.status) + '</td>' + menu + '</tr>';
     }
