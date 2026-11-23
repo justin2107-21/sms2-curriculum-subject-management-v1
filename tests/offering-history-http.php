@@ -217,8 +217,10 @@ try {
     $ins->close();
     $reportedBefore = fingerprint($db);
     $page = $admin->request('modules/curriculum/pages/subject_history_view.php');
-    ok(str_contains($page['body'], 'Reported offerings') && str_contains($page['body'], 'No offering data received yet.') && str_contains($page['body'], 'Read-only: placement history plus reported offerings.') && str_contains($page['body'], '>Reported <'), 'Page: Reported offerings section, empty state, header chip and Reported column');
-    ok(str_contains($page['body'], 'not verified by this system') && substr_count($page['body'], 'modal-dialog-large') === 1 && !str_contains($page['body'], 'reported-offerings.css'), 'Page: unverified wording, dialog size unchanged, no extra stylesheet');
+    ok(str_contains($page['body'], 'Reported offerings') && str_contains($page['body'], 'No offering data received yet<') && str_contains($page['body'], '>Reported <'), 'Page: Reported offerings section, quiet empty line and Reported column');
+    ok(!str_contains($page['body'], 'Read-only: placement history'), 'Page: the header pill text is gone');
+    ok(!str_contains($page['body'], 'historyInfoTip'), 'Page: the header info icon and its tooltip are gone');
+    ok(str_contains($page['body'], 'Not verified here') && substr_count($page['body'], 'modal-dialog-large') === 1 && !str_contains($page['body'], 'reported-offerings.css'), 'Page: unverified wording, dialog size unchanged, no extra stylesheet');
     $js = file_get_contents(__DIR__ . '/../modules/curriculum/assets/offering-history.js');
     ok(!str_contains($js, 'style=') && str_contains($js, 'csms-chip--type') && str_contains($js, 'is_demo'), 'Script: shared chip classes only, Demo chip driven by the server flag');
     $r = status($admin->api('subject_history', 'version_subjects', ['version_id' => 1]), 200, 'Reported counts, version 1');

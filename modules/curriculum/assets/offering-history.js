@@ -61,7 +61,6 @@
         $('historyNoMatch').querySelector('span').textContent = $('historySearch').value.trim() ? 'Change the search.' : 'This curriculum version has no subject placements yet.';
         ui.renderPagination($('historyPagination'), payload.pagination, page => { state.page = page; loadRows().catch(e => ui.showToast(e.message, 'error')); });
     }
-    const noSnapshotChip = '<span class="csms-chip csms-chip--draft">No snapshot, current values shown</span>';
     const plural = (n, one) => n + ' ' + one + (Number(n) === 1 ? '' : 's');
     const typeText = row => Number(row.is_required) === 1 ? 'Required' : 'Elective';
     function rowHtml(row, i) {
@@ -76,22 +75,22 @@
             '<td>' + esc(termText(row)) + '</td><td>' + typeText(row) + '</td>' + tail;
     }
 
-    // ---- Dialog: the subject's version timeline across the program ----
-    // Current vs historical: Active = "Current", Archived = "Historical". Values are "captured" only from a complete snapshot.
-    const standing = status => status === 'active' ? ' <span class="csms-chip csms-chip--type">Current</span>' : status === 'archived' ? ' <span class="csms-chip csms-chip--type">Historical</span>' : '';
+    // ---- Dialog: where the subject appears across the program's versions ----
+    // One status chip per version row: a BCP version shows its lifecycle status; the CHED reference shows only "Reference - CHED sample"
+    // (it is stored as an archived version, which says nothing useful about it).
+    const REFERENCE_LABEL = 'Reference - CHED sample';
+    const capital = text => String(text || '').charAt(0).toUpperCase() + String(text || '').slice(1);
+    const rowStatusChip = t => t.is_reference
+        ? '<span class="csms-chip csms-chip--draft">' + REFERENCE_LABEL + '</span>'
+        : '<span class="csms-chip csms-chip--' + esc(t.version_status) + '">' + esc(capital(ui.statusLabel ? ui.statusLabel(t.version_status) : t.version_status)) + '</span>';
     const LIFECYCLE = { submit: 'Submitted for review', return: 'Returned', approve: 'Approved', comment: 'Comment' };
     function timelineRow(t) {
-        const events = (t.lifecycle || []).map(e => '<small>' + esc(LIFECYCLE[e.action] || e.action) + ' ' + esc(ui.formatDate(e.created_at)) + (e.actor_name ? ' · ' + esc(e.actor_name) : '') + ' (' + esc(e.previous_status) + ' → ' + esc(e.new_status) + ')</small>').join('');
+        const events = (t.lifecycle || []).map(e => '<small>' + esc(LIFECYCLE[e.action] || e.action) + ' ' + esc(ui.formatDate(e.created_at)) + (e.actor_name ? ' · ' + esc(e.actor_name) : '') + '</small>').join('');
         const name = t.curriculum_name && t.curriculum_name !== t.curriculum_code ? t.curriculum_name : '';
-        const snapshot = Number(t.snapshot_complete) === 1
-            ? '<small>Captured ' + esc(ui.formatDate(t.snapshot_captured_at)) + ': ' + esc([t.subject_code, t.subject_title].filter(Boolean).join(' · ')) + ' · ' + esc(plural(ui.formatUnits(t.units), 'unit')) + '</small>'
-            : '<small>' + noSnapshotChip + '</small>';
         return '<tr' + (t.is_selected ? ' aria-current="true"' : '') + '><td><strong title="' + esc(name ? t.curriculum_code + ' — ' + name : t.curriculum_code) + '">' + esc(t.curriculum_code) + ' · ' + esc(t.version_label) + '</strong>' +
-            (t.is_selected ? ' <span class="csms-chip csms-chip--type">Selected</span>' : '') +
-            (name ? '<small>' + esc(name) + '</small>' : '') +
-            '<small>' + (t.effective_academic_year ? 'Effective ' + esc(t.effective_academic_year) : 'Effectivity not recorded') + '</small>' + events + snapshot + '</td>' +
-            '<td>' + statusChip(t.version_status) + standing(t.version_status) + '</td><td>' + esc(termText(t)) + '</td>' +
-            '<td>' + typeText(t) + '</td><td>' + esc(ui.formatDate(t.placement_created_at)) + '</td></tr>';
+            (t.effective_academic_year ? '<small>Effective ' + esc(t.effective_academic_year) + '</small>' : '') +
+            (t.placement_created_at ? '<small>Recorded ' + esc(ui.formatDate(t.placement_created_at)) + '</small>' : '') + events + '</td>' +
+            '<td>' + esc(termText(t)) + '</td><td>' + typeText(t) + '</td><td>' + rowStatusChip(t) + '</td></tr>';
     }
     // Reported offerings: read-only rows from other subsystems, shown apart from the placement timeline.
     const FLAGS = { not_in_program_curriculum: 'Not in program curriculum', subject_inactive: 'Subject inactive', program_inactive: 'Program inactive' };
@@ -115,11 +114,17 @@
         try {
             const data = await ui.fetchJson(api, { action: 'timeline', placement_id: row.placement_id });
             const s = data.subject, p = data.program;
-            $('historyDetailsContext').textContent = (s.current_code || '—') + ' · ' + (s.current_title || '');
+            // Title and code come from the list row (the printed code for the CHED reference); the summary strip is Program, Units, Subject Master link.
+            $('historyDetailsTitle').textContent = row.subject_title || s.current_title || 'Subject';
+            $('historyDetailsContext').textContent = row.subject_code || s.current_code || '—';
             state.cimfSubjectId = String(s.id);
-            $('historyDetailsBody').innerHTML = '<dt>Subject Master (current)</dt><dd class="csms-ctable__code">' + esc((s.current_code || '—') + ' — ' + (s.current_title || '—') + (s.current_units != null ? ' · ' + plural(ui.formatUnits(s.current_units), 'unit') : '')) + '</dd>' +
-                '<dt>Program / Strand</dt><dd>' + esc(p.code === p.name ? p.code : p.code + ' — ' + p.name) + '</dd>' +
-                '<dt>Appears in</dt><dd>' + (data.timeline.length && data.timeline.every(t => t.is_reference) ? 'The CHED reference sample only (Reference - CHED sample)' : esc(plural(data.timeline.length, 'version'))) + '</dd>';
+            const referenceOnly = data.timeline.length > 0 && data.timeline.every(t => t.is_reference);
+            const units = row.units != null ? row.units : s.current_units;
+            const masterLink = referenceOnly ? '<span class="csms-ctable__muted">Reference only</span>'
+                : root.dataset.canSubjects === '1' ? '<a class="history-link" href="subjects.php?subject_id=' + Number(s.id) + '">Open in Subject Master</a>' : '<span class="csms-ctable__muted">—</span>';
+            $('historyDetailsBody').innerHTML = '<div><dt>Program</dt><dd title="' + esc(p.name) + '">' + esc(p.code) + '</dd></div>' +
+                '<div><dt>Units</dt><dd>' + esc(units != null ? ui.formatUnits(units) : '—') + '</dd></div>' +
+                '<div><dt class="sr-only">Subject Master</dt><dd>' + masterLink + '</dd></div>';
             $('historyTimelineRows').innerHTML = data.timeline.map(timelineRow).join('');
             renderReported(data.reported);
             $('historyMappingLink').href = 'subject_mapping.php?version_id=' + Number(state.context.version_id) + '&subject_id=' + Number(row.subject_id);
@@ -139,6 +144,25 @@
     $('historyRows').addEventListener('keydown', e => { if (['Enter', ' '].includes(e.key) && e.target.matches?.('tr[data-row]')) { e.preventDefault(); e.target.click(); } });
     $('historySearch').addEventListener('input', ui.debounce(() => { state.page = 1; loadRows().catch(e => ui.showToast(e.message, 'error')); }, 300));
     $('historyPerPage').addEventListener('change', () => { state.page = 1; loadRows().catch(e => ui.showToast(e.message, 'error')); });
+
+    // ---- Tooltips inside the dialog: the dialog scrolls (overflow clips an absolutely placed tip), so a tip is placed with fixed positioning
+    // inside the visible part of the dialog, whichever side has room. Shown by the shared CSS on hover and keyboard focus; we only place it.
+    function placeTip(info) {
+        const tip = info.querySelector('.csms-info__tip'), button = info.querySelector('.csms-info__btn'), dialog = $('historyDetailsModal').querySelector('.modal-dialog');
+        if (!tip || !button || !dialog) return;
+        const d = dialog.getBoundingClientRect(), b = button.getBoundingClientRect(), margin = 12;
+        const left0 = Math.max(d.left, 0), right0 = Math.min(d.right, window.innerWidth), top0 = Math.max(d.top, 0), bottom0 = Math.min(d.bottom, window.innerHeight);
+        tip.style.position = 'fixed'; tip.style.right = 'auto'; tip.style.bottom = 'auto';
+        tip.style.width = Math.min(352, right0 - left0 - 2 * margin) + 'px';
+        const w = tip.offsetWidth, h = tip.offsetHeight;
+        tip.style.left = Math.round(Math.min(Math.max(b.left + b.width / 2 - w / 2, left0 + margin), right0 - margin - w)) + 'px';
+        const below = b.bottom + 6, above = b.top - 6 - h;
+        tip.style.top = Math.round(below + h <= bottom0 - margin || above < top0 + margin ? below : above) + 'px';
+    }
+    document.querySelectorAll('#historyDetailsModal .csms-info').forEach(info => {
+        ['mouseenter', 'focusin'].forEach(type => info.addEventListener(type, () => placeTip(info)));
+    });
+    $('historyDetailsModal').querySelector('.modal-dialog').addEventListener('scroll', () => { const open = document.querySelector('#historyDetailsModal .csms-info:hover, #historyDetailsModal .csms-info:focus-within'); if (open) placeTip(open); });
 
     // ---- Start: the shared context script restores the saved or default selection and drives the bar; we follow it ----
     async function start() {
