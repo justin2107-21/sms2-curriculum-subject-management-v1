@@ -446,7 +446,7 @@
                 (isArchived ? '' : '<button type="button" role="menuitem" data-archive-program="' + Number(program.id) + '">Archive</button>') + '</div></div></td>'
             : '';
         return '<tr data-record-view="' + Number(program.id) + '" tabindex="0" aria-label="Show curricula and versions of ' + code + '">' +
-            '<td><span class="record-code">' + code + '</span></td>' +
+            '<td><span class="csms-code-cell">' + code + '</span></td>' +
             '<td><span class="record-name">' + ui.escapeHtml(program.program_name) + '</span></td>' +
             '<td>' + ui.escapeHtml(programDegreeLevel(program)) + '</td>' +
             '<td class="num">' + (permissions.viewCurricula ? (Number(program.curriculum_count) || 0) : '—') + '</td>' +
