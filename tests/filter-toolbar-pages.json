@@ -3,5 +3,6 @@
   ["modules/curriculum/pages/builder_workspace.php",["builderPlanSearch"]],
   ["modules/curriculum/pages/subject_mapping.php",["mappingSubjectSearch","outcomeSearch"]],
   ["modules/curriculum/pages/prerequisite_configuration.php",["ruleSearch"]],
-  ["modules/curriculum/pages/electives_manager.php",["groupSearch"]]
+  ["modules/curriculum/pages/electives_manager.php",["groupSearch"]],
+  ["modules/curriculum/pages/academic_program_assignment.php",["assignmentSearch"]]
 ]

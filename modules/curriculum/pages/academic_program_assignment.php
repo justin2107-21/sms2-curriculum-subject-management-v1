@@ -66,7 +66,7 @@ $cimfStatus = CIMFConfig::status(CIMFConfig::load());
 <div class="csms-empty" id="assignNoSubjects" role="status" hidden><i class="fa-solid fa-book-open" aria-hidden="true"></i><strong>No subjects yet</strong><span>This program has no assigned or placed subjects.</span></div>
 <div id="assignmentList" hidden>
 <div class="csms-filter-row csms-page-bar" id="assignmentFilters">
-<label class="csms-search"><span class="sr-only">Search subject code or title</span><input type="search" id="assignmentSearch" placeholder="Search subject code or title"/></label>
+<label class="csms-search"><span class="sr-only">Search subject code or title</span><input type="search" id="assignmentSearch" placeholder="Search code or title"/></label>
 <select class="csms-select" id="coverageFilter" aria-label="Show"><option value="">All subjects</option><option value="assigned">Assigned</option><option value="placed">Placed in curriculum</option><option value="placed_not_assigned">Placed, not assigned</option><option value="assigned_not_placed">Assigned, not placed</option></select>
 <select class="csms-select" id="perPage" aria-label="Rows per page"><option value="10">10 rows</option><option value="20" selected>20 rows</option><option value="50">50 rows</option></select>
 <span class="csms-filter-row__summary" id="assignmentCount" role="status">0 records</span></div>
