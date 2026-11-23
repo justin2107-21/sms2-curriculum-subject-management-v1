@@ -108,21 +108,14 @@ require __DIR__ . '/../../../shared/sidebar.php';
           <button type="button" class="program-tab" data-program-tab="<?= $tabValue ?>" aria-pressed="<?= $programCategory === $tabValue ? 'true' : 'false' ?>"><?= $tabLabel ?> <span class="program-tab__count" data-program-count="<?= $tabValue ?>" hidden></span></button>
           <?php endforeach; ?>
         </div>
-        <form class="list-toolbar" id="programSearchForm" role="search">
-          <label class="search-control">
-            <span class="sr-only">Search academic programs</span>
-            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-            <input type="search" id="programSearch" placeholder="Search programs..." maxlength="100"/>
-          </label>
-          <label class="select-control" id="programDegreeLevelControl"<?= $programCategory === 'shs' ? ' hidden' : '' ?>><span class="sr-only">Degree level</span><select id="programDegreeLevelFilter"><option value="">All degree levels</option><option value="Bachelor&#39;s Degree">Bachelor's Degree</option><option value="Associate Degree">Associate Degree</option><option value="Diploma / Certificate">Diploma / Certificate</option><option value="Other">Other</option></select></label>
-          <label class="select-control">
-            <span class="sr-only">Program status</span>
-            <select id="programStatus">
-              <option value="">All statuses</option>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-            </select>
-          </label>
+        <form class="csms-filter-row csms-filter-row--panel" id="programSearchForm" role="search">
+          <label class="csms-search"><span class="sr-only">Search academic programs</span><input type="search" id="programSearch" placeholder="Search programs" maxlength="100"/></label>
+          <span class="csms-filter-slot" id="programDegreeLevelControl"<?= $programCategory === 'shs' ? ' hidden' : '' ?>><select class="csms-select" id="programDegreeLevelFilter" aria-label="Degree level"><option value="">All degree levels</option><option value="Bachelor&#39;s Degree">Bachelor's Degree</option><option value="Associate Degree">Associate Degree</option><option value="Diploma / Certificate">Diploma / Certificate</option><option value="Other">Other</option></select></span>
+          <select class="csms-select" id="programStatus" aria-label="Program status">
+            <option value="">All statuses</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
         </form>
         <div class="table-scroll">
           <table class="domain-table">

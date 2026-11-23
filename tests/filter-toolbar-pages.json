@@ -8,5 +8,6 @@
   ["modules/curriculum/pages/subject_history_view.php",["historySearch"]],
   ["modules/curriculum/pages/grade_weighting_setup.php",["weightingSearch"]],
   ["modules/curriculum/pages/subject_equivalency.php",["equivalencySearch"]],
-  ["modules/curriculum/pages/compliance_validator.php",["ruleSearch","sourceSearch","historySearch"]]
+  ["modules/curriculum/pages/compliance_validator.php",["ruleSearch","sourceSearch","historySearch"]],
+  ["modules/curriculum/pages/curriculum_builder.php",["programSearch"]]
 ]
