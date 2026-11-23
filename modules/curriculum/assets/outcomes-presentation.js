@@ -15,16 +15,28 @@
     const fact = (label, value) => '<div><dt>'+esc(label)+'</dt><dd>'+esc(value || 'Not recorded')+'</dd></div>';
     const facts = body => '<dl class="record-detail-grid">'+body+'</dl>';
     const section = (title, body) => '<section class="subject-description-section"><h3>'+esc(title)+'</h3>'+body+'</section>';
+    // CLO dialog sections: sentence-case title as in the Subject History Details dialog, optional info tooltip.
+    let tipSeq = 0;
+    const cloSection = (title, body, tip) => {
+        const id = 'cloTip' + (++tipSeq);
+        return '<section class="clo-section"><h3 class="clo-section__title">'+esc(title)+(tip?' <span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About '+esc(title.toLowerCase())+'" aria-describedby="'+id+'"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip csms-info__tip--wide" role="tooltip" id="'+id+'">'+esc(tip)+'</span></span>':'')+'</h3>'+body+'</section>';
+    };
     const hidden = (name, value) => '<input type="hidden" name="'+name+'" value="'+Number(value)+'">';
     const field = (name, label, value='', max=12000, required=false, type='textarea') => '<label class="form-field"><span>'+esc(label)+(required?' *':'')+'</span>'+(type==='textarea'
         ? '<textarea name="'+name+'" rows="3" maxlength="'+max+'"'+(required?' required':'')+'>'+esc(value)+'</textarea>'
         : '<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" maxlength="'+max+'"'+(type==='number'?' min="1" max="65535"':'')+(required?' required':'')+'>')+'</label>';
     const form = (cls, title, body, save, attrs='', open=false) => '<details class="reference-action-details"'+(open?' open':'')+'><summary>'+esc(title)+'</summary><form class="domain-form '+cls+'" '+attrs+'><div class="form-error" role="alert" hidden></div><div class="form-grid">'+body+'</div><div class="modal-actions"><button type="submit" class="button-primary">'+esc(save)+'</button></div></form></details>';
-    const origin = row => row.origin==='inherited' ? 'Inherited' : 'Manual';
-    const reviewBadges = row => badge(row.record_state==='withdrawn'?'archived':'inactive',row.record_state==='withdrawn'?'Withdrawn; history retained':origin(row))+' '+(row.review_state ? badge(row.review_state) : '');
+    // origin is 'manual', 'inherited' or 'ched_sample' (database/seeds/import_cmo25_sample.php stores ched_sample for the imported CLOs).
+    const origin = row => row.origin==='inherited' ? 'Inherited' : row.origin==='ched_sample' ? 'CHED sample' : 'Manual';
+    // One chip per cell: the origin is plain text; a chip only for the review state (or for a withdrawn record).
+    const reviewBadges = row => row.record_state==='withdrawn'
+        ? badge('archived','Withdrawn; history retained')
+        : '<span class="clo-origin">'+esc(origin(row))+'</span>'+(row.review_state ? ' '+badge(row.review_state) : '');
     const withdraw = (kind, row, clo) => '<button type="button" class="button-danger" data-clo-action="'+kind+'_withdraw" data-id="'+Number(row.id)+'" data-clo="'+Number(clo)+'">Withdraw '+(kind==='plan'?'plan':kind==='clo'?'CLO':'alignment')+'</button>';
     const compactTable = (head, rows) => '<div class="table-scroll"><table class="domain-table academic-detail-table"><thead><tr>'+head.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
-    const missingFields = p => [!String(p.assessment_method||'').trim()?'assessment method':'',!String(p.planned_task||'').trim()&&!String(p.evidence_description||'').trim()?'task or evidence':'',!String(p.performance_indicator||'').trim()?'performance indicator':''].filter(Boolean);
+    // Course outcomes list: the shared module table (no zebra rows, no tinted code column; hover only on the hovered row).
+    const cloTable = (head, rows) => '<div class="csms-page-table table-scroll"><table class="csms-ctable clo-table"><thead><tr>'+head.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
+    const missingFields =p => [!String(p.assessment_method||'').trim()?'assessment method':'',!String(p.planned_task||'').trim()&&!String(p.evidence_description||'').trim()?'task or evidence':'',!String(p.performance_indicator||'').trim()?'performance indicator':''].filter(Boolean);
     function filterOutcomes(outcomes, query, coverage) {
         const terms=String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
         return list(outcomes).filter(o=>(!coverage||o.coverage_status===coverage)&&terms.every(t=>(o.outcome_code+' '+o.outcome_text).toLowerCase().includes(t)));
@@ -91,15 +103,15 @@
     function cloWorkspace(data, permission) {
         const p=data.placement,canClo=data.editable&&permission.manageClos,canPlan=data.editable&&permission.managePlans;
         let html='<div class="course-head"><div><h3>'+esc(p.subject_code+' / '+p.subject_title)+'</h3><p>'+esc([p.version_label,p.year_level,p.semester].filter(Boolean).join(' / '))+'</p></div><div class="course-head__actions">'+badge(data.editable&&(canClo||canPlan)?'editable':'read_only')+(canClo?'<button type="button" class="primary-action-button" data-clo-create><i class="fa-solid fa-plus" aria-hidden="true"></i> Create CLO</button>':'')+'</div></div>';
-        if(!data.editable)html+='<p class="mapping-state">Read only: curriculum lifecycle protection.</p>';
-        else if(!canClo||!canPlan)html+='<p class="mapping-state">'+(!canClo?'CLOs and alignments are read only: CLO management permission is required. ':'')+(!canPlan?'Assessment plans are read only: assessment plan management permission is required.':'')+'</p>';
+        // A protected version: the Read Only pill above already says it (no second line).
+        if(data.editable&&(!canClo||!canPlan))html+='<p class="mapping-state">'+(!canClo?'CLOs and alignments are read only: CLO management permission is required. ':'')+(!canPlan?'Assessment plans are read only: assessment plan management permission is required.':'')+'</p>';
         const rows=list(data.clos);
         if(!rows.length)return html+'<div class="csms-empty" role="status"><i class="fa-solid fa-list-check" aria-hidden="true"></i><strong>No course learning outcomes recorded for this placement</strong></div>';
-        return html+compactTable(['CLO','Statement','Outcome alignments','Assessment plans','Origin / Review','Actions'],rows.map(c=>{
+        return html+cloTable(['CLO','Statement','Outcome alignments','Assessment plans','Origin / Review','Actions'],rows.map(c=>{
             const alignments=list(data.alignments).filter(a=>Number(a.clo_id)===Number(c.id));
             const plans=list(data.plans).filter(a=>Number(a.clo_id)===Number(c.id));
             const activePlans=plans.filter(p=>p.record_state==='active'),incomplete=activePlans.filter(p=>p.plan_status!=='planned').length;
-            return '<tr><th scope="row"><span class="record-code">'+esc(c.clo_code)+'</span></th><td>'+esc(c.clo_statement)+'</td><td>'+esc(alignments.filter(a=>a.record_state==='active').map(a=>a.outcome_code).join(', ')||'None recorded')+'</td><td>'+activePlans.length+' active'+(incomplete?' / '+incomplete+' incomplete':'')+(plans.length>activePlans.length?' / '+(plans.length-activePlans.length)+' withdrawn':'')+'</td><td>'+reviewBadges(c)+'</td><td class="row-actions"><button type="button" class="view-button" data-clo-open="'+Number(c.id)+'" aria-haspopup="dialog" aria-controls="cloViewModal"><i class="fa-solid fa-eye" aria-hidden="true"></i> View</button>'+(canClo&&c.record_state==='active'?'<button type="button" class="row-action-button" data-clo-edit="'+Number(c.id)+'"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</button>':'')+'</td></tr>';
+            return '<tr><th scope="row" class="csms-ctable__code">'+esc(c.clo_code)+'</th><td>'+esc(c.clo_statement)+'</td><td>'+esc(alignments.filter(a=>a.record_state==='active').map(a=>a.outcome_code).join(', ')||'None recorded')+'</td><td>'+activePlans.length+' active'+(incomplete?' / '+incomplete+' incomplete':'')+(plans.length>activePlans.length?' / '+(plans.length-activePlans.length)+' withdrawn':'')+'</td><td>'+reviewBadges(c)+'</td><td class="row-actions"><button type="button" class="view-button" data-clo-open="'+Number(c.id)+'" aria-haspopup="dialog" aria-controls="cloViewModal"><i class="fa-solid fa-eye" aria-hidden="true"></i> View</button>'+(canClo&&c.record_state==='active'?'<button type="button" class="row-action-button" data-clo-edit="'+Number(c.id)+'"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</button>':'')+'</td></tr>';
         }).join(''));
     }
     /** Next free CLO sequence of a placement (withdrawn CLOs keep their number, the server refuses a reused one). */
@@ -107,19 +119,24 @@
     function cloDetail(data, id, permission, edit=false) {
         const c=list(data.clos).find(c=>Number(c.id)===Number(id));if(!c)return '';
         const active=c.record_state==='active',canClo=data.editable&&permission.manageClos&&active,canPlan=data.editable&&permission.managePlans&&active;
-        let html=section('Course Learning Outcome','<p>'+esc(c.clo_statement)+'</p>'+facts(fact('Record state',c.record_state==='withdrawn'?'Withdrawn; history retained':'Active')+fact('Origin',origin(c))+fact('Sequence',String(c.sequence_order))+fact('Academic review',ui.statusLabel(c.review_state))+fact('Inherited source CLO',c.source_clo_id?String(c.source_clo_id):'Not inherited')));
+        // Statement first (the main content), then only the facts that carry information: Origin and Review status always,
+        // the record state only when withdrawn, the source CLO only when it is inherited.
+        let html='<p class="clo-statement">'+esc(c.clo_statement)+'</p>'+'<dl class="clo-facts">'+fact('Origin',origin(c))+fact('Review status',c.review_state?ui.statusLabel(c.review_state):'Not reviewed')
+            +(c.record_state==='withdrawn'?fact('Record state','Withdrawn; history retained'):'')+(c.source_clo_id?fact('Inherited from CLO',String(c.source_clo_id)):'')+'</dl>';
         if(canClo)html+=form('clo-edit-form','Edit CLO',hidden('clo_id',c.id)+cloFields(c),'Save CLO','',edit)+'<div class="academic-actions">'+withdraw('clo',c,c.id)+'</div>';
         const links=list(data.alignments).filter(a=>Number(a.clo_id)===Number(c.id));
-        html+=section('Graduate Outcome Alignments',links.length?links.map(a=>'<div class="academic-related-record"><div class="section-heading"><strong>'+esc(a.outcome_code)+'</strong>'+reviewBadges(a)+'</div><p>'+esc(a.outcome_text)+'</p>'+facts(fact('Why it supports the outcome',a.rationale)+fact('Inherited source alignment',a.source_alignment_id?String(a.source_alignment_id):'Not inherited'))+(canClo&&a.record_state==='active'?form('clo-alignment-edit-form','Edit explanation',hidden('alignment_id',a.id)+field('rationale','Why does this course outcome support this graduate outcome?',a.rationale,3000,true),'Save rationale')+'<div class="academic-actions">'+withdraw('alignment',a,c.id)+'</div>':'')+'</div>').join(''):'<p>No graduate outcome alignment recorded.</p>');
+        html+=cloSection('Graduate outcome alignments',links.length?links.map(a=>'<div class="academic-related-record"><div class="section-heading"><strong>'+esc(a.outcome_code)+'</strong>'+reviewBadges(a)+'</div><p>'+esc(a.outcome_text)+'</p>'+facts(fact('Why it supports the outcome',a.rationale)+(a.source_alignment_id?fact('Inherited from alignment',String(a.source_alignment_id)):''))+(canClo&&a.record_state==='active'?form('clo-alignment-edit-form','Edit explanation',hidden('alignment_id',a.id)+field('rationale','Why does this course outcome support this graduate outcome?',a.rationale,3000,true),'Save rationale')+'<div class="academic-actions">'+withdraw('alignment',a,c.id)+'</div>':'')+'</div>').join(''):'<p class="clo-none">None recorded</p>');
         const options=list(data.parent_mappings).filter(p=>!links.some(a=>a.record_state==='active'&&Number(a.parent_mapping_id)===Number(p.mapping_id))).map(p=>'<option value="'+Number(p.mapping_id)+'">'+esc(p.outcome_code+' / '+p.outcome_text)+'</option>').join('');
         if(canClo)html+=options?form('clo-alignment-form','Add outcome alignment',hidden('clo_id',c.id)+'<label class="form-field"><span>Recorded graduate outcome mapping *</span><select name="parent_mapping_id" required><option value="">Choose mapped outcome</option>'+options+'</select></label>'+field('rationale','Why does this course outcome support this graduate outcome?','',3000,true),'Align CLO'):'<p class="placement-note">No additional graduate outcome mappings are available. Record a subject mapping if needed.</p>';
         const plans=list(data.plans).filter(p=>Number(p.clo_id)===Number(c.id));
-        html+=section('Planned Assessments',plans.length?plans.map(p=>{
+        html+=cloSection('Planned assessments',plans.length?plans.map(p=>{
             const missing=missingFields(p);
-            return '<div class="academic-related-record"><div class="section-heading">'+badge(p.plan_status==='planned'?'planned':'incomplete',p.plan_status==='planned'?'Planned':'Incomplete plan')+reviewBadges(p)+'</div>'+(missing.length?'<p class="mapping-state">Missing: '+esc(missing.join(', '))+'.</p>':'')+facts(fact('Assessment method',p.assessment_method)+fact('Planned task',p.planned_task)+fact('Planned evidence',p.evidence_description)+fact('Performance indicator',p.performance_indicator)+fact('Rubric / standard (optional)',p.rubric_or_standard)+fact('Inherited source plan',p.source_plan_id?String(p.source_plan_id):'Not inherited'))+(canPlan&&p.record_state==='active'?form('clo-plan-edit-form','Edit assessment plan',hidden('clo_id',c.id)+hidden('plan_id',p.id)+planFields(p),'Save assessment plan')+'<div class="academic-actions">'+withdraw('plan',p,c.id)+'</div>':'')+'</div>';
-        }).join(''):'<p>No assessment plan recorded.</p>');
+            return '<div class="academic-related-record"><div class="section-heading">'+badge(p.plan_status==='planned'?'planned':'incomplete',p.plan_status==='planned'?'Planned':'Incomplete plan')+reviewBadges(p)+'</div>'+(missing.length?'<p class="mapping-state">Missing: '+esc(missing.join(', '))+'.</p>':'')+facts(fact('Assessment method',p.assessment_method)+fact('Planned task',p.planned_task)+fact('Planned evidence',p.evidence_description)+fact('Performance indicator',p.performance_indicator)+fact('Rubric / standard (optional)',p.rubric_or_standard)+(p.source_plan_id?fact('Inherited from plan',String(p.source_plan_id)):''))+(canPlan&&p.record_state==='active'?form('clo-plan-edit-form','Edit assessment plan',hidden('clo_id',c.id)+hidden('plan_id',p.id)+planFields(p),'Save assessment plan')+'<div class="academic-actions">'+withdraw('plan',p,c.id)+'</div>':'')+'</div>';
+        }).join(''):'<p class="clo-none">None recorded</p>',
+            // The former "Planning and review limitations" section, kept as one tooltip on this title.
+            [data.disclaimer,'Inherited records retain their origin and recorded academic review state; inheritance does not establish independent review or institutional approval.'].filter(Boolean).join(' '));
         if(canPlan)html+=form('clo-plan-form','Create assessment plan',hidden('clo_id',c.id)+planFields({}),'Record planned assessment');
-        return html+section('Planning and Review Limitations','<p>'+esc(data.disclaimer)+'</p><p>Inherited records retain their origin and recorded academic review state; inheritance does not establish independent review or institutional approval.</p>');
+        return html;
     }
     global.OutcomesPresentation={filterOutcomes:(o,q,c)=>searchRows(o,q).filter(r=>!c||c==='all'||r.coverage_status===c),chipCounts,filterChips,allZero,sources,outcomeTable,outcomeDetail,cloWorkspace,cloDetail,nextCloSequence,statusChip,statusLabel};
 }(typeof window==='undefined'?globalThis:window));

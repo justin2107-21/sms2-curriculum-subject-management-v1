@@ -353,8 +353,9 @@
         const c=arr(cloData.clos).find(c=>Number(c.id)===selectedClo);
         const html=window.OutcomesPresentation.cloDetail(cloData,selectedClo,permission,edit);
         if(!html){if(!el('cloViewModal').hidden)cloModal.close();el('cloDetail').replaceChildren();return false;}
-        el('cloViewModalTitle').textContent=c?c.clo_code+' - Course Learning Outcome Details':'Create Course Learning Outcome';
-        el('cloViewModalContext').textContent=[cloData.placement.subject_code,cloData.placement.version_label,cloData.placement.year_level,cloData.placement.semester].filter(Boolean).join(' / ');
+        // Header: the CLO code, then the subject code and name (version, year and term are in the tab already).
+        el('cloViewModalTitle').textContent=c?c.clo_code:'Create Course Learning Outcome';
+        el('cloViewModalContext').textContent=[cloData.placement.subject_code,cloData.placement.subject_title].filter(Boolean).join(' · ');
         el('cloDetailsStatus').innerHTML=ui.statusBadge(cloData.editable&&(selectedClo==='create'||c?.record_state==='active')&&(permission.manageClos||permission.managePlans)?'editable':'read_only');
         el('cloDetail').innerHTML=html;return true;
     }
