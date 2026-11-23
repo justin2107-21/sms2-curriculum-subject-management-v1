@@ -70,7 +70,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <div class="csms-empty" id="historyEmpty" role="status" hidden><i class="fa-solid fa-bullseye" aria-hidden="true"></i><strong>No curriculum version selected</strong><span>Use the context bar above to pick a curriculum version.</span></div>
         <div id="historyPanel" hidden>
           <div class="csms-filter-row">
-            <label class="csms-search"><span class="sr-only">Search subject code or title</span><input type="search" id="historySearch" maxlength="100" placeholder="Search subject code or title"/></label>
+            <label class="csms-search"><span class="sr-only">Search subject code or title</span><input type="search" id="historySearch" maxlength="100" placeholder="Search code or title"/></label>
             <select class="csms-select" id="historyPerPage" aria-label="Rows per page"><option value="10">10 rows</option><option value="20" selected>20 rows</option><option value="50">50 rows</option></select>
             <span class="csms-filter-row__summary" id="historyCount" role="status">0 records</span>
           </div>
