@@ -283,7 +283,6 @@
 .outcome-intro { margin: 0 0 10px; font-size: 14px; line-height: 1.5; color: var(--csms-text-secondary, #374151); }
 .outcome-intro .csms-link { margin: 0 4px; }
 .outcome-toolbar { justify-content: space-between; margin-bottom: 10px; }
-.outcome-toolbar .csms-search input[type="search"] { height: 36px; }
 .outcome-toolbar .csms-search { flex: 0 1 18rem; min-width: 12rem; }
 .outcome-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .outcome-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; background: #fff; border: 1px solid var(--csms-border-strong, #cbd5e1); border-radius: 999px; font: inherit; font-size: 14px; font-weight: 600; color: #1f2937; cursor: pointer; }
