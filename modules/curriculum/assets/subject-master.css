@@ -49,6 +49,8 @@
 .subject-drill > .subject-back-row, .subject-drill > .mapping-context-bar { margin: 0; }
 .subject-drill > .subject-back-row { grid-column: 1; grid-row: 1; }
 .subject-drill > .mapping-context-bar { grid-column: 1 / -1; grid-row: 2; justify-self: start; width: min(100%, 760px); min-width: 0; }
+/* The read-only summary (PROGRAM / CURRICULUM / VERSION, Change, status chip) takes the full row like every other page, so the chip stays beside "Change"; it still wraps below 1024px. */
+.subject-drill > .mapping-context-bar:has(.csms-ctx.is-summary) { width: 100%; }
 .subject-drill__export { grid-column: 2; grid-row: 1; white-space: nowrap; }
 .subject-toolbar__cards { display: contents; }
 .subject-toolbar__count { margin-left: auto; font-size: 14px; color: #475569; white-space: nowrap; }
