@@ -43,7 +43,7 @@ happens through the container's startup stage, and every check is a `SELECT`.
 - [ ] **Flag set for one deploy only:** `CSMS_RUN_MIGRATIONS=1`, `CSMS_MIGRATION_CONFIRM_DATABASE`, `CSMS_IMPORT_CMO25_SAMPLE=1` and `CSMS_CMO25_IMPORT_ACTOR`
       are added together, and you have written down that **all four come out again after the first successful start** (section 5, step 3).
 - [ ] **Before fingerprint saved** (section 1) and the application's own numbers noted.
-- [ ] Someone is available for the first start and the section 4 checks (a failed start takes the whole site down, see "If a start-up step fails").
+- [ ] Someone is available for the first start and the section 4 checks (a failed migration takes the whole site down; a failed import does not, so read the log for the `imported:` line, see "If a start-up step fails").
 
 ## 1. Backup and "before" fingerprint
 
@@ -77,32 +77,36 @@ Expected log lines, in this order:
 `CSMS_IMPORT_CMO25_SAMPLE` is only looked at when `CSMS_RUN_MIGRATIONS=1` (`database/startup.php:4` exits first otherwise), so the flag alone does nothing.
 With the import flag unset, startup runs migrations only and starts no import.
 
-### If a start-up step fails: the site does NOT start
+### If a start-up step fails
 
 `docker/apache-entrypoint.sh` runs `set -eu` (line 2) and calls `php /var/www/html/database/startup.php` (line 23) **before** it hands over to Apache
-(`exec docker-php-entrypoint`, line 46). Any non-zero exit therefore ends the container before Apache starts: **nothing is served, BCP pages included.** It
-does not log and carry on. `startup.php` turns every failure into exit 1 with `Startup migrations failed at <stage>; Apache will not start.` (lines 74-76).
+(`exec docker-php-entrypoint`, line 46). A non-zero exit ends the container before Apache starts: nothing is served, BCP pages included.
+
+- **Migration, schema and database-confirmation failures stay fatal.** `startup.php` exits 1 with `Startup migrations failed at <stage>; Apache will not start.`
+- **A failed importer stage is NOT fatal (changed, approved).** `startup.php` writes one line to STDERR and carries on, so Apache starts without the reference:
+  `CHED reference import failed (exit code <n>: <reason>); start-up continues without the reference. Remove CSMS_IMPORT_CMO25_SAMPLE and read the [cmo25-import] line above.`
+  Exit code 2 = blocked before writing anything, 1 = database error (rolled back), anything else = the importer could not run. The importer's own
+  `[cmo25-import]` line (forwarded just above it) says why. The import is one transaction, so a failure leaves no partial data, and the application is correct
+  without the reference. With `CSMS_IMPORT_CMO25_SAMPLE` unset nothing changes.
+  **Consequence for the checklist:** a clean container start no longer proves the import ran. Check the log for exactly one `[cmo25-import] imported:` line
+  (section 3) and the counts in section 4; if the failure line is there instead, fix the cause (or remove the variable) and redeploy.
 
 | Failure | Where | Result |
 |---|---|---|
-| Source JSON, its `.sha256` or `ched-cmo25-2015-bsit.json` missing | `import_cmo25_sample.php:35`, `:38` | exit 2, nothing written, `startup.php:72` throws, container exits |
-| JSON checksum mismatch | `import_cmo25_sample.php:36` | exit 2, nothing written, container exits |
-| No actor, or an empty one | `import_cmo25_sample.php:27` | exit 2, nothing written, container exits |
-| Actor is not exactly one active super admin | `import_cmo25_sample.php:101` | exit 2, nothing written, container exits |
-| Two (or no) target curricula | `import_cmo25_sample.php:107` | exit 2, nothing written, container exits |
-| Database error during the import | `import_cmo25_sample.php:204-208` | rolled back, exit 1, container exits |
-| Importer file itself missing from the image | PHP "could not open input file", exit 1 | `startup.php:72` throws, container exits |
-| Migration 034 fails | `deploy.php:173-192` exits 1; `startup.php:31` throws | container exits. `deploy.php:161-162` writes a `running` marker **before** the DDL, so every later start also fails closed until the journal is repaired. Repair and restore both need a client with write access (the console is read-only). |
+| Source JSON, its `.sha256` or `ched-cmo25-2015-bsit.json` missing | `import_cmo25_sample.php:35`, `:38` | exit 2, nothing written, failure line logged, **site starts without the reference** |
+| JSON checksum mismatch | `import_cmo25_sample.php:36` | exit 2, nothing written, site starts without the reference |
+| No actor, or an empty one | `import_cmo25_sample.php:27` | exit 2, nothing written, site starts without the reference |
+| Actor is not exactly one active super admin | `import_cmo25_sample.php:101` | exit 2, nothing written, site starts without the reference |
+| Two (or no) target curricula | `import_cmo25_sample.php:107` | exit 2, nothing written, site starts without the reference |
+| Database error during the import | `import_cmo25_sample.php:204-208` | rolled back, exit 1, site starts without the reference |
+| Importer file itself missing from the image | PHP "could not open input file", exit 1 | site starts without the reference |
+| Migration 034 fails | `deploy.php:173-192` exits 1; `startup.php:31` throws | **container exits.** `deploy.php:161-162` writes a `running` marker **before** the DDL, so every later start also fails closed until the journal is repaired. Repair and restore both need a client with write access (the console is read-only). |
 
-So a failed *optional* import takes the whole site down, and a failed migration keeps it down on every restart until someone with database write access
-steps in. That is why the checklist insists on the backup, the actor check and `--status` before the redeploy, and on someone watching the first start.
+A failed migration keeps the site down on every restart until someone with database write access steps in. That is why the checklist insists on the backup, the
+actor check and `--status` before the redeploy, and on someone watching the first start.
 
-**Proposed, not applied (needs your approval):** make only the importer stage non-fatal. In `database/startup.php` line 72, replace
-`if ($importCode!==0) { throw new RuntimeException('CHED sample import failed.'); }` with a line that writes
-`[cmo25-import] import failed; continuing without the reference. Remove CSMS_IMPORT_CMO25_SAMPLE and read the line above.` to STDERR and carries on.
-This is safe because the import is one transaction (a failure leaves no partial data) and the application is correct without the reference. Migration
-failures stay fatal, which is right for schema safety. The code comment at lines 56-57 says a failed import stops startup on purpose, so this reverses a
-documented choice: your call.
+Tested on a disposable clone by `tests/cmo25-startup-nonfatal.php`: wrong actor, missing JSON and a forced database error each give start-up exit 0, the one
+failure line, no reference rows and unchanged BCP data; flag unset is unchanged; a failing migration still exits non-zero with the "Apache will not start" line.
 
 ## 4. Prove the import ran exactly once
 
@@ -166,7 +170,7 @@ the BCP version still lists first in every picker. The same behaviour is covered
 - **Data, option B: `database/rollbacks/034_rollback.sql`.** Deletes only flagged reference rows (dependency order), then drops the 034 columns; afterwards
   delete the 034 row from `schema_migrations`. It is not run by `deploy.php` and also needs write access. Take a backup first. Remove the importer variables
   **before** restarting, otherwise the next start imports again.
-- **If startup is failing** (import blocked or failed): the database is unchanged by the importer. Remove `CSMS_IMPORT_CMO25_SAMPLE` and redeploy to get the app back; migration 034 stays applied.
+- **If the import failed** (failure line in the log): the site is up without the reference and the database is unchanged by the importer. Fix the cause and redeploy, or remove `CSMS_IMPORT_CMO25_SAMPLE`; migration 034 stays applied. **If a migration failed**, the site is down until the journal is repaired or the backup restored.
 - Every redeploy signs everyone out (sessions are files in the container).
 - The reference data cannot be repaired in place: the importer refuses to modify an existing reference that differs from its source, so the fix is rollback and re-import.
 

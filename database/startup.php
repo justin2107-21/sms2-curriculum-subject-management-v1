@@ -54,7 +54,8 @@ try {
     }
     echo "Startup migrations: completed and verified.\n";
     // Optional, opt-in: load the labelled CHED CMO 25 s.2015 sample reference. Idempotent, one transaction,
-    // rolled back on any failure; a failure stops startup exactly like a failed migration.
+    // rolled back on any failure. A failed import is NOT fatal: the application is correct without the reference,
+    // so start-up logs one line and continues. Migration and schema failures above stay fatal.
     if (getenv('CSMS_IMPORT_CMO25_SAMPLE')==='1') {
         $stage='CHED CMO 25 sample import';
         $process=proc_open([PHP_BINARY,__DIR__.'/seeds/import_cmo25_sample.php','--confirm-database='.$confirmed],
@@ -69,7 +70,11 @@ try {
                 if (preg_match('/^\[cmo25-import\] [A-Za-z0-9 ,.:;=()_\-]{1,300}$/D',$line)) { fwrite($target,$line.PHP_EOL); }
             }
         }
-        if ($importCode!==0) { throw new RuntimeException('CHED sample import failed.'); }
+        if ($importCode!==0) {
+            // Fixed text plus the exit code only; the importer's own forwarded [cmo25-import] line above says why.
+            $reason=$importCode===2?'blocked before writing anything':($importCode===1?'database error, rolled back':'importer could not run');
+            fwrite(STDERR,'CHED reference import failed (exit code '.$importCode.': '.$reason.'); start-up continues without the reference. Remove CSMS_IMPORT_CMO25_SAMPLE and read the [cmo25-import] line above.'.PHP_EOL);
+        }
     }
 } catch (Throwable $error) {
     fwrite(STDERR,'Startup migrations failed at '.$stage.'; Apache will not start. Inspect the migration journal before retrying.'.PHP_EOL);
