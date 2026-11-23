@@ -742,3 +742,13 @@ body .csms-program-card:focus-visible { outline: 2px solid #2163c5 !important; o
 /* ---- Code font with a clearly distinct zero ("IT01" is never read as "ITO1"): a monospace stack with a slashed zero. ---- */
 .csms-code { font-family: ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", Menlo, monospace; font-variant-numeric: slashed-zero tabular-nums; font-feature-settings: "zero" 1, "tnum" 1; font-weight: 600; letter-spacing: .02em; color: var(--csms-code-blue, #2163c5); }
 .csms-info__tip--wide { width: min(30rem, 86vw); line-height: 1.5; }
+
+/* ---- Search / filter toolbar: shared clear button (js/csms-filter-row.js). The row, box and selects are the .csms-filter-row / .csms-search / .csms-select rules above. ---- */
+.csms-search { position: relative; }
+.csms-search input[type="search"] { padding-right: 36px; }
+.csms-search .csms-search__clear { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; color: var(--csms-text-secondary, #374151); background: transparent; border: 0; border-radius: 6px; font-size: 14px; cursor: pointer; }
+.csms-search .csms-search__clear:hover { background: var(--csms-surface-muted, #f4f6fb); }
+.csms-search .csms-search__clear:focus-visible { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: 1px; }
+.csms-search .csms-search__clear[hidden] { display: none; }
+.csms-search input[type="search"]::-webkit-search-cancel-button { display: none; -webkit-appearance: none; }
+@media (max-width: 600px), (pointer: coarse) { .csms-search .csms-search__clear { width: 44px; height: 44px; right: 0; } }
