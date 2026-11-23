@@ -278,7 +278,7 @@
     }
     function rowHtml(row) {
         return '<tr class="csms-row-click" tabindex="0" data-row="' + Number(row.id) + '" aria-haspopup="dialog" aria-label="Open ' + esc(row.subject_code) + '">' +
-            '<td><strong class="csms-ctable__code">' + esc(row.subject_code) + '</strong></td><td class="subject-title-cell">' + esc(row.subject_title) + '</td>' +
+            '<td><strong class="csms-ctable__code csms-code-cell">' + esc(row.subject_code) + '</strong></td><td class="subject-title-cell">' + esc(row.subject_title) + '</td>' +
             '<td class="csms-ctable__num">' + esc(num(row.units)) + unitsSub(row) + '</td><td>' + statusChip(row.status) + '</td>' +
             '<td class="csms-ctable__action"><button type="button" class="csms-rowmenu" data-menu="' + Number(row.id) + '" aria-haspopup="menu" aria-expanded="false" aria-label="Actions for ' + esc(row.subject_code) + '"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button></td></tr>';
     }
@@ -445,7 +445,7 @@
         rows.forEach(r => { const g = groups[groups.length - 1]; if (g && g.label === r._year.label) g.rows.push(r); else groups.push({ label: r._year.label, rows: [r] }); });
         const rowHtml = r => '<tr class="csms-row-click" tabindex="0" data-subject="' + Number(r.id) + '" aria-haspopup="dialog" aria-label="Open ' + esc(r.subject_code) + '">' +
             '<td title="' + esc(r.semester ?? '') + '">' + esc(r._sem.label) + '</td>' +
-            '<td><strong class="csms-ctable__code">' + esc(r.subject_code) + '</strong></td><td class="subject-title-cell">' + esc(r.subject_title) + '</td>' +
+            '<td><strong class="csms-ctable__code csms-code-cell">' + esc(r.subject_code) + '</strong></td><td class="subject-title-cell">' + esc(r.subject_title) + '</td>' +
             '<td class="csms-ctable__num">' + esc(num(r.units)) + '</td><td>' + (Number(r.is_required) === 1 ? 'Required' : 'Optional') + '</td><td>' + statusChip(r.status) + '</td></tr>';
         $('programTableWrap').innerHTML = groups.map(g => '<section class="subject-year-group" aria-label="' + esc(g.label) + '"><h3 class="subject-year-group__title">' + esc(g.label) + '</h3>' +
             '<div class="csms-page-table table-scroll" tabindex="0" aria-label="Scrollable placements, ' + esc(g.label) + '"><table class="csms-ctable"><thead><tr><th>Semester</th><th>Code</th><th>Title</th><th class="csms-ctable__num">Units</th><th>Type in curriculum</th><th>Status</th></tr></thead><tbody>' +

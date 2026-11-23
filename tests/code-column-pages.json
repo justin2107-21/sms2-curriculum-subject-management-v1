@@ -1,0 +1,3 @@
+[
+  ["modules/curriculum/assets/subject-master.js", ["<strong class=\"csms-ctable__code csms-code-cell\">' + esc(row.subject_code)", "<strong class=\"csms-ctable__code csms-code-cell\">' + esc(r.subject_code)"]]
+]

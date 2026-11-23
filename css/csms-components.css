@@ -755,3 +755,11 @@ body .csms-program-card:focus-visible { outline: 2px solid #2163c5 !important; o
 .csms-filter-slot { display: contents; }
 .csms-filter-slot[hidden] { display: none; }
 .csms-filter-row--panel { padding: 16px 20px; }
+/* ---- Code value: the Subjects Code column look, shared by every table, list and dialog that shows a subject, outcome, CLO or program code.
+   Bold, code blue, normal spacing; a code never wraps inside a segment (a cell that marks break points with <wbr>, e.g. "CCS1102/CC102", may break there).
+   A code that is a link keeps the colour and shows the underline only on hover and focus. ---- */
+.csms-code-cell { font-weight: 700; color: var(--csms-code-blue, #2163c5); letter-spacing: normal; white-space: nowrap; }
+.csms-code-cell:has(wbr) { white-space: normal; }
+.csms-code-cell a, a.csms-code-cell { color: var(--csms-code-blue, #2163c5); font-weight: 700; text-decoration: none; }
+.csms-code-cell a:hover, a.csms-code-cell:hover { text-decoration: underline; }
+.csms-code-cell a:focus-visible, a.csms-code-cell:focus-visible { outline: 2px solid var(--csms-code-blue, #2163c5); outline-offset: 2px; border-radius: 2px; }
