@@ -14,7 +14,7 @@
         function table(check) {
             const head = check.columns.map(c => '<th' + (c.code ? ' class="csms-ctable__code"' : '') + ' scope="col">' + esc(c.header) + '</th>').join('') +
                 (check.actions ? '<th class="csms-ctable__action" scope="col"><span class="sr-only">Action</span></th>' : '');
-            const body = check.rows.map(row => '<tr>' + check.columns.map(c => '<td' + (c.code ? ' class="csms-ctable__code"' : '') + '>' + c.cell(row) + '</td>').join('') +
+            const body = check.rows.map(row => '<tr>' + check.columns.map(c => '<td' + (c.code ? ' class="csms-ctable__code csms-code-cell"' : '') + '>' + c.cell(row) + '</td>').join('') +
                 (check.actions ? '<td class="csms-ctable__action">' + check.actions(row) + '</td>' : '') + '</tr>').join('');
             return '<table class="csms-ctable"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table>';
         }

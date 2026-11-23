@@ -45,7 +45,7 @@
                 ' · ' + term.rows.length + (term.rows.length === 1 ? ' subject' : ' subjects') + '</span></th></tr>';
             term.rows.forEach(r => {
                 const set = idx.get(Number(r.placement_id)) || new Map();
-                body += '<tr><td class="map-table__code">' + esc(r.subject_code).replaceAll('/', '/<wbr>') + '</td><td class="map-table__name">' + esc(r.subject_title) + '</td>' +
+                body += '<tr><td class="map-table__code csms-code-cell">' + esc(r.subject_code).replaceAll('/', '/<wbr>') + '</td><td class="map-table__name">' + esc(r.subject_title) + '</td>' +
                     outcomes.map(o => {
                         const on = set.has(Number(o.id));
                         if (!h.editable) return '<td class="map-table__cell" data-col="' + Number(o.id) + '">' + mapCell(on, idx.levels && idx.levels.get(Number(r.placement_id) + ':' + Number(o.id)), idx.inferred && idx.inferred.has(Number(r.placement_id) + ':' + Number(o.id))) + '</td>';

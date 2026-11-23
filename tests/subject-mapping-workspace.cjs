@@ -171,7 +171,7 @@ vm.runInNewContext(fs.readFileSync('js/csms-review.js', 'utf8'), context);
 vm.runInNewContext(fs.readFileSync('modules/curriculum/assets/subject-mapping-final.js', 'utf8'), context);
 const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); };
 const click = (id, selector, dataset) => el(id).handlers.click({ target: { closest: name => name === selector ? { dataset } : null } });
-const rowCount = () => (el('mappingMap').innerHTML.match(/<td class="map-table__code">/g) || []).length;
+const rowCount = () => (el('mappingMap').innerHTML.match(/<td class="map-table__code[ "][^>]*>/g) || []).length;
 const terms = () => [...el('mappingMap').innerHTML.matchAll(/<tr class="map-table__term"><th colspan="\d+" scope="colgroup"><span>([^<]*)<\/span>/g)].map(m => m[1]);
 (async () => {
     await settle();
@@ -269,16 +269,16 @@ const terms = () => [...el('mappingMap').innerHTML.matchAll(/<tr class="map-tabl
     ['placement', 'duplicates', 'missingYear', 'missingSemester', 'outcomesNoSubject', 'subjectsNoOutcome'].forEach(key => assert.ok(review().includes('data-review-issue="' + key + '"'), key));
     assert.ok(!review().includes('outcomes never') && !/never reach/i.test(review()), 'no level-based check');
     assert.equal(count('missingYear'), 0); assert.equal(count('outcomesNoSubject'), 0, 'IT01 is mapped'); assert.equal(count('subjectsNoOutcome'), 1, 'S3 has no mapping');
-    assert.ok(review().includes('aria-expanded="false"')); assert.ok(!/<td class="csms-ctable__code">S3/.test(review()));
+    assert.ok(review().includes('aria-expanded="false"')); assert.ok(!/<td class="csms-ctable__code csms-code-cell">S3/.test(review()));
     toggle('subjectsNoOutcome');
     assert.match(review(), /aria-expanded="true"[^>]*aria-controls="reviewList-subjectsNoOutcome"/);
-    assert.match(review(), /<td class="csms-ctable__code">S3<\/td><td>Subject 3<\/td>/);
+    assert.match(review(), /<td class="csms-ctable__code csms-code-cell">S3<\/td><td>Subject 3<\/td>/);
     toggle('outcomesNoSubject'); assert.ok(!/reviewList-outcomesNoSubject"[^>]*>\s*<table/.test(review()), 'an empty check does not expand');
-    toggle('subjectsNoOutcome'); assert.ok(!/<td class="csms-ctable__code">S3/.test(review()), 'second click collapses');
+    toggle('subjectsNoOutcome'); assert.ok(!/<td class="csms-ctable__code csms-code-cell">S3/.test(review()), 'second click collapses');
     // Nothing is mapped: every outcome is unsupported and every placement unmapped.
     outcomeLinks = []; selectors.mappingVersionInput.setSelected(version); await settle();
     assert.equal(count('outcomesNoSubject'), 1); assert.equal(count('subjectsNoOutcome'), 3);
-    toggle('outcomesNoSubject'); assert.match(review(), /<td class="csms-ctable__code">IT01<\/td><td>Apply knowledge/);
+    toggle('outcomesNoSubject'); assert.match(review(), /<td class="csms-ctable__code csms-code-cell">IT01<\/td><td>Apply knowledge/);
     outcomeLinks = [{ id: 501, placement_id: 101, outcome_id: 1 }, { id: 502, placement_id: 102, outcome_id: 1 }, { id: 503, placement_id: 103, outcome_id: 1 }];
     selectors.mappingVersionInput.setSelected(version); await settle();
     assert.equal(count('subjectsNoOutcome'), 0); assert.equal(count('outcomesNoSubject'), 0);
@@ -299,7 +299,7 @@ const terms = () => [...el('mappingMap').innerHTML.matchAll(/<tr class="map-tabl
     assert.equal(chipN('all'), 4, 'IT10 to IT13 match the search'); for (const key of ['all', 'mapped', 'not_assessed']) { chip(key); assert.equal(rowsShown(), chipN(key), 'search and chip agree for ' + key); }
     el('outcomeSearch').value = ''; el('outcomeSearch').handlers.input(); chip('all');
     assert.equal(el('outcomeZero').hidden, true, 'links exist: no zero-state line');
-    assert.match(el('outcomeMatrix').innerHTML, /<span class="csms-code">IT01<\/span>/); assert.ok(el('outcomeMatrix').innerHTML.includes('class="outcome-text" title="Outcome text number 1'), 'full text in the tooltip, two lines clamped by CSS');
+    assert.match(el('outcomeMatrix').innerHTML, /<td class="csms-ctable__code csms-code-cell"><span>IT01<\/span>/); assert.ok(el('outcomeMatrix').innerHTML.includes('class="outcome-text" title="Outcome text number 1'), 'full text in the tooltip, two lines clamped by CSS');
     assert.match(el('outcomeMatrix').innerHTML, /<td class="csms-ctable__num">2<\/td>/); assert.match(el('outcomeMatrix').innerHTML, />View links<\/button>/);
     assert.ok(!/outcomeOverview|outcomeCoverage|academic-notice/.test(fs.readFileSync('modules/curriculum/pages/subject_mapping.php', 'utf8')), 'no stat cards, coverage dropdown or yellow banner');
     el('outcomeMatrix').handlers.click({ target: { closest: () => ({ dataset: { outcomeOpen: '1' } }) } }); assert.equal(el('outcomeViewModal').hidden, false, 'View links opens the same dialog');
