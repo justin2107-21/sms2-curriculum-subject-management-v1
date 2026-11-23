@@ -102,7 +102,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
     <p id="workspaceStatus" role="status"></p>
     <section id="panel-rules" class="csms-panel" role="tabpanel" aria-labelledby="tab-rules">
 <div class="csms-filter-row pr-toolbar">
-<label class="csms-search"><span class="sr-only">Search subjects</span><input type="search" id="ruleSearch" maxlength="100" placeholder="Search subject code or title"/></label>
+<label class="csms-search"><span class="sr-only">Search subjects</span><input type="search" id="ruleSearch" maxlength="100" placeholder="Search code or title"/></label>
 <select class="csms-select" id="yearFilter" aria-label="Year or grade"><option value="">All Years</option></select>
 <select class="csms-select" id="semesterFilter" aria-label="Semester"><option value="">All Semesters</option></select>
 <select class="csms-select" id="stateFilter" aria-label="Rules"><option value="">All subjects</option><option value="with">Has rules</option><option value="without">No rules</option></select>
