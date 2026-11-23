@@ -6,7 +6,10 @@
     const list = value => Array.isArray(value) ? value : [];
     const labels = {not_assessed:'Not assessed', incomplete:'Incomplete', mapped:'Mapped', unmapped:'Unmapped'};
     const chipClass = {not_assessed:'csms-chip--draft', incomplete:'csms-chip--under_review', mapped:'csms-chip--approved', unmapped:'csms-chip--archived'};
-    const statusChip = state => '<span class="csms-chip '+(chipClass[state]||'csms-chip--draft')+'">'+esc(labels[state]||state)+'</span>';
+    // The CHED sample can never be assessed (it is read-only), so "Not assessed" would read as a task left undone: say what it is instead.
+    const SAMPLE_NOT_ASSESSED = 'No assessment data - CHED sample';
+    const statusLabel = (state, sample) => sample && state==='not_assessed' ? SAMPLE_NOT_ASSESSED : (labels[state]||state);
+    const statusChip = (state, sample) => '<span class="csms-chip '+(chipClass[state]||'csms-chip--draft')+'">'+esc(statusLabel(state, sample))+'</span>';
     const FILTERS = [['all','All'],['mapped','Mapped'],['incomplete','Incomplete'],['unmapped','Unmapped'],['not_assessed','Not assessed']];
     const badge = (state, label) => ui.statusBadge(state, label);
     const fact = (label, value) => '<div><dt>'+esc(label)+'</dt><dd>'+esc(value || 'Not recorded')+'</dd></div>';
@@ -36,8 +39,8 @@
         FILTERS.slice(1).forEach(([key])=>{counts[key]=rows.filter(o=>o.coverage_status===key).length;});
         return counts;
     }
-    function filterChips(counts, active) {
-        return FILTERS.map(([key,label])=>'<button type="button" class="outcome-chip'+(key===active?' is-active':'')+'" data-outcome-filter="'+key+'" aria-pressed="'+(key===active?'true':'false')+'">'+esc(label)+' <span class="outcome-chip__n">'+Number(counts[key]||0)+'</span></button>').join('');
+    function filterChips(counts, active, sample) {
+        return FILTERS.map(([key,label])=>[key, sample&&key==='not_assessed'?'No assessment data':label]).map(([key,label])=>'<button type="button" class="outcome-chip'+(key===active?' is-active':'')+'" data-outcome-filter="'+key+'" aria-pressed="'+(key===active?'true':'false')+'">'+esc(label)+' <span class="outcome-chip__n">'+Number(counts[key]||0)+'</span></button>').join('');
     }
     function allZero(outcomes) { return list(outcomes).length>0&&list(outcomes).every(o=>Number(o.mapping_count)===0); }
     function sources(data) {
@@ -57,13 +60,13 @@
                 +section('Detailed Outcome Locations',compactTable(['Outcome','Source section','Printed page','PDF page','Source order'],rows.map(o=>'<tr><th scope="row">'+esc(o.outcome_code)+'</th><td>'+esc(o.source_section)+'</td><td>'+esc(o.printed_page)+'</td><td>'+esc(o.pdf_page_index)+'</td><td>'+esc(o.source_order)+'</td></tr>').join('')));
         }).join('');
     }
-    function outcomeTable(rows, selected) {
+    function outcomeTable(rows, selected, sample) {
         if(!rows.length)return '<div class="csms-empty" role="status"><i class="fa-solid fa-filter" aria-hidden="true"></i><strong>No outcomes match</strong><span>Change the status filter or the search.</span></div>';
         return '<div class="csms-page-table"><table class="csms-ctable csms-ctable--outcomes"><thead><tr><th scope="col" class="csms-ctable__code">Code</th><th scope="col">Official outcome</th><th scope="col">Status</th><th scope="col" class="csms-ctable__num">Subjects linked</th><th scope="col" class="csms-ctable__action">Action</th></tr></thead><tbody>'
             +rows.map(o=>'<tr class="csms-row-click'+(Number(selected)===Number(o.id)?' is-selected':'')+'" tabindex="0" data-outcome-open="'+Number(o.id)+'" aria-haspopup="dialog" aria-label="View links of '+esc(o.outcome_code)+'">'
                 +'<td class="csms-ctable__code"><span class="csms-code">'+esc(o.outcome_code)+'</span></td>'
                 +'<td><span class="outcome-text" title="'+esc(o.outcome_text)+'">'+esc(o.outcome_text)+'</span></td>'
-                +'<td>'+statusChip(o.coverage_status)+'</td>'
+                +'<td>'+statusChip(o.coverage_status, sample)+'</td>'
                 +'<td class="csms-ctable__num">'+Number(o.mapping_count)+'</td>'
                 +'<td class="csms-ctable__action"><button type="button" class="csms-link" data-outcome-open="'+Number(o.id)+'" aria-haspopup="dialog">View links</button></td></tr>').join('')
             +'</tbody></table></div>';
@@ -77,7 +80,7 @@
             ?'<ul class="subject-usage-list">'+links.map(m=>'<li><div class="subject-usage-context"><strong>'+esc(m.subject_code+' / '+m.subject_title)+'</strong><span>'+esc((m.year_level||'Year not set')+' / '+(m.semester||'Term not set'))+'</span><span>'+esc(m.mapping_origin==='inherited'?'Inherited from mapping #'+m.inherited_from_mapping_id+'; not independently reassessed':'Manual')+'</span><p><strong>Why this subject supports this outcome:</strong> '+esc(m.rationale)+'</p></div>'+(editable?'<button type="button" class="button-danger" data-outcome-remove="'+Number(m.id)+'" aria-label="Remove mapping for '+esc(m.subject_code)+'">Remove link</button>':'')+'</li>').join('')+'</ul>'+(mapButton?'<p>'+mapButton+'</p>':'')
             :'<div class="csms-empty" role="status"><i class="fa-solid fa-link-slash" aria-hidden="true"></i><strong>No subjects linked yet</strong>'+mapButton+'</div>';
         let html=section('Graduate Outcome','<p>'+esc(o.outcome_text)+'</p>'+facts(fact('Source reference',o.document_code+' / '+o.source_section+' / printed p. '+o.printed_page+' / PDF p. '+o.pdf_page_index)))
-            +section('Coverage Summary',facts('<div><dt>Recorded coverage</dt><dd>'+badge(o.coverage_status,labels[o.coverage_status])+'</dd></div>'+fact('Recorded subject links',String(o.mapping_count))+fact('Coverage note',o.coverage_rationale)))
+            +section('Coverage Summary',facts('<div><dt>Recorded coverage</dt><dd>'+badge(o.coverage_status,statusLabel(o.coverage_status,Boolean(data.sample)))+'</dd></div>'+fact('Recorded subject links',String(o.mapping_count))+fact('Coverage note',o.coverage_rationale)))
             +section('Linked subjects',linked);
         if(!editable)return html+'<p class="mapping-state">'+(!data.context.editable?'Read only: this version is protected by its lifecycle state.':'Read only: graduate outcome mapping management permission is required.')+'</p>';
         html+=section('Assess coverage','<form class="domain-form outcome-assess-form" data-outcome-assess="'+Number(o.id)+'"><div class="form-error" role="alert" hidden></div>'+field('rationale','Coverage note',o.coverage_rationale,3000)+'<p class="placement-note">Complete coverage is labeled Mapped when links exist, or Unmapped when none exist. Mapping changes require review again.</p><div class="modal-actions"><button type="submit" class="button-muted" name="assessment_state" value="incomplete">Mark Coverage Incomplete</button><button type="submit" class="button-primary" name="assessment_state" value="complete">Mark Coverage Complete</button></div></form>');
@@ -118,5 +121,5 @@
         if(canPlan)html+=form('clo-plan-form','Create assessment plan',hidden('clo_id',c.id)+planFields({}),'Record planned assessment');
         return html+section('Planning and Review Limitations','<p>'+esc(data.disclaimer)+'</p><p>Inherited records retain their origin and recorded academic review state; inheritance does not establish independent review or institutional approval.</p>');
     }
-    global.OutcomesPresentation={filterOutcomes:(o,q,c)=>searchRows(o,q).filter(r=>!c||c==='all'||r.coverage_status===c),chipCounts,filterChips,allZero,sources,outcomeTable,outcomeDetail,cloWorkspace,cloDetail,nextCloSequence,statusChip};
+    global.OutcomesPresentation={filterOutcomes:(o,q,c)=>searchRows(o,q).filter(r=>!c||c==='all'||r.coverage_status===c),chipCounts,filterChips,allZero,sources,outcomeTable,outcomeDetail,cloWorkspace,cloDetail,nextCloSequence,statusChip,statusLabel};
 }(typeof window==='undefined'?globalThis:window));

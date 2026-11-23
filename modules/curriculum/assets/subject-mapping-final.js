@@ -334,16 +334,17 @@
         const P = window.OutcomesPresentation, all = arr(state.outcomeData.outcomes), query = el('outcomeSearch').value;
         const counts = P.chipCounts(all, query);
         if (!(outcomeFilter in counts)) outcomeFilter = 'all';
-        el('outcomeChips').innerHTML = P.filterChips(counts, outcomeFilter);
+        const sample = Boolean(state.outcomeData.sample);
+        el('outcomeChips').innerHTML = P.filterChips(counts, outcomeFilter, sample);
         el('outcomeZero').hidden = !P.allZero(all);
-        el('outcomeMatrix').innerHTML = P.outcomeTable(P.filterOutcomes(all, query, outcomeFilter), selectedOutcome);
+        el('outcomeMatrix').innerHTML = P.outcomeTable(P.filterOutcomes(all, query, outcomeFilter), selectedOutcome, sample);
     }
     function refreshOutcomeDetails() {
         const data=state.outcomeData,o=arr(data?.outcomes).find(o=>Number(o.id)===selectedOutcome);
         if(!o){if(!el('outcomeViewModal').hidden)outcomeModal.close();el('outcomeDetail').replaceChildren();return false;}
         el('outcomeViewModalTitle').textContent=o.outcome_code+' - Graduate Outcome Details';
         el('outcomeViewModalContext').textContent=[data.context.program_code,data.context.curriculum_name,data.context.version_label].join(' / ');
-        el('outcomeDetailsStatus').innerHTML=ui.statusBadge(o.coverage_status);
+        el('outcomeDetailsStatus').innerHTML=ui.statusBadge(o.coverage_status,window.OutcomesPresentation.statusLabel(o.coverage_status,Boolean(data.sample)));
         el('outcomeDetail').innerHTML=window.OutcomesPresentation.outcomeDetail(data,selectedOutcome,permission.manageOutcomes);
         return true;
     }
