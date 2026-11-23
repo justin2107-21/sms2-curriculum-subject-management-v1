@@ -2,14 +2,18 @@
     'use strict';
     // The only place that knows what a mapped / not mapped mark looks like. A contribution level (I/P/D, L/P/O) would replace the check here.
     // A CHED sample mapping carries the letter printed on the CHED map (I/E/D); BCP mappings have no level and keep the check.
+    const LEVEL_NAME = { I: 'Introductory', E: 'Enabling', D: 'Demonstrative' };
     function mapCell(mapped, level, inferred) {
         if (mapped && level) {
-            const letter = String(level).replace(/[^A-Za-z]/g, '');
-            return '<span class="map-cell map-cell--on map-cell--level' + (inferred ? ' map-cell--inferred' : '') + '" aria-hidden="true"' + (inferred ? ' title="Level inferred from scan glyph (legend not printed in CMO 25)"' : '') + '>' + letter + (inferred ? '*' : '') + '</span><span class="sr-only">mapped, CHED sample level ' + letter + (inferred ? ', inferred from the scan glyph' : '') + '</span>';
+            // A small badge per letter; the letter itself stays, so the level reads without colour. "*" = inferred from the scan.
+            const letter = String(level).replace(/[^A-Za-z]/g, '').toUpperCase();
+            const name = LEVEL_NAME[letter] || letter;
+            return '<span class="map-level map-level--' + letter.toLowerCase() + '" aria-hidden="true" title="' + name + (inferred ? ' - Inferred from the scan' : '') + '">' + letter + (inferred ? '<span class="map-level__inferred">*</span>' : '') + '</span>' +
+                '<span class="sr-only">mapped, CHED sample level ' + letter + ' ' + name + (inferred ? ', inferred from the scan' : '') + '</span>';
         }
         return mapped
             ? '<span class="map-cell map-cell--on" aria-hidden="true"><i class="fa-solid fa-check"></i></span><span class="sr-only">mapped</span>'
-            : '<span class="map-cell" aria-hidden="true">–</span><span class="sr-only">not mapped</span>';
+            : '<span class="map-cell map-cell--empty" aria-hidden="true">–</span><span class="sr-only">not mapped</span>';
     }
     // placement_id -> Map(outcome id -> mapping id)
     function index(mappings) {
@@ -51,9 +55,11 @@
             });
         }));
         const foot = '<tr><th colspan="2" scope="row">Subjects mapped</th>' + counts(rows, outcomes, idx).map(n => '<td class="map-table__cell">' + n + '</td>').join('') + '</tr>';
-        const sample = h.sample ? '<div class="map-sample-note" role="note"><p><strong>' + esc(h.sample.label) + '</strong></p><p title="' + esc(h.sample.level_tooltip) + '"><abbr title="' + esc(h.sample.level_tooltip) + '">' + esc(h.sample.level_label) + '</abbr>: shown in each cell. ' + esc(h.sample.alignment_note) + ' Read-only.</p></div>' : '';
-        return sample + '<div class="map-scroll"><table class="map-table"><thead>' + head + '</thead><tbody>' + body + '</tbody><tfoot>' + foot + '</tfoot></table></div>' +
-            '<p class="map-legend">' + '<span class="map-cell map-cell--on" aria-hidden="true"><i class="fa-solid fa-check"></i></span> mapped · <span class="map-cell" aria-hidden="true">–</span> not mapped. Hover or focus a column heading for the full outcome. Mapping does not establish attainment, compliance or institutional approval.</p>';
+        // CHED sample: one legend line for the letters (the notice boxes above the grid were removed); BCP keeps the check legend.
+        const legend = h.sample
+            ? '<p class="map-legend"' + (h.sample.level_tooltip ? ' title="' + esc(h.sample.level_tooltip) + '"' : '') + '><span class="map-level map-level--i" aria-hidden="true">I</span> Introductory · <span class="map-level map-level--e" aria-hidden="true">E</span> Enabling · <span class="map-level map-level--d" aria-hidden="true">D</span> Demonstrative · <span class="map-level__inferred" aria-hidden="true">*</span> inferred from the scan · <span class="map-cell map-cell--empty" aria-hidden="true">–</span> not mapped. Hover a column heading for the full outcome.</p>'
+            : '<p class="map-legend"><span class="map-cell map-cell--on" aria-hidden="true"><i class="fa-solid fa-check"></i></span> mapped · <span class="map-cell map-cell--empty" aria-hidden="true">–</span> not mapped. Hover or focus a column heading for the full outcome. Mapping does not establish attainment, compliance or institutional approval.</p>';
+        return '<div class="map-scroll"><table class="map-table"><thead>' + head + '</thead><tbody>' + body + '</tbody><tfoot>' + foot + '</tfoot></table></div>' + legend;
     }
     window.SubjectMappingMatrix = { mapCell, index, isMapped, counts, render };
 }());

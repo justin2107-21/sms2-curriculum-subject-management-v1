@@ -256,17 +256,31 @@
 .mapping-edit-note--muted { margin-top: 0; color: #475569; }
 /* A class-level display rule must not override the hidden attribute on the Builder shortcut. */
 .secondary-action-button[hidden], .primary-action-button[hidden] { display: none !important; }
-.map-cell--level { font-weight: 700; }
-.map-cell--inferred { border-bottom: 1px dashed currentColor; cursor: help; }
-.map-sample-note { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--csms-border, #d1d5db); border-left: 4px solid var(--csms-navy, #1a3a8c); border-radius: 6px; background: var(--csms-surface-muted, #f3f4f6); font-size: 13px; color: var(--csms-text-secondary, #374151); }
-.map-sample-note p { margin: 2px 0; }
+/* Curriculum Map, module-table look (same header, rows, hover and group rows as the Subjects / Pre-requisite tables). */
+.map-table thead th { font-weight: 500; background: #fff; border-bottom: 1px solid var(--csms-border-strong, #cbd5e1); padding-top: 8px; padding-bottom: 8px; }
+.map-table tbody td { vertical-align: middle; }
+.map-table tr.map-table__term th { font-size: 13px; font-weight: 600; padding-top: 8px; padding-bottom: 8px; }
+.map-table tbody tr:not(.map-table__term):hover > td { background: var(--csms-surface-muted, #f4f6fb); }
+.map-table tfoot th { font-size: 13px; font-weight: 600; color: var(--csms-text-secondary, #374151); }
+.map-table tfoot td { font-weight: 600; }
+.map-cell--empty { color: #c4cad6; }
+/* CHED sample levels: small calm badges; the letter stays, so they read without colour. */
+.map-level { display: inline-flex; align-items: center; justify-content: center; gap: 1px; min-width: 1.5rem; height: 1.375rem; padding: 0 5px; border-radius: 6px; font-size: 12px; font-weight: 700; line-height: 1; cursor: default; }
+.map-level--i { background: #e0e7ff; color: #1e3a8a; }
+.map-level--e { background: #d5f0ec; color: #115e59; }
+.map-level--d { background: #fdecc8; color: #7a4a00; }
+.map-level__inferred { font-weight: 700; }
 .map-legend { margin: 8px 2px 0; font-size: 13px; color: var(--csms-text-secondary, #374151); }
+.map-legend .map-level { margin: 0 2px; vertical-align: middle; }
+/* When the matrix is wider than its card it scrolls inside the card in both directions, so the header row and the Code / Subject columns stay put. */
+.map-scroll.is-scrollable { max-height: calc(100vh - 150px); }
+.map-scroll.is-scrollable .map-table thead th { top: 0; }
 @media (max-width: 600px) { .map-table .map-table__name { position: static; min-width: 11rem; } .map-table .map-table__code { width: 5.5rem; min-width: 5.5rem; padding-left: 10px; } }
 /* The matrix scrolls inside its card; no ancestor may grow to its width. */
 #subjectMappingWorkspace, #subjectMappingWorkspace .mapping-workspace-shell, #subjectMappingWorkspace .mapping-workspace-panel, #mappingMap { min-width: 0; max-width: 100%; }
 .map-scroll { position: relative; }
-/* No nested vertical scroll: the page scrolls and the header/footer stick to it. Horizontal scroll only when the matrix is wider than its card. */
-.map-scroll.is-scrollable { overflow-x: auto; overflow-y: hidden; }
+/* Fits the card: no nested scroll, the header/footer stick to the page. Wider than the card: it scrolls inside the card (see the max-height above). */
+.map-scroll.is-scrollable { overflow: auto; }
 .map-table .map-code { font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Liberation Mono', monospace; font-variant-numeric: slashed-zero tabular-nums; font-feature-settings: 'zero' 1; letter-spacing: 0; }
 .map-toggle { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-width: 2.25rem; min-height: 1.75rem; padding: 0; background: transparent; border: 1px solid transparent; border-radius: 8px; color: inherit; font: inherit; cursor: pointer; }
 .map-toggle:hover { background: var(--csms-surface-muted, #f4f6fb); border-color: var(--csms-border, #dfe4ee); }
