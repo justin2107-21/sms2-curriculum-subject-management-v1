@@ -11,5 +11,6 @@
   ["modules/curriculum/assets/subject-equivalency.js",["<strong class=\"csms-ctable__code csms-code-cell\">' + esc(row.subject_code","<span class=\"csms-ctable__code csms-code-cell\">' + esc(subject.subject_code","<strong class=\"csms-ctable__code csms-code-cell\">' + esc(record.subject_a_code","<strong class=\"csms-ctable__code csms-code-cell\">' + esc(record.subject_b_code"]],
   ["modules/curriculum/assets/grade-weighting.js",["<td class=\"csms-ctable__code csms-code-cell\">' + esc(row.subject_code"]],
   ["modules/curriculum/assets/compliance-validator.js",["<td class=\"csms-code-cell\">' + esc(run.program_code) + '</td>","return '<strong class=\"csms-ctable__code csms-code-cell\">' + esc(code) + '</strong>'","<td><strong class=\"csms-ctable__code csms-code-cell\">' + esc(ref.reference_code || '—')"]],
-  ["modules/curriculum/assets/curriculum-export.js",["'<tr><td><strong class=\"csms-code-cell\">' + escape(subject.subject_code) + '</strong></td>"]]
+  ["modules/curriculum/assets/curriculum-export.js",["'<tr><td><strong class=\"csms-code-cell\">' + escape(subject.subject_code) + '</strong></td>"]],
+  ["modules/curriculum/assets/curriculum-builder.js",["<span class=\"csms-code-cell\">' + ui.escapeHtml(program.program_code"]]
 ]

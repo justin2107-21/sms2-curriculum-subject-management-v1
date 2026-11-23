@@ -574,7 +574,7 @@
             : '';
         return '<tr data-program-view="' + Number(program.id) + '" tabindex="0" role="link" aria-label="Open curricula for ' +
             ui.escapeHtml(program.program_name + ' ' + program.program_code) + '">' +
-            '<td><span class="record-code">' + ui.escapeHtml(program.program_code) + '</span></td>' +
+            '<td><span class="csms-code-cell">' + ui.escapeHtml(program.program_code) + '</span></td>' +
             '<td><span class="record-name">' + ui.escapeHtml(program.program_name) + '</span></td>' +
             '<td class="num">' + (Number(program.curriculum_count) || 0) + '</td>' +
             '<td>' + ui.statusBadge(program.status) + '</td>' + actions + '</tr>';
