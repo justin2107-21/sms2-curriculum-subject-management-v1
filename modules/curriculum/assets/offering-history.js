@@ -69,7 +69,7 @@
         const tail = reference ? '<td><span class="csms-chip csms-chip--draft">Reference - CHED sample</span></td><td class="csms-ctable__num">-</td></tr>'
             : '<td>' + esc(plural(row.version_count, 'version')) + '</td><td class="csms-ctable__num">' + (Number(row.reported_count) > 0 ? esc(row.reported_count) : '-') + '</td></tr>';
         return '<tr class="csms-row-click" tabindex="0" data-row="' + i + '" aria-haspopup="dialog" aria-label="View version history of ' + esc(row.subject_code || 'subject') + '">' +
-            '<td class="csms-ctable__code">' + esc(row.subject_code || '—') + '</td>' +
+            '<td class="csms-ctable__code csms-code-cell">' + esc(row.subject_code || '—') + '</td>' +
             '<td>' + esc(row.subject_title || '') + '</td>' +
             '<td class="csms-ctable__num">' + esc(ui.formatUnits(row.units)) + '</td>' +
             '<td>' + esc(termText(row)) + '</td><td>' + typeText(row) + '</td>' + tail;
