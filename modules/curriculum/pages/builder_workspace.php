@@ -87,22 +87,19 @@ require __DIR__ . '/../../../shared/sidebar.php';
       <section id="builderVersion" class="builder-version" hidden aria-labelledby="builderVersionTitle">
         <header class="builder-header">
           <div class="builder-head__left">
-            <p class="builder-eyebrow">VERSION WORKSPACE</p>
-            <div class="builder-title-row"><h2 id="builderVersionTitle"></h2>
-              <div class="builder-more" id="builderMore" hidden><button type="button" class="builder-more__btn" id="builderMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="builderMoreMenu" aria-label="More actions" title="More actions"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button>
-                <div class="builder-more__menu" id="builderMoreMenu" role="menu" aria-label="More actions" hidden></div></div></div>
+            <p class="builder-eyebrow">Version workspace</p>
+            <h2 id="builderVersionTitle"></h2>
             <p class="builder-head__sub" id="builderVersionSub"></p>
-          </div>
-          <div class="builder-head__mid">
             <div class="builder-chips" id="builderVersionBadges"></div>
             <p class="builder-head__edit" id="builderLastEdit"></p>
           </div>
-          <div class="builder-head__right">
-            <p class="builder-head__label">Total curriculum units</p>
-            <p class="builder-head__units" id="builderUnits">—</p>
-            <p class="builder-head__target" id="builderTarget"></p>
-            <p class="builder-head__conflicts" id="builderConflicts"></p>
+          <div class="builder-stats" role="group" aria-label="Version totals">
+            <div class="builder-stat"><span class="builder-stat__label">Total units</span><strong class="builder-stat__value" id="builderUnits">—</strong></div>
+            <div class="builder-stat"><span class="builder-stat__label">Target units</span><strong class="builder-stat__value" id="builderTarget">—</strong></div>
+            <div class="builder-stat" id="builderConflictTile"><span class="builder-stat__label">Conflicts</span><strong class="builder-stat__value" id="builderConflicts">—</strong></div>
           </div>
+          <div class="builder-more" id="builderMore" hidden><button type="button" class="builder-more__btn" id="builderMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="builderMoreMenu" aria-label="Version actions" title="Version actions"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button>
+            <div class="builder-more__menu" id="builderMoreMenu" role="menu" aria-label="Version actions" hidden></div></div>
         </header>
         <p class="builder-next" id="builderNext" hidden></p>
 

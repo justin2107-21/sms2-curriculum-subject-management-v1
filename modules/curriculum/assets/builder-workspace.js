@@ -197,14 +197,16 @@
     function facts() {
         const summary = state.summary;
         $('builderUnits').textContent = ui.formatUnits(summary.placed_units);
-        $('builderTarget').textContent = summary.target ? 'Target · ' + ui.formatUnits(summary.target.value) + ' units' : 'No target set';
-        $('builderTarget').title = summary.target ? summary.target.rule_name : '';
+        $('builderTarget').textContent = summary.target ? ui.formatUnits(summary.target.value) : 'Not set';
+        $('builderTarget').title = summary.target ? summary.target.rule_name : 'No target set';
         const map = conflictMap();
-        const conflicts = $('builderConflicts');
-        if (map === null) { conflicts.textContent = ''; return; }
+        const conflicts = $('builderConflicts'), tile = $('builderConflictTile');
+        tile.classList.remove('is-ok', 'is-warn');
+        if (map === null) { conflicts.textContent = '—'; return; }
         const review = state.graph.review;
         const total = (review.sequencing || []).length + (review.cycles || []).length;
-        conflicts.innerHTML = total ? '<span class="builder-flag"><i class="fa-solid fa-flag" aria-hidden="true"></i> ' + total + (total === 1 ? ' conflict' : ' conflicts') + '</span>' : 'No conflicts';
+        tile.classList.add(total ? 'is-warn' : 'is-ok');
+        conflicts.innerHTML = total ? '<i class="fa-solid fa-flag" aria-hidden="true"></i> ' + total + '<span class="sr-only">' + (total === 1 ? ' conflict' : ' conflicts') + '</span>' : '<i class="fa-solid fa-circle-check" aria-hidden="true"></i> OK<span class="sr-only"> No conflicts</span>';
     }
 
     function button(kind, label, primary) {
@@ -412,12 +414,17 @@
         const ws = state.ws;
         $('builderState').hidden = true;
         $('builderVersion').hidden = false;
-        $('builderVersionTitle').textContent = [ws.program_code, ws.curriculum_code, ws.version_label].join(' · ');
-        $('builderVersionSub').textContent = ws.record_source ? 'CHED CMO 25 s.2015 sample - reference, not BCP data · read-only'
-            : (ROLE_LABEL[ws.version_role] || ui.statusLabel(ws.version_role)) + ' · ' + (ws.baseline_version_id ? 'based on ' + ws.baseline_version_label : 'no baseline');
+        // Title = the version name (one line, full text in the tooltip); Program / Curriculum below it, muted.
+        $('builderVersionTitle').textContent = ws.version_label;
+        $('builderVersionTitle').title = ws.version_label;
+        $('builderVersionSub').textContent = [ws.program_code, ws.curriculum_code].filter(Boolean).join(' · ');
         const reviewKind = state.review.review_status === 'draft' ? 'not_started' : state.review.review_status;
-        $('builderVersionBadges').innerHTML = chip(ws.status, STATUS_NAME[ws.status] || ws.status) + ' ' + chip(reviewKind, REVIEW_LABEL[state.review.review_status] || ui.statusLabel(state.review.review_status));
-        $('builderLastEdit').textContent = lastEdit();
+        const reviewDup = ws.status === 'draft' && reviewKind === 'not_started'; // "Draft" + "Not started" say the same thing
+        // The CHED sample shows no chips here: its "Reference - CHED sample" chip is beside "Change" in the context bar.
+        $('builderVersionBadges').innerHTML = ws.record_source ? '' : chip(ws.status, STATUS_NAME[ws.status] || ws.status) + (reviewDup ? '' : ' ' + chip(reviewKind, REVIEW_LABEL[state.review.review_status] || ui.statusLabel(state.review.review_status)));
+        $('builderVersionBadges').hidden = !$('builderVersionBadges').innerHTML;
+        $('builderLastEdit').textContent = ws.record_source ? 'CHED CMO 25 s.2015 sample - not BCP data'
+            : [(ROLE_LABEL[ws.version_role] || ui.statusLabel(ws.version_role)) + ' · ' + (ws.baseline_version_id ? 'based on ' + ws.baseline_version_label : 'no baseline'), lastEdit()].join(' · ');
         const access = $('builderAccessBadge');
         access.innerHTML = ws.editable && can.editPlan ? ui.statusBadge('editable') : ui.statusBadge('read_only');
         access.hidden = false;
