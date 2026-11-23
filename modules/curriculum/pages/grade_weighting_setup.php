@@ -73,7 +73,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
           <p class="weighting-notice" id="weightingVersionNotice" role="status" hidden></p>
           <div class="csms-reference-empty" id="weightingReference" role="status" hidden><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i><br/><strong>The CHED sample defines no grade weights</strong><br/><span>No grading components or percentages are printed in CMO 25, so none are shown and no defaults are applied.</span></div>
           <div class="csms-filter-row" id="weightingFilterRow">
-            <label class="csms-search"><span class="sr-only">Search subject code or title</span><input type="search" id="weightingSearch" maxlength="100" placeholder="Search subject code or title"/></label>
+            <label class="csms-search"><span class="sr-only">Search subject code or title</span><input type="search" id="weightingSearch" maxlength="100" placeholder="Search code or title"/></label>
             <select class="csms-select" id="weightingStatus" aria-label="Status"><option value="">All statuses</option><option value="configured">Configured</option><option value="not_configured">Not configured</option><option value="incomplete">Incomplete</option></select>
             <select class="csms-select" id="weightingYear" aria-label="Year level"><option value="">All year levels</option></select>
             <select class="csms-select" id="weightingSemester" aria-label="Semester"><option value="">All semesters</option></select>
