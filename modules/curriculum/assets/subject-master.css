@@ -51,6 +51,8 @@
 .subject-drill > .mapping-context-bar { grid-column: 1 / -1; grid-row: 2; justify-self: start; width: min(100%, 760px); min-width: 0; position: relative; top: -20px; } /* 20px higher, directly under "All programs"; the rows below stay put */
 /* The read-only summary (PROGRAM / CURRICULUM / VERSION, Change, status chip) takes the full row like every other page, so the chip stays beside "Change"; it still wraps below 1024px. */
 .subject-drill > .mapping-context-bar:has(.csms-ctx.is-summary) { width: 100%; }
+/* Opened program: the filters and tables start 23px higher (the bar was lifted 20px, which left an empty band). */
+#subjectWorkspace[data-view="program"] .subject-drill { margin-bottom: -23px; }
 .subject-drill__export { grid-column: 2; grid-row: 1; white-space: nowrap; position: relative; z-index: 1; } /* above the lifted context bar, so its box never covers Export */
 .subject-toolbar__cards { display: contents; }
 .subject-toolbar__count { margin-left: auto; font-size: 14px; color: #475569; white-space: nowrap; }
