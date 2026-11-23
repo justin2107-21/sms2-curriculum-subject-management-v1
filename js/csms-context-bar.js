@@ -177,7 +177,7 @@
         summary.innerHTML = cell(firstLabel().toUpperCase(), 0) + '<span class="csms-ctx-sum-sep" aria-hidden="true">/</span>' + cell('CURRICULUM', 1) +
           '<span class="csms-ctx-sum-sep" aria-hidden="true">/</span>' + cell('VERSION', 2) +
           '<button type="button" class="csms-ctx-link csms-ctx-change">Change</button>' +
-          (status && root.dataset.ctxChip !== 'off' ? '<span class="csms-chip csms-chip--' + esc(status) + '">' + esc(STATUS_LABEL[status] || status) + '</span>' : '');
+          (status && root.dataset.ctxChip !== 'off' && (root.dataset.ctxChip !== 'reference' || status === 'reference') ? '<span class="csms-chip csms-chip--' + esc(status) + '">' + esc(STATUS_LABEL[status] || status) + '</span>' : '');
       }
     }    function onSelection(change) {
       const index = Number(change.index);

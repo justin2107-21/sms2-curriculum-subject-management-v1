@@ -231,7 +231,7 @@
                 else if (worker) next = 'This version is not a proposed revision, so it cannot be submitted. A reviewer classifies a reference, then a revision is created from it.';
             } else if (ws.version_role === 'reference') {
                 if (can.clone && !ws.record_source) buttons.push(button('clone', 'Create revision from this reference', true));
-                else if (worker) next = 'This is a protected reference. Staff create an editable revision from it.';
+                else if (worker && !ws.record_source) next = 'This is a protected reference. Staff create an editable revision from it.'; // not for the CHED sample: its Reference chip and the Read Only pill already say it
             } else if (ws.review_status === 'under_review') {
                 if (worker) next = 'Waiting for a decision from Acad Office.';
             } else if (ws.review_status === 'approved') {

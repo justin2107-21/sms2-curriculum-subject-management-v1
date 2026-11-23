@@ -68,7 +68,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
     </div>
     <section class="mapping-workspace-shell">
       <div class="builder-context-row">
-      <section class="mapping-context-bar" aria-label="Curriculum context" data-ctx-chip="off">
+      <section class="mapping-context-bar" aria-label="Curriculum context" data-ctx-chip="reference">
         <?php foreach (['program' => 'Program / Strand', 'curriculum' => 'Curriculum', 'version' => 'Curriculum Version'] as $key => $label): ?>
         <div class="mapping-context-field"><label for="<?= $key ?>Search"><?= $label ?></label><div class="record-autocomplete">
           <input type="search" id="<?= $key ?>Search" placeholder="<?= $key === 'program' ? 'Search program code or name' : ($key === 'curriculum' ? 'Choose program first' : 'Choose curriculum first') ?>" <?= $key !== 'program' ? 'disabled' : '' ?> autocomplete="off" role="combobox" aria-expanded="false" aria-controls="<?= $key ?>Options"/>
