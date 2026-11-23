@@ -223,7 +223,7 @@
         showPanelState(el('outcomeMatrix'), 'Select a BSIT curriculum version to view its recorded outcome mappings.');
         if (['outcomes', 'course'].includes(state.currentTab)) loadOutcomes();
         state.matrix = null; state.loaded = false; state.reviewLoaded = false; state.allMappings = []; state.requirements = []; state.relationshipRequest = null; state.relationshipsLoaded = false; state.requirementError = '';
-        state.mappings.clear(); state.detailRequest++; setSampleBanner(null);
+        state.mappings.clear(); state.detailRequest++;
         detailsModal?.close();
         state.selectedMapping = null;
         updateContextMessage();
@@ -473,20 +473,13 @@
     });
     const placementView = window.CurriculumPlacementView;
     const matrixView = window.SubjectMappingMatrix;
-    // Page-level label for the CHED CMO 25 s.2015 sample reference (shown on every tab while that version is selected).
-    function setSampleBanner(sample) {
-        const banner = el('mappingSampleBanner'); if (!banner) return;
-        if (!sample) { banner.hidden = true; banner.textContent = ''; return; }
-        banner.innerHTML = '<p><strong>' + esc(sample.label) + '</strong></p><p>' + esc(sample.alignment_note) + ' ' + esc(sample.level_label) + '. Read-only.</p>';
-        banner.hidden = false;
-    }
     const emptyBox = (title, hint) => '<div class="csms-empty"><i class="fa-solid fa-table-list" aria-hidden="true"></i><strong>' + esc(title) + '</strong>' + (hint ? '<span>' + esc(hint) + '</span>' : '') + '</div>';
     async function loadMatrix(version, request) {
         state.matrix = { status: 'loading' };
         try {
             const data = await ui.fetchJson(api.outcomes, { action: 'workspace', curriculum_version_id: version });
             if (request !== state.mapRequest) return;
-            state.matrix = { status: 'ready', editable: permission.manageOutcomes && Boolean(data.context && data.context.editable), outcomes: arr(data.outcomes), rows: arr(data.placements).map(p => ({ ...p, id: p.placement_id })), index: matrixView.index(data.mappings), mappings: arr(data.mappings), sample: data.sample || null }; setSampleBanner(data.sample || null); updateContextMessage();
+            state.matrix = { status: 'ready', editable: permission.manageOutcomes && Boolean(data.context && data.context.editable), outcomes: arr(data.outcomes), rows: arr(data.placements).map(p => ({ ...p, id: p.placement_id })), index: matrixView.index(data.mappings), mappings: arr(data.mappings), sample: data.sample || null }; updateContextMessage();
         } catch (error) {
             if (request !== state.mapRequest) return;
             state.matrix = /only for BSIT/i.test(error.message || '') ? { status: 'nocatalog' } : { status: 'error', message: error.message || 'Outcome mappings could not be loaded.' };
@@ -538,7 +531,8 @@
         const note = el('mapAccessNote'), matrix = state.matrix;
         if (!note || !matrix || matrix.status !== 'ready') return;
         const legend = 'Check mark = this subject is linked to the outcome. ';
-        if (matrix.sample) { note.textContent = 'Each cell shows the CHED sample level as printed (I/E/D); * marks a level inferred from the scan. Read-only reference.'; return; }
+        // The CHED sample: one line for the cell letters; the Reference chip beside Change already says what it is.
+        if (matrix.sample) { note.textContent = 'Cells show the CHED sample level as printed: I Introductory, E Enabling, D Demonstrative. * marks a level inferred from the scan.'; return; }
         note.textContent = matrix.editable ? legend + 'Click a cell to add or remove a link.'
             : legend + (permission.manageOutcomes ? 'Read-only: this curriculum version cannot be edited.' : 'Read-only for your role.');
     }
