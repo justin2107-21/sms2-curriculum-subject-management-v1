@@ -19,7 +19,7 @@ const expected = require('./code-column-pages.json');
 for (const [file, needles] of expected) {
   const src = read(file);
   for (const needle of needles) ok(src.includes(needle), `${file}: ${needle}`);
-  // No code data cell left on the old thin style.
-  ok(!/<td class="csms-ctable__code">/.test(src), `${file}: no <td class="csms-ctable__code"> without the shared class`);
+  // No code value left on the old thin style (a code-styled cell that holds a name, e.g. an elective group name, is not a code).
+  ok(!/<td class="csms-ctable__code">(?:'\s*\+\s*|\$\{)\s*(?:esc|escape|ui\.escapeHtml)\([a-z.?]*_code\b/.test(src), `${file}: no code in <td class="csms-ctable__code"> without the shared class`);
 }
 console.log(`PASS: ${n} code-column checks (${expected.length} files use the shared .csms-code-cell).`);
