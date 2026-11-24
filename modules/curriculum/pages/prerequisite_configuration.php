@@ -153,19 +153,23 @@ require __DIR__ . '/../../../shared/sidebar.php';
 <div class="curriculum-modal" id="detailsModal" hidden>
 <div class="modal-backdrop" data-modal-close>
 </div>
-<section class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="detailsModalTitle">
+<section class="modal-dialog modal-dialog-scroll pr-details-dialog" role="dialog" aria-modal="true" aria-labelledby="detailsModalTitle" aria-describedby="detailsModalContext">
 <div class="modal-header">
-<h2 id="detailsModalTitle">Prerequisite Details</h2>
+<div><h2 id="detailsModalTitle">Prerequisite Details</h2><p class="modal-context" id="detailsModalContext"></p></div>
 <button type="button" class="modal-close-button" data-modal-close aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
 </div>
-<div class="pr-modal-body">
+<div class="modal-body pr-modal-body">
 <div id="detailsBody">
 </div>
 </div>
-<div class="modal-actions modal-actions-padded">
-<button type="button" class="button-muted" data-modal-close>Close</button><?php if ($canManageRequirements): ?>
+<div class="modal-actions modal-actions-padded pr-details-actions">
+<div class="pr-details-actions__start">
+<button type="button" class="button-muted" id="detailsChain">View chain</button>
+<button type="button" class="button-muted" id="cimfSubjectReview" data-cimf-subject="">AI Review</button>
+</div><?php if ($canManageRequirements): ?>
 <button class="button-muted" id="detailsEdit">Edit Rule</button>
 <button class="button-danger" id="detailsRemove">Remove Rule</button><?php endif; ?>
+<button type="button" class="button-muted" data-modal-close>Close</button>
 </div>
 </section>
 </div>

@@ -10,7 +10,9 @@
     const row = id => state.placements.find(p => Number(p.subject_id) === Number(id));
     const rules = id => state.edges.filter(e => Number(e.subject_id) === Number(id));
     const dependents = id => [...new Set(state.edges.filter(e => Number(e.required_subject_id) === Number(id)).map(e => Number(e.subject_id)))];
-    const placement = p => (state.sample && !(p?.year_level && p?.semester)) ? 'Term not specified in the CHED sample' : [p?.year_level || 'Missing year / grade', p?.semester || 'Missing semester'].join(' · ');
+    // Year and semester of a placement; a CHED sample course without a printed term reads "Term not specified".
+    const termOf = (p, separator) => (state.sample && !(p?.year_level && p?.semester)) ? 'Term not specified' : [p?.year_level || 'Missing year / grade', p?.semester || 'Missing semester'].join(separator);
+    const placement = p => termOf(p, ' · ');
     const subject = (id, showPlacementLabel = false) => { const p = row(id); return '<div class="pr-subject"><strong class="csms-code-cell">' + esc(p?.subject_code || 'Subject #' + id) + '</strong><span>' + esc(p?.subject_title || '') + '</span><small>' + (showPlacementLabel === true ? 'Placement \u00b7 ' : '') + esc(placement(p)) + '</small></div>'; };
     const builderUrl = () => 'curriculum_builder.php?' + new URLSearchParams({ program_id: $('programId').value, curriculum_id: $('curriculumId').value, version_id: $('versionId').value });
     const controls = (id, name, search, onSelect, extra = {}) => ({ input: $(id + 'Search'), valueInput: $(id + 'Id'), list: $(id + 'Options'), minimumLength: 0, showSuggestionsOnFocus: true, showSuggestionsOnEnable: true, placeholder: 'Search ' + name,
@@ -129,9 +131,20 @@
         document.querySelectorAll('[data-tab]').forEach(tab => { const active = tab.dataset.tab === name; tab.setAttribute('aria-selected', String(active)); tab.tabIndex = active ? 0 : -1; $('panel-' + tab.dataset.tab).hidden = !active; });
         if (name === 'chain') renderChain();
     }
+    // Prerequisite Details: the clicked subject in the header (as the Subject History Details dialog), then two lists of
+    // one-line rows (code, subject, year and semester). The footer holds View chain, AI Review and Close (and, for a
+    // role that may manage an editable version, the edit actions).
+    const dialogItem = id => { const p = row(id); return '<li class="pr-dialog-item"><strong class="csms-code-cell">' + esc(p?.subject_code || 'Subject #' + id) + '</strong><span class="pr-dialog-item__title">' + esc(p?.subject_title || '') + '</span><span class="pr-dialog-item__term">' + esc(placement(p)) + '</span></li>'; };
+    const dialogList = (title, ids) => '<section class="pr-dialog-section"><h3 class="pr-dialog-section__title">' + esc(title) + ' <span class="pr-dialog-section__count">(' + ids.length + ')</span></h3>'
+        + (ids.length ? '<ul class="pr-dialog-list">' + ids.map(dialogItem).join('') + '</ul>' : '<p class="pr-dialog-none">None</p>') + '</section>';
     function details(id) {
-        state.target = id; const edges = rules(id), deps = dependents(id);
-        $('detailsBody').innerHTML = subject(id) + '<h3 class="eyebrow">REQUIRED BEFORE THIS SUBJECT</h3>' + (edges.map(e => subject(e.required_subject_id)).join('') || '<p>No prerequisite configured</p>') + '<h3 class="eyebrow">SUBJECTS THAT DEPEND ON THIS SUBJECT</h3>' + (deps.map(subject).join('') || '<p>No subjects currently depend on this subject.</p>') + '<button type="button" class="button-muted" id="cimfSubjectReview" data-cimf-subject="' + id + '">AI Review</button>';
+        state.target = id; const p = row(id), edges = rules(id), deps = dependents(id);
+        $('detailsModalTitle').innerHTML = '<strong class="pr-dialog-code">' + esc(p?.subject_code || 'Subject #' + id) + '</strong> - ' + esc(p?.subject_title || '');
+        $('detailsModalContext').textContent = termOf(p, ' - ');
+        $('detailsBody').innerHTML = dialogList('Required before this subject', edges.map(e => Number(e.required_subject_id))) + dialogList('Subjects that depend on this subject', deps);
+        // AI Review is handled by the global CIMF panel (js/cimf-panel.js); without that panel on the page the button would do nothing.
+        const review = $('cimfSubjectReview');
+        if (review) { review.dataset.cimfSubject = String(id); review.hidden = !document.getElementById('csmsCimfPanel'); }
         if ($('detailsRemove')) $('detailsRemove').disabled = !edges.length;
         dialogs.details.open();
     }
@@ -294,6 +307,8 @@
     $('ruleSearch').addEventListener('input',ui.debounce(renderRules,150)); ['yearFilter','semesterFilter','stateFilter'].forEach(id=>$(id).addEventListener('change',renderRules));
     $('addRequirementButton')?.addEventListener('click',()=>openEditor()); $('appendRequired')?.addEventListener('click',append);
     $('detailsEdit')?.addEventListener('click',()=>openEditor(state.target)); $('detailsRemove')?.addEventListener('click',()=>confirmRemoval(state.target));
+    // View chain: the row menu's "View in chain" (same handler), after closing the dialog.
+    $('detailsChain')?.addEventListener('click',()=>{ dialogs.details.close(); menuAction('chain', state.target); });
     $('fitChain').addEventListener('click',fit); $('resetChain').addEventListener('click',()=>{ $('chainCanvas').style.transform=''; $('chainViewport').scrollTop=0;$('chainViewport').scrollLeft=0; });
     async function init() { const params=new URLSearchParams(location.search); if(params.get('version_id'))try {
         const version=(await ui.fetchJson(root.dataset.versionApi,{action:'get',id:params.get('version_id')})).version;

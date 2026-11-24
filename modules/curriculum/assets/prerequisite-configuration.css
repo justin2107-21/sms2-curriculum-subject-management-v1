@@ -106,3 +106,26 @@
 .csms-segmented button[aria-pressed="true"] { background:#e8eefb; color:var(--csms-navy,#1a3a8c); }
 .csms-segmented button:focus-visible { outline:3px solid var(--csms-focus,#2563eb); outline-offset:-3px; }
 @media (max-width:700px) { .pr-chain-picker { flex:1 1 100%; } .pr-chain-actions { margin-left:0; flex:1 1 auto; justify-content:flex-end; } #chainViewport { height:clamp(340px, calc(100dvh - 400px), 560px); } }
+
+/* Prerequisite Details dialog: subject in the header (as Subject History Details), the body scrolls, the footer stays pinned. */
+#detailsModal .pr-details-dialog { display:flex; flex-direction:column; overflow:hidden; max-width:640px; }
+#detailsModal .pr-details-dialog .modal-body { flex:1 1 auto; min-height:0; overflow-y:auto; padding:18px 24px 22px; }
+.pr-details-dialog .modal-header h2 { font-weight:500; }
+.pr-details-dialog .modal-header .pr-dialog-code { font-weight:700; }
+.pr-details-dialog .modal-context { margin-top:3px; font-size:13px; }
+.pr-dialog-section + .pr-dialog-section { margin-top:22px; }
+.pr-modal-body .pr-dialog-section__title { margin:0 0 8px; font-family:inherit; font-size:15px; font-weight:600; letter-spacing:0; line-height:1.4; text-transform:none; color:var(--csms-text, #1f2937); }
+.pr-dialog-section__count { font-weight:500; }
+.pr-dialog-list { list-style:none; margin:0; padding:0; border-top:1px solid var(--csms-border, #dfe4ee); }
+.pr-dialog-item { display:grid; grid-template-columns:7.5rem minmax(0,1fr) auto; gap:12px; align-items:baseline; padding:9px 2px; border-bottom:1px solid var(--csms-border, #dfe4ee); font-size:14px; line-height:1.4; }
+.pr-dialog-item__title { color:var(--csms-text, #1f2937); overflow-wrap:anywhere; }
+.pr-dialog-item__term { color:var(--csms-text-muted, #4b5563); font-size:13px; text-align:right; white-space:nowrap; }
+.pr-dialog-none { margin:0; padding:2px 0; color:var(--csms-text-muted, #4b5563); font-size:14px; }
+.pr-details-actions { flex-shrink:0; align-items:center; flex-wrap:wrap; }
+.pr-details-actions__start { display:flex; gap:8px; margin-right:auto; }
+@media (max-width:700px) {
+  .pr-dialog-item { grid-template-columns:6rem minmax(0,1fr); }
+  .pr-dialog-item__term { grid-column:2; text-align:left; white-space:normal; }
+  .pr-details-actions__start { margin-right:0; width:100%; }
+  .pr-details-actions__start button { flex:1 1 0; }
+}
