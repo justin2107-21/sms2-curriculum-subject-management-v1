@@ -221,7 +221,7 @@
     let measureContext;
     function textLines(text, width) {
         if (measureContext === undefined) {
-            const canvas = document.createElement('canvas'), context = canvas.getContext ? canvas.getContext('2d') : null;
+            const canvas = typeof document.createElement === 'function' ? document.createElement('canvas') : null, context = canvas && canvas.getContext ? canvas.getContext('2d') : null;
             measureContext = context || null;
             if (measureContext) measureContext.font = '13px ' + (typeof getComputedStyle === 'function' ? getComputedStyle($('chainCanvas')).fontFamily : 'sans-serif');
         }
