@@ -19,6 +19,7 @@ $mappingCssVersion = (int)filemtime(__DIR__ . '/../assets/subject-mapping.css');
 $prerequisiteCssVersion = (int)filemtime(__DIR__ . '/../assets/prerequisite-configuration.css');
 $curriculumCommonVersion = (int)filemtime(__DIR__ . '/../assets/curriculum-common.js');
 $prerequisiteScriptVersion = (int)filemtime(__DIR__ . '/../assets/prerequisite-configuration.js');
+$cimfScriptVersion = (int)filemtime(__DIR__ . '/../assets/cimf-prerequisite.js');
 ?>
 <!DOCTYPE html>
 <html lang="en">
