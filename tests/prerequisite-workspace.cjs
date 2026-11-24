@@ -15,14 +15,14 @@ const tabs=['rules','chain','review'].map(t=>{const e=el('tab-'+t);e.dataset.tab
 const root=el('prerequisiteWorkspace');root.dataset={requirementApi:'req',programApi:'program',curriculumApi:'curriculum',versionApi:'version',canManageRequirements:'1'};
 const p=(id,extra={})=>({period_position:1,subject_id:id,subject_code:'CC'+id,subject_title:'Subject '+id,year_level:'1st Year',semester:'1st Semester',...extra});
 const e=(id,t,r)=>({id,subject_id:t,required_subject_id:r});
-let placements=Array.from({length:105},(_,i)=>p(i+1)),edges=[e(1,3,1),e(2,3,2),e(3,4,3)],review={cycles:[],duplicates:[],sequencing:[],missing:[]};
+let workspaceVersion;let placements=Array.from({length:105},(_,i)=>p(i+1)),edges=[e(1,3,1),e(2,3,2),e(3,4,3)],review={cycles:[],duplicates:[],sequencing:[],missing:[]};
 const programs=[{id:1,program_code:'BSIT',program_name:'College IT',program_type:'College'},{id:2,program_code:'SHS',program_name:'Senior High',program_type:'SHS'}],curriculum={id:3,academic_program_id:1,curriculum_code:'DEMO'},version={id:4,curriculum_id:3,version_label:'TEST'};
 const requests=[],posts=[],autocomplete={},modals={},errors=[],toasts=[];let cascade,docClick;
 const ui={...require('./search-ranking.cjs'),escapeHtml:v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),debounce:fn=>fn,showToast:(m,t)=>toasts.push([m,t]),clearFormError:()=>{},showFormError:(f,m)=>errors.push(m),
  createModal:element=>element?(modals[element.id]={open(){element.hidden=false;},close(){element.hidden=true;}}):null,
  createAutocomplete(options){const c={...options,clear(notify){options.input.value='';options.valueInput.value='';if(notify!==false)options.onClear?.();},setSelected(p,notify){options.valueInput.value=String(options.getId(p));options.input.value=options.format(p).label;if(notify!==false)options.onSelect?.(p);}};autocomplete[options.input.id]=c;return c;},
  createCascadingAutocomplete(config){cascade=config;const controls=config.levels.map(o=>this.createAutocomplete(o));return{get:i=>controls[i]};},
- async fetchJson(url,q){requests.push([url,q]);if(q.action==='preview_sequence')return {validation:{valid:!q.required_ids.split(',').some(id=>Number(id)===2 && Number(q.subject_id)===1),conflicts:[{message:'A prerequisite must be placed in an earlier academic period.'}]}};if(url==='req')return{placements:placements.map(p=>({...p})),relationships:edges.map(e=>({...e})),review};if(url==='program')return{programs,program:programs[0]};if(url==='curriculum')return{curricula:[curriculum],curriculum};if(url==='version')return{versions:[version],version};throw Error(url);},
+ async fetchJson(url,q){requests.push([url,q]);if(q.action==='preview_sequence')return {validation:{valid:!q.required_ids.split(',').some(id=>Number(id)===2 && Number(q.subject_id)===1),conflicts:[{message:'A prerequisite must be placed in an earlier academic period.'}]}};if(url==='req')return{placements:placements.map(p=>({...p})),relationships:edges.map(e=>({...e})),review,version:workspaceVersion};if(url==='program')return{programs,program:programs[0]};if(url==='curriculum')return{curricula:[curriculum],curriculum};if(url==='version')return{versions:[version],version};throw Error(url);},
  async postForm(url,data){posts.push(Object.fromEntries(data));posts.at(-1).required=data.getAll('required_subject_ids[]');posts.at(-1).expected=data.getAll('expected_ids[]');return{message:'Saved'};}
 };
 const document={getElementById:el,querySelector:s=>el(s),querySelectorAll:s=>s==='[data-tab]'?tabs:[],addEventListener:(event,fn)=>{if(event==='click')docClick=fn;}};
@@ -46,7 +46,21 @@ async function context(program=programs[0]){[program,curriculum,version].forEach
  assert.equal((await autocomplete.focusSearch.search('Subject')).length,105,'All matching candidates reach the shared ranking and suggestion limit');
  await autocomplete.curriculumSearch.search('DEMO');assert.equal(requests.at(-1)[1].academic_program_id,'1');assert.equal(requests.at(-1)[1].per_page,50);
  await autocomplete.versionSearch.search('TEST');assert.equal(requests.at(-1)[1].curriculum_id,'3');
+ await el('semesterFilter').emit('change'); {const html=el('ruleCards').innerHTML,tables=(html.match(/<table /g)||[]).length;assert(tables>=1&&(html.match(/<table class="csms-ctable pr-table"><colgroup><col class="pr-col-code"><col class="pr-col-subject"><col class="pr-col-requires"><col class="pr-col-issues"><col class="pr-col-actions"><\/colgroup>/g)||[]).length===tables,'Every semester table uses the one shared column layout (Code, Subject, Requires, issues, actions)');}
  await click({details:'3'});assert(el('detailsBody').innerHTML.includes('CC1'));assert(el('detailsBody').innerHTML.includes('CC2'));assert(el('detailsBody').innerHTML.includes('CC4'));
+ // Prerequisite Details: the subject in the header, sentence-case lists with counts, actions in the footer.
+ assert.equal(el('detailsModalTitle').innerHTML,'<strong class="pr-dialog-code">CC3</strong> - Subject 3','Header title: CODE - Subject name, code bold');
+ assert.equal(el('detailsModalContext').textContent,'1st Year - 1st Semester','Header subtitle: year and semester');
+ {const b=el('detailsBody').innerHTML;
+  assert(b.includes('Required before this subject <span class="pr-dialog-section__count">(2)</span>')&&b.includes('Subjects that depend on this subject <span class="pr-dialog-section__count">(1)</span>'),'Sentence-case section titles with counts');
+  assert.equal((b.match(/<li class="pr-dialog-item"><strong class="csms-code-cell">CC\d<\/strong><span class="pr-dialog-item__title">Subject \d<\/span><span class="pr-dialog-item__term">1st Year · 1st Semester<\/span><\/li>/g)||[]).length,3,'One row per subject: shared code style, name, year and semester');
+  assert(!/REQUIRED BEFORE|eyebrow|<button/.test(b),'No all-caps titles and no buttons in the scrolling body (AI Review is in the footer)');}
+ assert.equal(el('cimfSubjectReview').dataset.cimfSubject,'3','AI Review targets the clicked subject');assert.equal(el('cimfSubjectReview').hidden,false,'AI Review shown when the CIMF panel is on the page');
+ assert.equal(el('detailsEdit').hidden,false,'Edit actions stay for a role that may manage an editable version');
+ // View chain: closes the dialog and does what the row menu's "View in chain" does.
+ await el('detailsChain').emit('click');assert.equal(el('detailsModal').hidden,true,'View chain closes the dialog');assert.equal(el('panel-chain').hidden,false,'View chain opens the Chain Viewer');assert.equal(el('focusId').value,'3','View chain selects the subject');
+ await click({tab:'rules'});
+ await click({details:'50'});{const b=el('detailsBody').innerHTML;assert.equal((b.match(/<p class="pr-dialog-none">None<\/p>/g)||[]).length,2,'Empty lists show one quiet "None" each');assert.equal((b.match(/\(0\)/g)||[]).length,2);}el('detailsModal').hidden=true;
  await click({tab:'chain'});assert.equal(el('versionId').value,'4');assert.equal(el('panel-rules').hidden,true);
  autocomplete.focusSearch.setSelected(placements[3]);assert.equal((el('chainCanvas').innerHTML.match(/class="pr-chain-node/g)||[]).length,4);assert.equal((el('chainCanvas').innerHTML.match(/marker-end=/g)||[]).length,3,'Only three stored edges, including branch');
  assert.equal((el('chainCanvas').innerHTML.match(/class="pr-chain-chip"/g)||[]).length,3,'One label chip per arrow, outside the SVG so it cannot sit on the line');assert(!el('chainCanvas').innerHTML.includes('<text'),'No SVG text on top of arrows');
@@ -71,7 +85,7 @@ async function context(program=programs[0]){[program,curriculum,version].forEach
  await click({menu:'3'});assert.equal(el('prRowMenu').hidden,false);assert(el('prRowMenu').innerHTML.includes('Edit rule')&&el('prRowMenu').innerHTML.includes('Remove rule')&&el('prRowMenu').innerHTML.includes('View in chain'));
  {const item=new Element('item');item.dataset={menuAction:'chain',subject:'3'};await el('prRowMenu').emit('click',{target:item});await settle();}assert.equal(el('prRowMenu').hidden,true);assert.equal(el('panel-chain').hidden,false);assert.equal(el('focusId').value,'3');await click({tab:'rules'});
  placements=[p(1),p(2,{year_level:'2nd Year',period_position:3}),p(3,{year_level:'2nd Year',period_position:3}),p(4,{semester:null,period_position:null})];edges=[];review={cycles:[],duplicates:[],sequencing:[{...e(1,2,3),message:'CC3 is placed in the same term as CC2.'}],missing:[]};
- await context();assert(el('ruleCards').innerHTML.includes('data-warn="2"'),'Warning icon on the conflicted subject');assert(!el('ruleCards').innerHTML.includes('data-warn="1"'));
+ await context();assert(el('ruleCards').innerHTML.includes('data-warn="2"'),'Warning icon on the conflicted subject');{const html=el('ruleCards').innerHTML;assert((html.match(/<table /g)||[]).length>=2&&(html.match(/<table /g)||[]).length===(html.match(/<colgroup><col class="pr-col-code">/g)||[]).length,'Several term tables share the one column layout');}assert(!el('ruleCards').innerHTML.includes('data-warn="1"'));
  await click({warn:'2'});assert.equal(el('warnModal').hidden,false);assert(el('warnBody').innerHTML.includes('same term as CC2'));assert(el('warnTitle').textContent.includes('1 issue'));el('warnModal').hidden=true;
  await click({edit:'2'});assert.deepEqual((await autocomplete.requiredSearch.search('CC')).map(x=>x.subject_code),['CC1'],'Only earlier-term subjects: not same-term, not unverifiable, not itself');assert.equal(el('requiredHint').hidden,true);
  await click({edit:'1'});assert.equal((await autocomplete.requiredSearch.search('CC')).length,0);assert.equal(el('requiredHint').hidden,false);assert(el('requiredHint').textContent.includes('No earlier-term subjects'));
@@ -92,6 +106,12 @@ async function context(program=programs[0]){[program,curriculum,version].forEach
  assert(/data-review-issue="inactive"[^>]*>.*?csms-check__count has-issues">2</.test(reviewHtml()),'Two rules touch a non-active subject');
  await toggleCheck('inactive');assert(reviewHtml().includes('CC2 (inactive)')&&reviewHtml().includes('CC3 (archived)')&&!reviewHtml().includes('CC4 ('),'Rows show the actual status; active subjects are not listed');
  assert(el('reviewResult').innerHTML==='','Findings hide the all-clear message');
+ // CHED reference (read-only): a course without a printed term has no per-row note, its dialog says "Term not specified", no write controls.
+ ['stateFilter','yearFilter','semesterFilter'].forEach(id=>{el(id).value='';}); workspaceVersion={editable:false,sample:'CHED CMO 25 s.2015 sample - reference, not BCP data'};placements=[p(1),p(2,{year_level:null,semester:null,period_position:null})];edges=[e(1,2,1)];review={cycles:[],duplicates:[],sequencing:[],missing:[e(1,2,1)]};await context();
+ assert(!el('ruleCards').innerHTML.includes('Term not specified'),'No per-row term note in the rules table');assert(el('ruleCards').innerHTML.includes('Year level not specified'),'The group header stays');assert(!el('ruleCards').innerHTML.includes('data-warn="2"'),'A missing printed term is not a warning in the reference');
+ await click({row:'2'});assert.equal(el('detailsModal').hidden,false,'Row opens the read-only details dialog');assert.equal(el('detailsModalContext').textContent,'Term not specified','Dialog subtitle for a course without a printed term');
+ assert.equal(el('detailsEdit').hidden,true);assert.equal(el('detailsRemove').hidden,true);assert.equal(el('addRequirementButton').hidden,true,'No write controls for the reference');el('detailsModal').hidden=true;
+ workspaceVersion=undefined;
  placements=[p(1,{subject_title:'<script>bad</script>'})];edges=[];review={};el('stateFilter').value='';await context();assert(el('ruleCards').innerHTML.includes('&lt;script>'));assert(!el('ruleCards').innerHTML.includes('<script>'));
  console.log('PASS: prerequisite UI scenarios: cascade scoping, 105 subjects, combined filters, grouped rules, capped search, details, branching chain, stored edges, dependents, fit/reset, add/edit/remove confirmation, SHS, warnings, review counts, escaping.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
