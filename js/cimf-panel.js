@@ -21,6 +21,8 @@
     $('csmsCimfPeek').hidden = next !== 'peek'; launcher.hidden = next !== 'closed'; launcher.setAttribute('aria-expanded', String(next === 'open'));
     size(); persist();
   }
+  // One status line; a failure carries .is-error (css/cimf-panel.css) so it stands out, any later message clears it.
+  function setStatus(text, isError = false) { const status = $('csmsCimfStatus'); status.textContent = text; status.classList.toggle('is-error', isError); }
   function value(...ids) { for (const id of ids) { const element = $(id); if (element?.value) return element.value; } return ''; }
   function labelValue(...ids) { for (const id of ids) { const element = $(id); if (element?.value) return element.tagName === 'SELECT' ? element.selectedOptions[0]?.textContent || '' : element.value; } return ''; }
   function context() {
@@ -47,7 +49,7 @@
     $('csmsCimfStoredDecision').hidden = !decision;
     if (decision) $('csmsCimfStoredDecisionText').textContent = ({equivalent:'Equivalent',not_equivalent:'Not Equivalent',needs_review:'Needs Further Review',needs_further_review:'Needs Further Review'}[decision.decision_status] || decision.decision_status) + (decision.archived_at ? ' (Archived)' : '');
     if (next !== fingerprint) {
-      if (fingerprint) $('csmsCimfStatus').textContent = 'Context updated. Choose an action to review the current records.';
+      if (fingerprint) setStatus('Context updated. Choose an action to review the current records.');
       fingerprint = next; controller?.abort(); controller = null; resultHtml = ''; show('home');
       comparePickers.forEach(picker => picker.destroy?.()); comparePickers = []; pickerGeneration++;
     }
@@ -86,7 +88,7 @@
     if (busy) return;
     busy = true;
     const original = fingerprint; const restore = view;
-    $('csmsCimfStatus').textContent = 'Preparing CIMF advisory…';
+    setStatus('Preparing CIMF advisory…');
     $('csmsCimfActions').querySelectorAll('button').forEach(button => button.disabled = true);
     $('csmsCimfAsk').querySelector('button[type="submit"]').disabled = true;
     try {
@@ -102,8 +104,8 @@
           + list('Suggested Review', a.suggested_review) + section('Limitations', a.limitations);
         resultHtml += findingsBlock(payload.deterministic);
       }
-      previousView = restore === 'result' ? 'home' : restore; show('result'); $('csmsCimfStatus').textContent = payload.analysis ? 'Advisory ready. Human review required.' : 'AI explanation unavailable. Showing CSMS findings only.';
-    } catch (error) { if (error.name !== 'AbortError') $('csmsCimfStatus').textContent = error.message; }
+      previousView = restore === 'result' ? 'home' : restore; show('result'); setStatus(payload.analysis ? 'Advisory ready. Human review required.' : 'AI explanation unavailable. Showing CSMS findings only.');
+    } catch (error) { if (error.name !== 'AbortError') setStatus(error.message, true); }
     finally { busy = false; $('csmsCimfActions').querySelectorAll('button').forEach(button => button.disabled = false); $('csmsCimfAsk').querySelector('button[type="submit"]').disabled = false; }
   }
   async function compare(action) {
@@ -111,7 +113,7 @@
     const generation = ++pickerGeneration; $('csmsCimfSubjectPickers').innerHTML = ''; $('csmsCimfCompareSubmit').disabled = true;
     comparePickers.forEach(picker => picker.destroy?.()); comparePickers = [];
     const ui = window.CurriculumUI;
-    if (!ui) { $('csmsCimfStatus').textContent = 'Subject comparison is unavailable on this page.'; return; }
+    if (!ui) { setStatus('Subject comparison is unavailable on this page.', true); return; }
     try {
       const versions = action === 'compare_versions';
       if (versions) {
@@ -142,8 +144,8 @@
             return compareOptions.filter(s => (s.code + ' ' + s.title).toLowerCase().includes(query.toLowerCase()));
           }, getId:s=>s.id, format:s=>({label:s.code + ' — ' + s.title, code:s.code, title:s.title}), onSelect:validateCompare, onClear:validateCompare}));
       }
-      $('csmsCimfCompare').dataset.action = action; $('csmsCimfCompareSubmit').textContent = versions ? 'Compare Versions' : 'Compare Subjects'; $('csmsCimfStatus').textContent = 'Select two different ' + (versions ? 'versions of this curriculum.' : 'subjects from the current allowed context.');
-    } catch (error) { if (error.name !== 'AbortError') $('csmsCimfStatus').textContent = error.message; }
+      $('csmsCimfCompare').dataset.action = action; $('csmsCimfCompareSubmit').textContent = versions ? 'Compare Versions' : 'Compare Subjects'; setStatus('Select two different ' + (versions ? 'versions of this curriculum.' : 'subjects from the current allowed context.'));
+    } catch (error) { if (error.name !== 'AbortError') setStatus(error.message, true); }
   }
   function validateCompare() { const a=value('globalCimfSubjectAId'), b=value('globalCimfSubjectBId'); $('csmsCimfCompareSubmit').disabled = !a || !b || a === b; }
   function choose(action) {
@@ -173,7 +175,7 @@
   document.addEventListener('click', event => {
     if (!panel.contains(event.target) && event.target !== launcher) scheduleRefresh();
     const shortcut=event.target.closest('[data-global-cimf]'); if(shortcut) {event.preventDefault();open(shortcut.dataset.globalCimf);}
-    const review=event.target.closest('[data-cimf-subject]'); if(review) { window.CurriculumUI?.createModal($('detailsModal'))?.close();open('prerequisite_subject_review',{subject_id:review.dataset.cimfSubject}); }
+    const review=event.target.closest('[data-cimf-subject]'); if(review) { $('detailsModal')?.querySelector('.modal-header [data-modal-close]')?.click();open('prerequisite_subject_review',{subject_id:review.dataset.cimfSubject}); }
   });
   new MutationObserver(mutations => { if (mutations.some(m => !panel.contains(m.target) && m.target !== launcher && !(m.target === panel))) scheduleRefresh(); }).observe(document.querySelector('main.content') || document.querySelector('.content') || document.body, {childList:true,subtree:true});
   window.CSMSCIMF = {open, close, collapse:()=>state('peek'), updateContext:scheduleRefresh};

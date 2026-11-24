@@ -17,6 +17,8 @@
 #csmsCimfPanel strong, #csmsCimfPanel p, #csmsCimfPanel li { overflow-wrap: anywhere; }
 #csmsCimfPanel p { margin: 8px 0; line-height: 1.5; }
 #csmsCimfPanel .subtle-text, #csmsCimfPanel .eyebrow { font-size: var(--sms2-text-xs, .8125rem); }
+/* A failed request (no key, provider error, timeout): one clear message that stands out from the helper text. */
+#csmsCimfStatus.is-error { padding: 8px 10px; border: 1px solid var(--csms-danger-solid, #b3261e); border-radius: 6px; background: var(--csms-danger-bg, #fbe5e3); color: var(--csms-danger, #8f1d17); font-weight: 600; }
 #csmsCimfPanel .button-primary, #csmsCimfPanel .button-muted, #csmsCimfPanel .form-field { font-size: var(--sms2-text-sm, .875rem); }
 #csmsCimfActions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 #csmsCimfActions .button-muted { width: 100%; justify-content: space-between; text-align: left; padding: 12px 14px; }
