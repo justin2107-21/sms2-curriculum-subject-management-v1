@@ -132,8 +132,7 @@
 .pr-chain .pr-chain-band__label { margin:0; padding-top:8px; font-family:inherit; font-size:13px; font-weight:600; line-height:1.35; letter-spacing:0; text-transform:none; color:var(--csms-text-secondary, #374151); }
 .pr-chain-band__nodes { display:grid; grid-template-columns:repeat(var(--pr-chain-cols, 3), minmax(0,1fr)); column-gap:var(--pr-chain-gap, 36px); row-gap:28px; min-width:0; }
 .pr-chain.is-narrow .pr-chain-band { grid-template-columns:minmax(0,1fr); row-gap:8px; padding-left:16px; }
-.pr-chain-node { position:relative; z-index:1; display:flex; flex-direction:column; gap:3px; min-width:0; min-height:82px; box-sizing:border-box; padding:9px 12px; border:1px solid #d5deeb; border-radius:8px; background:#fff; color:var(--csms-text, #1f2937); text-align:left; font:inherit; cursor:pointer; }
-.pr-chain-node .csms-code-cell { font-size:14px; }
+.pr-chain-node { position:relative; z-index:1; display:flex; flex-direction:column; gap:3px; min-width:0; min-height:82px; box-sizing:border-box; padding:9px 12px; border:1px solid #d5deeb; border-radius:8px; background:#fff; color:var(--csms-text, #1f2937); text-align:left; font:inherit; font-size:14px; cursor:pointer; }
 .pr-chain-node__name { font-size:14px; line-height:1.35; overflow-wrap:anywhere; }
 .pr-chain-node:hover { border-color:#9bb0d7; background:#fafcff; }
 .pr-chain-node:focus-visible { outline:3px solid var(--csms-focus, #2563eb); outline-offset:2px; }
