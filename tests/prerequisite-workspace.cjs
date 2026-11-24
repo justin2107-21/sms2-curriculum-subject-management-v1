@@ -29,6 +29,7 @@ const document={getElementById:el,querySelector:s=>el(s),querySelectorAll:s=>s==
 const win={CurriculumUI:ui};vm.runInNewContext(fs.readFileSync('modules/curriculum/assets/placement-groups.js','utf8'),{window:win,console});
 vm.runInNewContext(fs.readFileSync('js/csms-review.js','utf8'),{window:win,console});
 vm.runInNewContext(fs.readFileSync('js/csms-menu.js','utf8'),{window:win,console});
+vm.runInNewContext(fs.readFileSync('modules/curriculum/assets/prerequisite-chain.js','utf8'),{window:win,console});
 vm.runInNewContext(fs.readFileSync('modules/curriculum/assets/prerequisite-configuration.js','utf8'),{window:win,document,location:{search:''},URLSearchParams,FormData,requestAnimationFrame:fn=>fn(),setTimeout,console});
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 const click=async dataset=>{const b=new Element('button');b.dataset=dataset;await docClick({target:b});await settle();};
@@ -62,15 +63,32 @@ async function context(program=programs[0]){[program,curriculum,version].forEach
  await click({tab:'rules'});
  await click({details:'50'});{const b=el('detailsBody').innerHTML;assert.equal((b.match(/<p class="pr-dialog-none">None<\/p>/g)||[]).length,2,'Empty lists show one quiet "None" each');assert.equal((b.match(/\(0\)/g)||[]).length,2);}el('detailsModal').hidden=true;
  await click({tab:'chain'});assert.equal(el('versionId').value,'4');assert.equal(el('panel-rules').hidden,true);
- autocomplete.focusSearch.setSelected(placements[3]);assert.equal((el('chainCanvas').innerHTML.match(/class="pr-chain-node/g)||[]).length,4);assert.equal((el('chainCanvas').innerHTML.match(/marker-end=/g)||[]).length,3,'Only three stored edges, including branch');
- assert.equal((el('chainCanvas').innerHTML.match(/class="pr-chain-chip"/g)||[]).length,3,'One label chip per arrow, outside the SVG so it cannot sit on the line');assert(!el('chainCanvas').innerHTML.includes('<text'),'No SVG text on top of arrows');
- const colsX=[...el('chainCanvas').innerHTML.matchAll(/data-row="(\d+)"[^>]*style="left:(\d+)px/g)].reduce((m,x)=>({...m,[x[1]]:Number(x[2])}),{});assert(colsX[1]<colsX[3]&&colsX[3]<colsX[4],'Requires mode: prerequisites left of the subject, focus rightmost');
- await click({dir:'unlocks'});assert(el('chainCanvas').innerHTML.includes('No subjects depend on this subject.'),'Unlocks of a last-term subject is empty');await click({dir:'requires'});
- await el('resetChain').emit('click');assert.equal(el('focusId').value,'4');assert.equal(el('versionId').value,'4');assert.equal(el('chainCanvas').style.transform,'');
- autocomplete.focusSearch.setSelected(placements[0]); assert(el('chainCanvas').innerHTML.includes('No prerequisite chain configured'));
- await click({dir:'unlocks'});assert.equal((el('chainCanvas').innerHTML.match(/class="pr-chain-node/g)||[]).length,3,'Unlocks of CC1: full downstream chain CC1, CC3, CC4');assert.equal((el('chainCanvas').innerHTML.match(/marker-end=/g)||[]).length,2);
- const upX=[...el('chainCanvas').innerHTML.matchAll(/data-row="(\d+)"[^>]*style="left:(\d+)px/g)].reduce((m,x)=>({...m,[x[1]]:Number(x[2])}),{});assert(upX[1]<upX[3]&&upX[3]<upX[4],'Unlocks mode: focus leftmost, downstream columns to the right');assert.equal(el('chainCanvas').innerHTML.includes('data-row="3"'),true,'Node click uses the shared row handler (edit dialog, details when read-only)');
- await click({dir:'requires'});
+ // Chain Viewer: one diagram, prerequisites above the selected subject and unlocked subjects below (Before / After / Both, default Both).
+ const chainHtml=()=>el('chainCanvas').innerHTML,chainNodes=()=>(chainHtml().match(/class="pr-chain-node[ "]/g)||[]).length;
+ assert.equal(el('tab-chain').attributes['aria-selected'],'true');
+ autocomplete.focusSearch.setSelected(placements[3]);assert.equal(chainNodes(),4,'Both: CC4, the subject it requires (CC3) and the prerequisites of CC3 (CC1, CC2)');
+ assert(chainHtml().includes('<p class="pr-chain-legend">Arrows point from a required subject to the subject that needs it.</p>'),'One legend line above the diagram');
+ assert(!/required before|pr-chain-chip|<text/i.test(chainHtml()),'No repeated "required before" labels and no SVG text on the arrows');
+ assert(chainHtml().includes('<h4 class="pr-chain-band__label" id="prChainBand0">1st Year - 1st Semester</h4>'),'Term band labelled in the gutter');
+ assert(/<button type="button" class="pr-chain-node is-selected" data-chain-node="4"[^>]*aria-label="CC4 - Subject 4, 1st Year - 1st Semester, selected subject" aria-current="true">/.test(chainHtml()),'Selected subject highlighted, with code, name, term and relation');
+ assert(/data-chain-node="1"[^>]*title="CC1 - Subject 1&#10;1st Year - 1st Semester" aria-label="CC1 - Subject 1, 1st Year - 1st Semester, required for CC4"/.test(chainHtml()),'Hover title and aria-label of a prerequisite');
+ assert(!/data-chain-node="\d+"[^>]*data-row=/.test(chainHtml())&&!/<button[^>]*data-row=/.test(chainHtml()),'A node re-centres the chain; it does not open the rule dialog');
+ assert(!/style="[^"]*(left|top):\s*\d+px/.test(chainHtml()),'No absolute pixel positions: the bands wrap inside the page width');
+ await click({dir:'after'});assert(chainHtml().includes('No subjects depend on this subject.'),'After: a last-term subject unlocks nothing');
+ await click({dir:'before'});assert.equal(chainNodes(),4);assert(!chainHtml().includes('unlocked by'));
+ await click({dir:'both'});assert.equal(el('centerChain').disabled,false,'Center on subject is available once a subject is selected');await el('centerChain').emit('click');
+ autocomplete.focusSearch.setSelected(placements[0]);await click({dir:'before'});assert(chainHtml().includes('This subject has no prerequisites.'));
+ await click({dir:'after'});assert.equal(chainNodes(),3,'After for CC1: the full downstream chain CC1, CC3, CC4');assert(chainHtml().includes('CC4 - Subject 4, 1st Year - 1st Semester, unlocked by CC1'));
+ await click({dir:'both'});autocomplete.focusSearch.setSelected(placements[49]);assert(chainHtml().includes('This subject has no prerequisite chain.'),'Both: a subject with neither prerequisites nor unlocked subjects');
+ // Re-centre: a click on a node (a <button>, so Enter and Space work too) selects it and updates the subject box.
+ autocomplete.focusSearch.setSelected(placements[3]);await click({chainNode:'3'});assert.equal(el('focusId').value,'3','Subject box follows the re-centred subject');assert.equal(el('focusSearch').value,'CC3 — Subject 3');
+ assert(/class="pr-chain-node is-selected" data-chain-node="3"/.test(chainHtml()),'The clicked subject is now the selected one');assert(chainHtml().includes('CC4 - Subject 4, 1st Year - 1st Semester, unlocked by CC3'),'Relations follow the new centre');
+ // Term bands in the server's academic order (Summer after the 2nd Semester), and one last band for subjects without a term.
+ {const saved=[placements,edges];placements=[p(1,{year_level:'3rd Year',semester:'Summer',period_position:9}),p(2,{year_level:'4th Year',semester:'1st Semester',period_position:10}),p(3,{year_level:'3rd Year',semester:'2nd Semester',period_position:8}),p(4,{year_level:null,semester:null,period_position:null})];edges=[e(1,1,3),e(2,2,1),e(3,4,2)];await context();
+  await click({tab:'chain'});autocomplete.focusSearch.setSelected(placements[0]);
+  assert.deepEqual([...chainHtml().matchAll(/class="pr-chain-band__label"[^>]*>([^<]+)</g)].map(m=>m[1]),['3rd Year - 2nd Semester','3rd Year - Summer','4th Year - 1st Semester','Term not specified'],'Bands in sequence order, Summer after the 2nd Semester, no-term band last');
+  assert(/data-chain-band="none"[\s\S]*data-chain-node="4"/.test(chainHtml())&&chainHtml().includes('CC4 - Subject 4, Term not specified, unlocked by CC1'),'A subject without a term sits in the Term not specified band');
+  [placements,edges]=saved;await context();await click({tab:'chain'});}
  await click({tab:'review'});assert(el('reviewResult').innerHTML.includes('No prerequisite conflicts detected.'));
  await el('addRequirementButton').emit('click');assert.equal(el('editorModal').hidden,false);
  autocomplete.targetSearch.setSelected(placements[3]);autocomplete.requiredSearch.setSelected(placements[0]);assert(el('relationshipPreview').innerHTML.includes('REQUIRED BEFORE'));
@@ -78,7 +96,7 @@ async function context(program=programs[0]){[program,curriculum,version].forEach
  await click({edit:'3'});assert.equal(el('targetField').hidden,true);autocomplete.requiredSearch.setSelected(placements[4]);await el('appendRequired').emit('click');await el('ruleForm').emit('submit');assert.deepEqual(posts.at(-1).required,['1','2','5']);assert.deepEqual(posts.at(-1).expected,['1','2']);
  const n=posts.length;await click({remove:'3'});assert.equal(posts.length,n,'Remove requires confirmation');assert(el('removeMessage').innerHTML.includes('CC1'));assert.equal(el('removeModal').hidden,false);await el('confirmRemove').emit('click');assert.equal(posts.at(-1).action,'update_rule');assert.deepEqual(posts.at(-1).required,[]);
  // Slice 3: cycles are still reported in both directions; long codes stay inside their cards.
- const savedEdges=edges;edges=[e(1,1,2),e(2,2,1)];placements=[p(1),p(2)];await context();autocomplete.focusSearch.setSelected(placements[0]);assert(el('chainCanvas').innerHTML.includes('circular dependency'));await click({dir:'unlocks'});assert(el('chainCanvas').innerHTML.includes('circular dependency'));await click({dir:'requires'});
+ const savedEdges=edges;edges=[e(1,1,2),e(2,2,1)];placements=[p(1),p(2)];await context();autocomplete.focusSearch.setSelected(placements[0]);assert(el('chainCanvas').innerHTML.includes('circular dependency'));await click({dir:'after'});assert(el('chainCanvas').innerHTML.includes('circular dependency'));await click({dir:'before'});assert(el('chainCanvas').innerHTML.includes('circular dependency'));await click({dir:'both'});
  placements=[p(1,{subject_code:'CCS1102/CC102/LONGCODE-EXTRA'}),p(2)];edges=[e(1,2,1)];await context();autocomplete.focusSearch.setSelected(placements[1]);assert(el('chainCanvas').innerHTML.includes('CCS1102/CC102/LONGCODE-EXTRA'));assert(el('chainCanvas').innerHTML.includes('title="CCS1102/CC102/LONGCODE-EXTRA'),'Full code available as a tooltip when the card truncates it');edges=savedEdges;placements=Array.from({length:105},(_,i)=>p(i+1));await context();
  // Slice 2: row click, menu, warning modal, earlier-term picker.
  await click({row:'3'});assert.equal(el('editorModal').hidden,false,'Row click opens the edit dialog');el('editorModal').hidden=true;
