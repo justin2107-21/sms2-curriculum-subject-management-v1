@@ -124,17 +124,17 @@ require __DIR__ . '/../../../shared/sidebar.php';
 </div>
 </div>
 </div>
-<div class="csms-segmented" role="group" aria-label="Chain direction">
-<button type="button" data-dir="requires" aria-pressed="true">Requires</button>
-<button type="button" data-dir="unlocks" aria-pressed="false">Unlocks</button>
+<div class="csms-segmented pr-chain-filter" role="group" aria-label="Show subjects">
+<button type="button" data-dir="before" aria-pressed="false">Before</button>
+<button type="button" data-dir="after" aria-pressed="false">After</button>
+<button type="button" data-dir="both" aria-pressed="true">Both</button>
 </div>
 <div class="pr-chain-actions">
-<button type="button" class="secondary-action-button" id="fitChain">Fit</button>
-<button type="button" class="secondary-action-button" id="resetChain">Reset</button>
-<span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About the chain viewer" aria-describedby="chainInfoTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="chainInfoTip">Only stored prerequisite relationships are shown. No rules are inferred from subject codes. A prerequisite must be placed in an earlier term (a system rule, not a CHED rule). Co-requisites and standing requirements are not handled here. SHS strand groups are not supported.</span></span>
+<button type="button" class="secondary-action-button" id="centerChain" disabled>Center on subject</button>
+<span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About the chain viewer" aria-describedby="chainInfoTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="chainInfoTip">Stored prerequisite rules only, grouped by term. Before: what the subject requires. After: what it unlocks. Click a subject to center on it.</span></span>
 </div>
 </div>
-<div id="chainViewport" tabindex="0" aria-label="Prerequisite chain. Scroll to inspect branches.">
+<div id="chainViewport">
 <div id="chainCanvas">
 </div>
 </div>
@@ -270,6 +270,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
 <script src="../../../js/csms-review.js?v=<?= (int)filemtime(__DIR__ . '/../../../js/csms-review.js') ?>"></script>
 <script src="../../../js/csms-menu.js?v=<?= (int)filemtime(__DIR__ . '/../../../js/csms-menu.js') ?>"></script>
 <script src="../assets/placement-groups.js?v=<?= (int)filemtime(__DIR__ . '/../assets/placement-groups.js') ?>"></script>
+<script src="../assets/prerequisite-chain.js?v=<?= (int)filemtime(__DIR__ . '/../assets/prerequisite-chain.js') ?>"></script>
 <script src="../assets/prerequisite-configuration.js?v=<?= $prerequisiteScriptVersion ?>"></script>
 <script src="../assets/cimf-prerequisite.js?v=<?= $cimfScriptVersion ?>"></script>
 </body>
