@@ -63,31 +63,31 @@ async function context(program=programs[0]){[program,curriculum,version].forEach
  await click({tab:'rules'});
  await click({details:'50'});{const b=el('detailsBody').innerHTML;assert.equal((b.match(/<p class="pr-dialog-none">None<\/p>/g)||[]).length,2,'Empty lists show one quiet "None" each');assert.equal((b.match(/\(0\)/g)||[]).length,2);}el('detailsModal').hidden=true;
  await click({tab:'chain'});assert.equal(el('versionId').value,'4');assert.equal(el('panel-rules').hidden,true);
- // Chain Viewer: one diagram, prerequisites above the selected subject and unlocked subjects below (Before / After / Both, default Both).
+ // Chain Viewer: one diagram, prerequisites above the selected subject and what it leads to below (Prerequisites / Leads to / Full chain, default Full chain).
  const chainHtml=()=>el('chainCanvas').innerHTML,chainNodes=()=>(chainHtml().match(/class="pr-chain-node[ "]/g)||[]).length;
  assert.equal(el('tab-chain').attributes['aria-selected'],'true');
- autocomplete.focusSearch.setSelected(placements[3]);assert.equal(chainNodes(),4,'Both: CC4, the subject it requires (CC3) and the prerequisites of CC3 (CC1, CC2)');
+ autocomplete.focusSearch.setSelected(placements[3]);assert.equal(chainNodes(),4,'Full chain: CC4, the subject it requires (CC3) and the prerequisites of CC3 (CC1, CC2)');
  assert(chainHtml().includes('<p class="pr-chain-legend">Arrows point from a required subject to the subject that needs it.</p>'),'One legend line above the diagram');
- assert(!/required before|pr-chain-chip|<text/i.test(chainHtml()),'No repeated "required before" labels and no SVG text on the arrows');
- assert(chainHtml().includes('<h4 class="pr-chain-band__label" id="prChainBand0">1st Year - 1st Semester</h4>'),'Term band labelled in the gutter');
+ assert(!/required before|pr-chain-chip|<text/i.test(chainHtml()),'No repeated "required before" labels and no SVG text on the arrows');assert.deepEqual([...chainHtml().matchAll(/<path data-edge="(\d+>\d+)" d="M[^"]+"\/>/g)].map(m=>m[1]).sort(),['1>3','2>3','3>4'],'one arrow per stored rule, from the required subject to the subject that needs it');
+ assert(/<h4 class="pr-chain-band__label" id="prChainBand0" style="top:[\d.]+px;width:\d+px">1st Year - 1st Semester<\/h4>/.test(chainHtml()),'Term band labelled in the gutter');
  assert(/<button type="button" class="pr-chain-node is-selected" data-chain-node="4"[^>]*aria-label="CC4 - Subject 4, 1st Year - 1st Semester, selected subject" aria-current="true">/.test(chainHtml()),'Selected subject highlighted, with code, name, term and relation');
- assert(/data-chain-node="1"[^>]*title="CC1 - Subject 1&#10;1st Year - 1st Semester" aria-label="CC1 - Subject 1, 1st Year - 1st Semester, required for CC4"/.test(chainHtml()),'Hover title and aria-label of a prerequisite');
+ assert(/data-chain-node="1"[^>]*title="CC1 - Subject 1&#10;1st Year - 1st Semester" aria-label="CC1 - Subject 1, 1st Year - 1st Semester, prerequisite of CC4"/.test(chainHtml()),'Hover title and aria-label of a prerequisite');
  assert(!/data-chain-node="\d+"[^>]*data-row=/.test(chainHtml())&&!/<button[^>]*data-row=/.test(chainHtml()),'A node re-centres the chain; it does not open the rule dialog');
- assert(!/style="[^"]*(left|top):\s*\d+px/.test(chainHtml()),'No absolute pixel positions: the bands wrap inside the page width');
- await click({dir:'after'});assert(chainHtml().includes('No subjects depend on this subject.'),'After: a last-term subject unlocks nothing');
- await click({dir:'before'});assert.equal(chainNodes(),4);assert(!chainHtml().includes('unlocked by'));
- await click({dir:'both'});assert.equal(el('centerChain').disabled,false,'Center on subject is available once a subject is selected');await el('centerChain').emit('click');
+ {const cards=[...chainHtml().matchAll(/data-chain-node="\d+" style="left:([\d.]+)px;top:([\d.]+)px;width:([\d.]+)px;height:([\d.]+)px"/g)].map(m=>m.slice(1).map(Number));assert.equal(cards.length,chainNodes(),'every card is laid out');assert(cards.every(([x,,w,h])=>x+w<=900&&h>=62&&h<=82&&w>=150&&w<=200),'compact cards inside the box width (900px in this fixture): no horizontal overflow');}
+ await click({dir:'after'});assert(chainHtml().includes('This subject does not lead to other subjects.'),'Leads to: a last-term subject leads nowhere');
+ await click({dir:'before'});assert.equal(chainNodes(),4);assert(!chainHtml().includes('leads to it'));
+ await click({dir:'both'});assert(!chainHtml().includes('centerChain'),'no Center on subject button: the selected card is scrolled into view instead');
  autocomplete.focusSearch.setSelected(placements[0]);await click({dir:'before'});assert(chainHtml().includes('This subject has no prerequisites.'));
- await click({dir:'after'});assert.equal(chainNodes(),3,'After for CC1: the full downstream chain CC1, CC3, CC4');assert(chainHtml().includes('CC4 - Subject 4, 1st Year - 1st Semester, unlocked by CC1'));
- await click({dir:'both'});autocomplete.focusSearch.setSelected(placements[49]);assert(chainHtml().includes('This subject has no prerequisite chain.'),'Both: a subject with neither prerequisites nor unlocked subjects');
+ await click({dir:'after'});assert.equal(chainNodes(),3,'Leads to for CC1: the full downstream chain CC1, CC3, CC4');assert(chainHtml().includes('CC4 - Subject 4, 1st Year - 1st Semester, CC1 leads to it'));
+ await click({dir:'both'});autocomplete.focusSearch.setSelected(placements[49]);assert(chainHtml().includes('This subject has no prerequisite chain.'),'Full chain: a subject with neither prerequisites nor subjects it leads to');
  // Re-centre: a click on a node (a <button>, so Enter and Space work too) selects it and updates the subject box.
  autocomplete.focusSearch.setSelected(placements[3]);await click({chainNode:'3'});assert.equal(el('focusId').value,'3','Subject box follows the re-centred subject');assert.equal(el('focusSearch').value,'CC3 — Subject 3');
- assert(/class="pr-chain-node is-selected" data-chain-node="3"/.test(chainHtml()),'The clicked subject is now the selected one');assert(chainHtml().includes('CC4 - Subject 4, 1st Year - 1st Semester, unlocked by CC3'),'Relations follow the new centre');
+ assert(/class="pr-chain-node is-selected" data-chain-node="3"/.test(chainHtml()),'The clicked subject is now the selected one');assert(chainHtml().includes('CC4 - Subject 4, 1st Year - 1st Semester, CC3 leads to it'),'Relations follow the new centre');
  // Term bands in the server's academic order (Summer after the 2nd Semester), and one last band for subjects without a term.
  {const saved=[placements,edges];placements=[p(1,{year_level:'3rd Year',semester:'Summer',period_position:9}),p(2,{year_level:'4th Year',semester:'1st Semester',period_position:10}),p(3,{year_level:'3rd Year',semester:'2nd Semester',period_position:8}),p(4,{year_level:null,semester:null,period_position:null})];edges=[e(1,1,3),e(2,2,1),e(3,4,2)];await context();
   await click({tab:'chain'});autocomplete.focusSearch.setSelected(placements[0]);
   assert.deepEqual([...chainHtml().matchAll(/class="pr-chain-band__label"[^>]*>([^<]+)</g)].map(m=>m[1]),['3rd Year - 2nd Semester','3rd Year - Summer','4th Year - 1st Semester','Term not specified'],'Bands in sequence order, Summer after the 2nd Semester, no-term band last');
-  assert(/data-chain-band="none"[\s\S]*data-chain-node="4"/.test(chainHtml())&&chainHtml().includes('CC4 - Subject 4, Term not specified, unlocked by CC1'),'A subject without a term sits in the Term not specified band');
+  assert(/data-chain-band="none"[\s\S]*data-chain-node="4"/.test(chainHtml())&&chainHtml().includes('CC4 - Subject 4, Term not specified, CC1 leads to it'),'A subject without a term sits in the Term not specified band');
   [placements,edges]=saved;await context();await click({tab:'chain'});}
  await click({tab:'review'});assert(el('reviewResult').innerHTML.includes('No prerequisite conflicts detected.'));
  await el('addRequirementButton').emit('click');assert.equal(el('editorModal').hidden,false);
