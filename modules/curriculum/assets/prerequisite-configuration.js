@@ -40,7 +40,7 @@
         hint.textContent = !none ? '' : position(t) === null ? "This subject's year or semester is incomplete. Set it in the Curriculum Builder first." : 'No earlier-term subjects in this version.';
     }
     const subjectControl = (id, callback, search = findSubjects) => ui.createAutocomplete(controls(id, 'subject code or title', search, callback, { getId: p => p.subject_id, format: p => ({ label: p.subject_code + ' — ' + p.subject_title, code: p.subject_code, title: p.subject_title, meta: placement(p) }), onClear: () => { if (id === 'focus') { state.focus = null; renderChain(); } else preview(); } }));
-    const focus = subjectControl('focus', p => { state.focus = Number(p.subject_id); $('focusSearch').title = p.subject_code + ' — ' + p.subject_title; renderChain(); });
+    const focus = subjectControl('focus', p => { state.focus = Number(p.subject_id); $('focusSearch').title = p.subject_code + ' — ' + p.subject_title; renderChain({ reveal: true }); });
     const target = manage ? subjectControl('target', () => { required.clear(false); updateHint(); preview(); }) : null, required = manage ? subjectControl('required', preview, findEarlier) : null;
     const dialogs = {}; ['details', 'editor', 'remove', 'warn'].forEach(name => dialogs[name] = ui.createModal($(name + 'Modal')));
     function options(id, values, label) { const old = $(id).value; $(id).innerHTML = '<option value="">' + label + '</option>' + values.map(v => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join(''); if (values.includes(old)) $(id).value = old; }
@@ -212,57 +212,84 @@
         try { await post({ action: 'update_rule', curriculum_version_id: $('versionId').value, subject_id: pending.targetId }, [], rules(pending.targetId).map(e => e.id)); dialogs.remove.close(); await refreshKeepingFocus(); ui.showToast('Prerequisite rule removed.', 'updated'); }
         catch (e) { ui.showFormError($('removeModal'), e.message); } finally { $('confirmRemove').disabled = false; }
     });
-    // Chain Viewer: term bands top to bottom (prerequisites above the selected subject, unlocked subjects below), laid out by
-    // window.PrerequisiteChain; arrows run from the required subject to the subject that needs it. No horizontal scrolling.
+    // Chain Viewer: term bands top to bottom (prerequisites above the selected subject, what it leads to below), laid out and routed by
+    // window.PrerequisiteChain.layout; arrows run from the required subject to the subject that needs it. No horizontal scrolling.
     const chainLayout = window.PrerequisiteChain;
-    const relationText = (relation, focusCode) => relation === 'selected' ? 'selected subject' : relation === 'before' ? 'required for ' + focusCode : 'unlocked by ' + focusCode;
-    function renderChain(focusSelected = false) {
+    const relationText = (relation, focusCode) => relation === 'selected' ? 'selected subject' : relation === 'before' ? 'prerequisite of ' + focusCode : focusCode + ' leads to it';
+    const CHAIN_EMPTY = { before: 'This subject has no prerequisites.', after: 'This subject does not lead to other subjects.', both: 'This subject has no prerequisite chain.' };
+    // Lines a name needs at the card's 13px text (canvas text metrics; a plain estimate where there is no canvas).
+    let measureContext;
+    function textLines(text, width) {
+        if (measureContext === undefined) {
+            const canvas = document.createElement('canvas'), context = canvas.getContext ? canvas.getContext('2d') : null;
+            measureContext = context || null;
+            if (measureContext) measureContext.font = '13px ' + (typeof getComputedStyle === 'function' ? getComputedStyle($('chainCanvas')).fontFamily : 'sans-serif');
+        }
+        const measure = s => measureContext ? measureContext.measureText(s).width : s.length * 6.7, space = measure(' ');
+        let lines = 1, current = 0;
+        String(text || '').split(/\s+/).filter(Boolean).forEach(word => { const w = measure(word); if (current && current + space + w > width) { lines++; current = w; } else current += (current ? space : 0) + w; });
+        return lines;
+    }
+    function renderChain(options = {}) {
         const id = state.focus, canvas = $('chainCanvas');
         document.querySelectorAll('[data-dir]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.dir === state.dir)));
-        if ($('centerChain')) $('centerChain').disabled = !id;
         const empty = (text, add) => { canvas.innerHTML = '<div class="csms-empty"><i class="fa-solid fa-diagram-project" aria-hidden="true"></i><strong>' + text + '</strong>' + (add && manage ? '<button type="button" class="secondary-action-button" data-add-focused>+ Add Prerequisite</button>' : '') + '</div>'; };
         if (!id) return empty('Select a subject to inspect its chain.');
         const found = chainLayout.collect(id, state.dir, n => rules(n).map(e => Number(e.required_subject_id)), dependents);
         if (found.cyclic) { canvas.innerHTML = '<p class="pr-warning">A circular dependency affects this chain. Review the affected path in Validation Review.</p>'; return; }
-        if (found.ids.size === 1) return empty(state.dir === 'before' ? 'This subject has no prerequisites.' : state.dir === 'after' ? 'No subjects depend on this subject.' : 'This subject has no prerequisite chain.', state.dir !== 'after');
+        if (found.ids.size === 1) return empty(CHAIN_EMPTY[state.dir] || CHAIN_EMPTY.both, state.dir !== 'after');
         const edges = chainLayout.edgesWithin(state.edges, found.ids);
         const bands = chainLayout.order(chainLayout.bands([...found.ids], row), edges);
-        const geometry = chainLayout.columns(canvas.clientWidth || 1000), cells = chainLayout.grid(bands, geometry.cols);
+        const plan = chainLayout.layout({ bands, edges, width: Math.max(260, canvas.clientWidth || 1000), names: [...found.ids].map(n => row(n)?.subject_title || ''), wrap: textLines });
         const focusCode = row(id)?.subject_code || String(id);
         const node = n => {
-            const p = row(n), cell = cells.get(n), term = chainLayout.termLabel(p) || chainLayout.NO_TERM, relation = found.relation.get(n);
+            const p = row(n), c = plan.cards.get(n), term = chainLayout.termLabel(p) || chainLayout.NO_TERM, relation = found.relation.get(n);
             const name = (p?.subject_code || 'Subject #' + n) + ' - ' + (p?.subject_title || '');
-            return '<button type="button" class="pr-chain-node' + (n === id ? ' is-selected' : '') + '" data-chain-node="' + n + '" data-chain-row="' + cell.band + ':' + cell.row + '" data-chain-col="' + cell.col + '" style="grid-row:' + cell.row + ';grid-column:' + cell.col + '"'
+            return '<button type="button" class="pr-chain-node' + (n === id ? ' is-selected' : '') + '" data-chain-node="' + n + '" style="left:' + c.x + 'px;top:' + c.y + 'px;width:' + c.w + 'px;height:' + c.h + 'px"'
                 + ' title="' + esc(name) + '&#10;' + esc(term) + '" aria-label="' + esc(name + ', ' + term + ', ' + relationText(relation, focusCode)) + '"' + (n === id ? ' aria-current="true"' : '') + '>'
                 + '<strong class="csms-code-cell">' + codeText(p) + '</strong><span class="pr-chain-node__name">' + esc(p?.subject_title || '') + '</span></button>';
         };
+        // Reading and tab order: top to bottom, then left to right.
+        const inOrder = ids => [...ids].sort((a, b) => plan.cards.get(a).y - plan.cards.get(b).y || plan.cards.get(a).x - plan.cards.get(b).x);
         canvas.innerHTML = '<p class="pr-chain-legend">Arrows point from a required subject to the subject that needs it.</p>'
-            + '<div class="pr-chain' + (geometry.narrow ? ' is-narrow' : '') + '" role="group" aria-label="Prerequisite chain of ' + esc(focusCode) + '" style="--pr-chain-cols:' + geometry.cols + ';--pr-chain-gap:' + geometry.gap + 'px;--pr-chain-gutter:' + geometry.gutter + 'px">'
-            + '<svg class="pr-chain__edges" aria-hidden="true"></svg>'
-            + bands.map((band, b) => '<section class="pr-chain-band" data-chain-band="' + esc(band.key) + '" aria-labelledby="prChainBand' + b + '"><h4 class="pr-chain-band__label" id="prChainBand' + b + '">' + esc(band.label) + '</h4><div class="pr-chain-band__nodes">' + band.ids.map(node).join('') + '</div></section>').join('')
+            + '<div class="pr-chain' + (plan.narrow ? ' is-narrow' : '') + '" role="group" aria-label="Prerequisite chain of ' + esc(focusCode) + '" style="height:' + Math.ceil(plan.height) + 'px">'
+            + '<svg class="pr-chain__edges" aria-hidden="true" width="' + Math.ceil(plan.width) + '" height="' + Math.ceil(plan.height) + '"><defs>'
+            + '<marker id="prArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L8,4 L0,8 Z" fill="#7b8ca8"/></marker>'
+            + '<marker id="prArrowStrong" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L9,4.5 L0,9 Z" fill="#1a3a8c"/></marker></defs>'
+            + plan.edges.map(e => '<path data-edge="' + e.from + '>' + e.to + '" d="' + e.d + '"/>').join('') + '</svg>'
+            + plan.separators.map(y => '<div class="pr-chain-sep" style="top:' + y + 'px"></div>').join('')
+            + bands.map((band, b) => '<section class="pr-chain-band" data-chain-band="' + esc(band.key) + '" aria-labelledby="prChainBand' + b + '"><h4 class="pr-chain-band__label" id="prChainBand' + b + '" style="top:' + plan.labels[b].y + 'px' + (plan.narrow ? '' : ';width:' + plan.labelWidth + 'px') + '">' + esc(band.label) + '</h4>' + inOrder(band.ids).map(node).join('') + '</section>').join('')
             + '</div>';
-        requestAnimationFrame(() => { drawChainEdges(edges, geometry); if (focusSelected) canvas.querySelector?.('.pr-chain-node.is-selected')?.focus?.(); });
+        if (options.focusSelected) canvas.querySelector?.('.pr-chain-node.is-selected')?.focus?.({ preventScroll: true });
+        if (options.reveal) requestAnimationFrame(revealSelected);
     }
-    // Edges are routed from the laid-out positions (gaps between rows, lanes between columns), so they never cross a subject.
-    function drawChainEdges(edges, geometry) {
-        const box = $('chainCanvas').querySelector?.('.pr-chain'), svg = box?.querySelector('.pr-chain__edges');
-        if (!svg || typeof box.getBoundingClientRect !== 'function') return;
-        const origin = box.getBoundingClientRect(); if (!origin.width) return;
-        const rel = r => ({ left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top });
-        const buttons = [...box.querySelectorAll('[data-chain-node]')], rowsByKey = new Map();
-        buttons.forEach(b => { const r = rel(b.getBoundingClientRect()), k = b.dataset.chainRow, row = rowsByKey.get(k) || { top: Infinity, bottom: -Infinity };
-            rowsByKey.set(k, { top: Math.min(row.top, r.top), bottom: Math.max(row.bottom, r.bottom) }); });
-        const rowKeys = [...rowsByKey.keys()].sort((a, b) => rowsByKey.get(a).top - rowsByKey.get(b).top), rows = rowKeys.map(k => rowsByKey.get(k));
-        const nodes = new Map(buttons.map(b => [Number(b.dataset.chainNode), { ...rel(b.getBoundingClientRect()), row: rowKeys.indexOf(b.dataset.chainRow), col: Number(b.dataset.chainCol) }]));
-        const area = rel(box.querySelector('.pr-chain-band__nodes').getBoundingClientRect()), cols = geometry.cols, colWidth = (area.right - area.left - (cols - 1) * geometry.gap) / cols;
-        const lanes = [area.left - 12, ...Array.from({ length: cols - 1 }, (_, i) => area.left + (i + 1) * colWidth + i * geometry.gap + geometry.gap / 2), area.right + 8];
-        svg.setAttribute('width', String(Math.round(origin.width))); svg.setAttribute('height', String(Math.round(box.scrollHeight)));
-        svg.innerHTML = '<defs><marker id="prArrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L9,4.5 L0,9 Z" fill="#6b7f9f"/></marker></defs>'
-            + chainLayout.route({ nodes, rows, lanes, edges }).map(e => '<path data-edge="' + e.from + '>' + e.to + '" d="' + e.d + '" fill="none" stroke="#6b7f9f" stroke-width="1.5" marker-end="url(#prArrow)"/>').join('');
+    // Bring the selected subject into view (smoothly, or at once when the viewer prefers reduced motion); nothing happens when it is already visible.
+    function revealSelected() {
+        const n = $('chainCanvas').querySelector?.('.pr-chain-node.is-selected');
+        if (!n || typeof n.getBoundingClientRect !== 'function') return;
+        const r = n.getBoundingClientRect();
+        if (r.top >= 64 && r.bottom <= window.innerHeight - 8) return;
+        const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        n.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
     }
-    // Click (or Enter / Space) on a subject: centre the chain on it and update the subject box above.
-    function recenter(id) { const p = row(id); if (!p) return; focus.setSelected(p, false); state.focus = Number(p.subject_id); $('focusSearch').title = p.subject_code + ' — ' + p.subject_title; renderChain(true); }
-    function centerOnSubject() { $('chainCanvas').querySelector('.pr-chain-node.is-selected')?.scrollIntoView?.({ block: 'center', inline: 'nearest' }); }
+    // Hover or keyboard focus on a subject: its own arrows strong, its neighbours normal, everything else dimmed (CSS .is-tracing).
+    function traceChain(id) {
+        const box = $('chainCanvas').querySelector?.('.pr-chain');
+        if (!box) return;
+        box.querySelectorAll('.is-related').forEach(el => el.classList.remove('is-related'));
+        box.classList.toggle('is-tracing', id !== null && id !== undefined);
+        if (id === null || id === undefined) return;
+        const related = new Set([String(id)]);
+        box.querySelectorAll('path[data-edge]').forEach(p => { const [from, to] = p.dataset.edge.split('>'); if (from === String(id) || to === String(id)) { p.classList.add('is-related'); related.add(from); related.add(to); } });
+        box.querySelectorAll('[data-chain-node]').forEach(n => { if (related.has(n.dataset.chainNode)) n.classList.add('is-related'); });
+    }
+    const chainNodeOf = target => target && target.closest ? target.closest('[data-chain-node]') : null;
+    $('chainCanvas').addEventListener('mouseover', e => { const n = chainNodeOf(e.target); traceChain(n ? n.dataset.chainNode : null); });
+    $('chainCanvas').addEventListener('mouseleave', () => { const n = chainNodeOf(document.activeElement); traceChain(n ? n.dataset.chainNode : null); });
+    $('chainCanvas').addEventListener('focusin', e => { const n = chainNodeOf(e.target); if (n) traceChain(n.dataset.chainNode); });
+    $('chainCanvas').addEventListener('focusout', e => { if (!chainNodeOf(e.relatedTarget)) traceChain(null); });
+    // Click (or Enter / Space) on a subject: centre the chain on it and update the subject box.
+    function recenter(id) { const p = row(id); if (!p) return; focus.setSelected(p, false); state.focus = Number(p.subject_id); $('focusSearch').title = p.subject_code + ' — ' + p.subject_title; renderChain({ focusSelected: true, reveal: true }); }
     // Validation Review: the shared review component draws the rows; this page supplies the checks as data.
     const reviewMeta = {
         cycles: ['Circular Dependencies', 'Subjects that end up requiring themselves'],
@@ -325,7 +352,6 @@
     $('detailsEdit')?.addEventListener('click',()=>openEditor(state.target)); $('detailsRemove')?.addEventListener('click',()=>confirmRemoval(state.target));
     // View chain: the row menu's "View in chain" (same handler), after closing the dialog.
     $('detailsChain')?.addEventListener('click',()=>{ dialogs.details.close(); menuAction('chain', state.target); });
-    $('centerChain').addEventListener('click',centerOnSubject);
     // The chain is laid out for the width of its box: lay it out again when that width changes (window or sidebar).
     if (typeof ResizeObserver === 'function') { let chainWidth = 0; new ResizeObserver(ui.debounce(() => { const w = $('chainViewport').clientWidth; if (w && w !== chainWidth && !$('panel-chain').hidden) { chainWidth = w; renderChain(); } }, 120)).observe($('chainViewport')); }
     async function init() { const params=new URLSearchParams(location.search); if(params.get('version_id'))try {

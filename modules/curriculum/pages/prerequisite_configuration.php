@@ -124,14 +124,13 @@ require __DIR__ . '/../../../shared/sidebar.php';
 </div>
 </div>
 </div>
-<div class="csms-segmented pr-chain-filter" role="group" aria-label="Show subjects">
-<button type="button" data-dir="before" aria-pressed="false">Before</button>
-<button type="button" data-dir="after" aria-pressed="false">After</button>
-<button type="button" data-dir="both" aria-pressed="true">Both</button>
+<div class="csms-segmented pr-chain-filter" role="group" aria-label="Show in the chain">
+<button type="button" data-dir="before" aria-pressed="false">Prerequisites</button>
+<button type="button" data-dir="after" aria-pressed="false">Leads to</button>
+<button type="button" data-dir="both" aria-pressed="true">Full chain</button>
 </div>
 <div class="pr-chain-actions">
-<button type="button" class="secondary-action-button" id="centerChain" disabled>Center on subject</button>
-<span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About the chain viewer" aria-describedby="chainInfoTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="chainInfoTip">Stored prerequisite rules only, grouped by term. Before: what the subject requires. After: what it unlocks. Click a subject to center on it.</span></span>
+<span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About the chain viewer" aria-describedby="chainInfoTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="chainInfoTip">Stored prerequisite rules only, grouped by term. Prerequisites: what the subject requires. Leads to: the subjects it opens. Full chain: both. Point at a subject to trace its links; click it to center the chain on it.</span></span>
 </div>
 </div>
 <div id="chainViewport">

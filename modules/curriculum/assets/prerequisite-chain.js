@@ -1,12 +1,17 @@
 /* Chain Viewer layout for Pre-requisite Configuration: pure functions, no DOM (tests run them in Node).
  *
  * The chain is what the rules table stores: the selected subject, every prerequisite above it (all levels, through the
- * stored rules) and every subject it unlocks below it (all levels). Nothing is inferred.
+ * stored rules) and every subject it leads to below it (all levels). Nothing is inferred.
  * Rows are term bands in the server's academic order (period_position = AcademicSequenceValidator::sequenceOrder, so a
  * Summer term follows the 2nd Semester of its year). Subjects without a verifiable term go into one last band,
- * "Term not specified", with no invented position. Inside a band the subjects are ordered to reduce crossings
- * (barycenter sweeps) and placed on a column grid that every band shares, so edges can run in the lanes between columns
- * and in the gaps between rows without crossing a subject.
+ * "Term not specified", with no invented position.
+ *
+ * Layout (a layered graph drawing): every band row is a layer; subjects sit on a column grid shared by all layers, each
+ * one under its main source where it can. Between two layers is a gap with one horizontal lane per source (its fan-out
+ * bus) and one per target that is reached through a track (its fan-in bus). An edge that skips layers, or goes up or
+ * sideways, runs in a reserved vertical track inside a gutter between columns, the same track in every layer it passes,
+ * so it is one straight vertical. Every edge leaves its source at one bottom point and enters its target at its own
+ * evenly spaced top slot. Lines run only in gaps, gutters and tracks: never over a subject.
  */
 (function (global) {
     'use strict';
@@ -94,27 +99,13 @@
     }
 
     /** Grid geometry for a container width: gutter for the band labels (none when narrow: the label goes above), columns, gap. */
-    function columns(width) {
-        const narrow = width < 560, gutter = narrow ? 0 : (width < 900 ? 128 : 160), gap = 36, minCard = 210, pad = 16;
-        const available = Math.max(minCard, width - gutter - (narrow ? 0 : 24) - pad);
-        return { narrow, gutter, gap, cols: Math.max(1, Math.min(6, Math.floor((available + gap) / (minCard + gap)))) };
-    }
+    // Sizes in px. cardH holds a bold code line and two 16px lines of name at 13px (7px padding, 1px border).
+    const SIZE = { cardH: 66, cardH3: 82, cardMin: 150, cardMax: 200, gutter: 22, edgeGutter: 14, track: 10, lane: 9, padTop: 9, padBottom: 11,
+        minGap: 22, bandGap: 12, padRight: 6, labelGap: 14, narrowLabel: 22, emptyGap: 6, slotClear: 4 };
 
-    /** Grid cells: each band fills rows of `cols`, every row centred on whole columns so all bands share one column grid. */
-    function grid(list, cols) {
-        const cells = new Map();
-        list.forEach((band, b) => {
-            for (let start = 0, r = 1; start < band.ids.length; start += cols, r++) {
-                const rowIds = band.ids.slice(start, start + cols), first = Math.floor((cols - rowIds.length) / 2) + 1;
-                rowIds.forEach((id, i) => cells.set(id, { band: b, row: r, col: first + i }));
-            }
-        });
-        return cells;
-    }
-
-    /** SVG path through points with rounded corners. */
-    function rounded(points, radius = 8) {
-        const pts = points.filter((p, i) => i === 0 || p[0] !== points[i - 1][0] || p[1] !== points[i - 1][1]);
+    /** SVG path through points with rounded orthogonal corners. */
+    function rounded(points, radius = 6) {
+        const pts = simplify(points);
         let d = 'M' + pts[0][0] + ',' + pts[0][1];
         for (let i = 1; i < pts.length - 1; i++) {
             const [px, py] = pts[i - 1], [cx, cy] = pts[i], [nx, ny] = pts[i + 1];
@@ -125,68 +116,156 @@
         const last = pts[pts.length - 1];
         return d + ' L' + last[0] + ',' + last[1];
     }
-
-    /**
-     * Edge paths from measured geometry. nodes: Map(id -> { left, top, right, bottom, row, col }) with row = global row index
-     * (rows ordered top to bottom); rows: [{ top, bottom }]; lanes: x positions between columns (and outside the first and last);
-     * edges: [[from, to]]. Adjacent rows: a gentle curve inside the gap between them. Further rows: down into the gap, along the
-     * nearest lane, into the gap next to the target. Same row: side to side when neighbours, otherwise through the gap below.
-     * Returns [{ from, to, d }]; every segment stays in a gap or a lane, never over a subject.
-     */
-    function route(geometry) {
-        const { nodes, rows, lanes, edges } = geometry, ARROW = 2;
-        const gapBelow = i => i + 1 < rows.length ? (rows[i].bottom + rows[i + 1].top) / 2 : rows[i].bottom + 12;
-        const gapAbove = i => i > 0 ? gapBelow(i - 1) : rows[0].top - 12;
-        const cx = n => (n.left + n.right) / 2;
-        const plan = edges.map(([from, to]) => {
-            const s = nodes.get(from), t = nodes.get(to);
-            if (!s || !t) return null;
-            let sSide, tSide;
-            if (s.row < t.row) { sSide = 'bottom'; tSide = 'top'; }
-            else if (s.row > t.row) { sSide = 'top'; tSide = 'bottom'; }
-            else if (Math.abs(s.col - t.col) === 1) { sSide = t.col > s.col ? 'right' : 'left'; tSide = t.col > s.col ? 'left' : 'right'; }
-            else { sSide = 'bottom'; tSide = 'bottom'; }
-            return { from, to, s, t, sSide, tSide };
-        }).filter(Boolean);
-        // Spread several edges that meet one side of a subject, in the order of the subject at their other end.
-        const attach = new Map();
-        plan.forEach(p => { [[p.from, p.sSide, p.t, p, 's'], [p.to, p.tSide, p.s, p, 't']].forEach(([id, side, other, item, end]) => {
-            if (side === 'left' || side === 'right') return;
-            const key = id + ':' + side; if (!attach.has(key)) attach.set(key, []);
-            attach.get(key).push({ other: cx(other), item, end });
-        }); });
-        attach.forEach((list, key) => {
-            const n = nodes.get(Number(key.split(':')[0])), step = Math.min(14, (n.right - n.left - 24) / Math.max(1, list.length));
-            list.sort((a, b) => a.other - b.other).forEach((a, i) => { a.item[a.end + 'x'] = cx(n) + (i - (list.length - 1) / 2) * step; });
+    /** Drop repeated points and points in the middle of a straight run. */
+    function simplify(points) {
+        const out = [];
+        points.forEach(p => {
+            if (out.length && out[out.length - 1][0] === p[0] && out[out.length - 1][1] === p[1]) return;
+            if (out.length >= 2) { const a = out[out.length - 2], b = out[out.length - 1]; if ((a[0] === b[0] && b[0] === p[0]) || (a[1] === b[1] && b[1] === p[1])) out.pop(); }
+            out.push(p);
         });
-        const laneUse = new Map(), gapUse = new Map();
-        const nudge = (map, key, size) => { const k = map.get(key) || 0; map.set(key, k + 1); return ((k % 5) - 2) * size; };
-        return plan.map(p => {
-            const { s, t } = p;
-            if (p.sSide === 'right' || p.sSide === 'left') {
-                const y = (Math.max(s.top, t.top) + Math.min(s.bottom, t.bottom)) / 2;
-                const x0 = p.sSide === 'right' ? s.right : s.left, x1 = p.sSide === 'right' ? t.left - ARROW : t.right + ARROW;
-                return { from: p.from, to: p.to, d: 'M' + x0 + ',' + y + ' L' + x1 + ',' + y };
-            }
-            const x0 = p.sx, x1 = p.tx;
-            const y0 = p.sSide === 'bottom' ? s.bottom : s.top;
-            const y1 = p.tSide === 'top' ? t.top - ARROW : t.bottom + ARROW;
-            if (s.row !== t.row && Math.abs(s.row - t.row) === 1) {
-                const ym = (y0 + y1) / 2;
-                return { from: p.from, to: p.to, d: 'M' + x0 + ',' + y0 + ' C' + x0 + ',' + ym + ' ' + x1 + ',' + ym + ' ' + x1 + ',' + y1 };
-            }
-            if (s.row === t.row) {
-                const g = gapBelow(s.row) + nudge(gapUse, s.row, 3);
-                return { from: p.from, to: p.to, d: rounded([[x0, y0], [x0, g], [x1, g], [x1, y1]]) };
-            }
-            const down = s.row < t.row;
-            const g1 = (down ? gapBelow(s.row) : gapAbove(s.row)) + nudge(gapUse, down ? s.row : s.row - 1, 3);
-            const g2 = (down ? gapAbove(t.row) : gapBelow(t.row)) + nudge(gapUse, down ? t.row - 1 : t.row, 3);
-            const lane = lanes.reduce((best, l) => Math.abs(l - x0) + Math.abs(l - x1) < Math.abs(best - x0) + Math.abs(best - x1) ? l : best, lanes[0]);
-            const lx = lane + nudge(laneUse, lane, 3);
-            return { from: p.from, to: p.to, d: rounded([[x0, y0], [x0, g1], [lx, g1], [lx, g2], [x1, g2], [x1, y1]]) };
-        });
+        return out;
     }
 
-    global.PrerequisiteChain = { NO_TERM, walk, collect, edgesWithin, termLabel, bands, order, columns, grid, route, rounded };
+    const push = (map, key, value) => { if (!map.has(key)) map.set(key, []); map.get(key).push(value); };
+
+    /** Rows (layers) and columns: bands are cut into rows of `cols`; each subject goes under its main source (top-down) after a bottom-up pass from its targets. */
+    function place(list, edges, cols) {
+        const layers = [], cell = new Map(), ins = new Map(), outs = new Map();
+        list.forEach((band, b) => { for (let i = 0, r = 0; i < band.ids.length; i += cols, r++) layers.push({ band: b, row: r, ids: band.ids.slice(i, i + cols) }); });
+        layers.forEach((layer, l) => layer.ids.forEach(id => cell.set(id, { layer: l, col: 0 })));
+        edges.forEach(([from, to]) => { push(outs, from, to); push(ins, to, from); });
+        // Mean column of the neighbours in the nearest layer above (sources) or below (targets).
+        const nearest = (id, up) => {
+            const own = cell.get(id).layer, others = (up ? ins : outs).get(id) || [];
+            let best = up ? -1 : Infinity;
+            others.forEach(o => { const l = cell.get(o).layer; if (up ? l < own && l > best : l > own && l < best) best = l; });
+            const chosen = others.filter(o => cell.get(o).layer === best && cell.get(o).col > 0);
+            return chosen.length ? chosen.reduce((t, o) => t + cell.get(o).col, 0) / chosen.length : null;
+        };
+        const assign = (layer, desired) => {
+            const k = layer.ids.length, start = Math.floor((cols - k) / 2) + 1;
+            const items = layer.ids.map((id, i) => { const d = desired(id); return { id, i, d: d === null ? start + i : d }; });
+            items.sort((a, b) => a.d - b.d || a.i - b.i);
+            let prev = 0; items.forEach(it => { it.c = Math.max(Math.round(it.d), prev + 1); prev = it.c; });
+            for (let j = k - 1, limit = cols; j >= 0; j--, limit--) items[j].c = Math.min(items[j].c, limit);
+            for (let j = 1; j < k; j++) items[j].c = Math.max(items[j].c, items[j - 1].c + 1);
+            layer.ids = items.map(it => it.id); items.forEach(it => { cell.get(it.id).col = it.c; });
+        };
+        for (let l = layers.length - 1; l >= 0; l--) assign(layers[l], id => nearest(id, false));
+        for (let l = 0; l < layers.length; l++) assign(layers[l], id => { const s = nearest(id, true); return s === null ? cell.get(id).col : s; });
+        return { layers, cell };
+    }
+
+    /** Edges that do not go to the next layer get a gutter and a track there; tracks whose spans meet get different tracks. */
+    function assignTracks(plan, edges, cols) {
+        const { cell } = plan, used = new Map(), tracks = new Map(), count = Array(cols + 1).fill(0);
+        const spans = edges.map(([from, to]) => {
+            const s = cell.get(from), t = cell.get(to);
+            if (t.layer === s.layer + 1) return null;
+            return { key: from + '>' + to, from, to, lo: Math.min(s.layer + 1, t.layer), hi: Math.max(s.layer + 1, t.layer), cs: s.col, ct: t.col };
+        }).filter(Boolean).sort((a, b) => a.lo - b.lo || (b.hi - b.lo) - (a.hi - a.lo));
+        const clash = (j, span) => (used.get(j) || []).filter(u => u.lo <= span.hi && span.lo <= u.hi);
+        spans.forEach(span => {
+            const lo = Math.min(span.cs, span.ct), hi = Math.max(span.cs, span.ct), mid = (span.cs + span.ct) / 2;
+            const candidates = []; for (let j = Math.max(0, lo - 1); j <= Math.min(cols, hi); j++) candidates.push(j);
+            const score = j => clash(j, span).length * 4 + Math.abs(j + 0.5 - mid) + (j === 0 || j === cols ? 0.6 : 0);
+            const j = candidates.sort((a, b) => score(a) - score(b))[0];
+            const taken = new Set(clash(j, span).map(u => u.k));
+            let k = 0; while (taken.has(k)) k++;
+            push(used, j, { lo: span.lo, hi: span.hi, k });
+            count[j] = Math.max(count[j], k + 1);
+            tracks.set(span.key, { gutter: j, k });
+        });
+        return { tracks, count };
+    }
+
+    /** Smallest card width (step 4) at which every name wraps into two lines; wrap(text, innerWidth) gives the line count. */
+    function cardWidth(names, wrap) {
+        if (!wrap) return { width: SIZE.cardMin, threeLines: false };
+        const fits = w => names.every(n => wrap(n, w - 24) <= 2);
+        for (let w = SIZE.cardMin; w <= SIZE.cardMax; w += 4) if (fits(w)) return { width: w, threeLines: false };
+        return { width: SIZE.cardMax, threeLines: true };
+    }
+
+    /**
+     * Full layout. options: { bands (ordered, from order()), edges [[from, to]], width (px of the box), names (subject names, for the card width),
+     * wrap(text, width) -> lines }. Returns { width, height, narrow, labelWidth, cardWidth, cardHeight, cols, cards: Map(id -> { x, y, w, h, layer, col }),
+     * labels: [{ band, y }], separators: [y], edges: [{ from, to, points, d, head }] }.
+     */
+    function layout(options) {
+        const { bands: list, edges, width } = options;
+        const narrow = width < 560, labelWidth = narrow ? 0 : (width < 900 ? 120 : 150), x0 = narrow ? 0 : labelWidth + SIZE.labelGap;
+        const area = width - x0 - SIZE.padRight;
+        const card = cardWidth(options.names || [], options.wrap), cardH = card.threeLines ? SIZE.cardH3 : SIZE.cardH;
+        const maxBand = Math.max(1, ...list.map(b => b.ids.length));
+        let cols = Math.max(1, Math.min(6, maxBand, Math.floor((area + SIZE.gutter) / (card.width + SIZE.gutter))));
+        let plan, tracks, gutterW, cw;
+        for (;; cols--) {
+            plan = place(list, edges, cols); tracks = assignTracks(plan, edges, cols);
+            gutterW = tracks.count.map((n, j) => (j === 0 || j === cols ? SIZE.edgeGutter : SIZE.gutter) + SIZE.track * n);
+            cw = Math.floor(Math.min(SIZE.cardMax, (area - gutterW.reduce((t, g) => t + g, 0)) / cols));
+            if (cw >= card.width || cols === 1) break;
+        }
+        // x: gutter j sits right of column j (gutter 0 is left of column 1).
+        const gutterLeft = [x0], colLeft = [];
+        for (let c = 1; c <= cols; c++) { colLeft[c] = gutterLeft[c - 1] + gutterW[c - 1]; gutterLeft[c] = colLeft[c] + cw; }
+        const trackX = key => { const t = tracks.tracks.get(key); return gutterLeft[t.gutter] + gutterW[t.gutter] / 2 + (t.k - (tracks.count[t.gutter] - 1) / 2) * SIZE.track; };
+        const { layers, cell } = plan, L = layers.length;
+        const cx = id => colLeft[cell.get(id).col] + cw / 2;
+        // Gap g is above layer g (gap L below the last layer). Sources use the gap below their layer, track arrivals the gap above their target.
+        const gapSources = Array.from({ length: L + 1 }, () => []), gapArrivals = Array.from({ length: L + 1 }, () => []);
+        const outs = new Map(), arrivals = new Map();
+        edges.forEach(([from, to]) => { push(outs, from, to); if (tracks.tracks.has(from + '>' + to)) push(arrivals, to, from); });
+        outs.forEach((_, from) => gapSources[cell.get(from).layer + 1].push(from));
+        arrivals.forEach((_, to) => gapArrivals[cell.get(to).layer].push(to));
+        const descentX = (from, to) => tracks.tracks.has(from + '>' + to) ? trackX(from + '>' + to) : cx(to);
+        const spread = (x, xs) => Math.max(...xs.map(v => Math.abs(v - x)), 0);
+        gapSources.forEach(s => s.sort((a, b) => spread(cx(a), outs.get(a).map(t => descentX(a, t))) - spread(cx(b), outs.get(b).map(t => descentX(b, t))) || cx(a) - cx(b)));
+        gapArrivals.forEach(s => s.sort((a, b) => spread(cx(a), arrivals.get(a).map(f => trackX(f + '>' + a))) - spread(cx(b), arrivals.get(b).map(f => trackX(f + '>' + b))) || cx(a) - cx(b)));
+        // y: gaps and layers from the top.
+        const boundary = g => g > 0 && g < L && layers[g].band !== layers[g - 1].band;
+        const lanesIn = g => gapSources[g].length + gapArrivals[g].length;
+        const gapH = g => {
+            const lanes = lanesIn(g), extra = (boundary(g) ? SIZE.bandGap : 0) + (narrow && g < L && layers[g].row === 0 ? SIZE.narrowLabel : 0);
+            if (g === 0 || g === L) return (lanes ? SIZE.padTop + lanes * SIZE.lane + SIZE.padBottom : SIZE.emptyGap) + extra;
+            return Math.max(SIZE.minGap, SIZE.padTop + lanes * SIZE.lane + SIZE.padBottom) + extra;
+        };
+        const gapTop = [], layerTop = [];
+        let y = 0;
+        for (let g = 0; g <= L; g++) { gapTop[g] = y; y += gapH(g); if (g < L) { layerTop[g] = y; y += cardH; } }
+        const height = y;
+        const laneY = (g, index) => gapTop[g] + (boundary(g) ? SIZE.bandGap : 0) + SIZE.padTop + index * SIZE.lane;
+        const sourceLane = from => { const g = cell.get(from).layer + 1; return laneY(g, gapSources[g].indexOf(from)); };
+        const arrivalLane = to => { const g = cell.get(to).layer; return laneY(g, gapSources[g].length + gapArrivals[g].indexOf(to)); };
+        const cards = new Map();
+        cell.forEach((c, id) => cards.set(id, { x: colLeft[c.col], y: layerTop[c.layer], w: cw, h: cardH, layer: c.layer, col: c.col }));
+        // Entry slots: evenly spaced along the top edge, in the order the edges arrive from; never on another source's trunk.
+        const incoming = new Map(); edges.forEach(([from, to]) => push(incoming, to, from));
+        const slot = new Map();
+        incoming.forEach((froms, to) => {
+            const t = cards.get(to), arriveX = from => tracks.tracks.has(from + '>' + to) ? trackX(from + '>' + to) : cx(from);
+            const sorted = [...froms].sort((a, b) => arriveX(a) - arriveX(b));
+            const trunks = gapSources[t.layer].map(s => [s, cx(s)]);
+            sorted.forEach((from, j) => {
+                let x = t.x + (j + 1) * t.w / (sorted.length + 1);
+                const own = tracks.tracks.has(from + '>' + to) ? null : from;
+                if (trunks.some(([s, tx]) => s !== own && Math.abs(tx - x) < SIZE.slotClear)) x += SIZE.slotClear * 2;
+                slot.set(from + '>' + to, Math.round(x * 2) / 2);
+            });
+        });
+        const routed = edges.map(([from, to]) => {
+            const s = cards.get(from), t = cards.get(to), key = from + '>' + to, sx = cx(from), tx = slot.get(key), ys = sourceLane(from);
+            const points = tracks.tracks.has(key)
+                ? [[sx, s.y + s.h], [sx, ys], [trackX(key), ys], [trackX(key), arrivalLane(to)], [tx, arrivalLane(to)], [tx, t.y]]
+                : [[sx, s.y + s.h], [sx, ys], [tx, ys], [tx, t.y]];
+            const clean = simplify(points);
+            return { from, to, points: clean, d: rounded(clean), head: clean[clean.length - 1] };
+        });
+        const labels = list.map((band, b) => { const first = layers.findIndex(l => l.band === b); return { band: b, y: narrow ? layerTop[first] - SIZE.narrowLabel + 2 : layerTop[first] }; });
+        const separators = []; for (let g = 1; g < L; g++) if (boundary(g)) separators.push(gapTop[g] + SIZE.bandGap / 2);
+        return { width: gutterLeft[cols] + gutterW[cols], height, narrow, labelWidth, cardWidth: cw, cardHeight: cardH, cols, cards, labels, separators, edges: routed };
+    }
+
+    global.PrerequisiteChain = { NO_TERM, SIZE, walk, collect, edgesWithin, termLabel, bands, order, layout, rounded, simplify };
 }(typeof window === 'undefined' ? globalThis : window));
