@@ -78,7 +78,7 @@
     function issuesFor(id) {
         const out = [], r = state.review || {};
         (r.cycles || []).forEach(c => { if (c.map(Number).includes(Number(id))) out.push({ kind: 'Circular dependency', text: c.map(n => row(n)?.subject_code || n).join(' \u2192 ') }); });
-        // In the CHED sample a course without a printed term is a neutral note (shown in the row), not a warning.
+        // In the CHED sample a course without a printed term is not a warning: its group says "Year level not specified" and its dialog "Term not specified".
         ['duplicates', 'sequencing', 'missing'].filter(key => !(key === 'missing' && state.sample)).forEach(key => (r[key] || []).forEach(e => {
             if (Number(e.subject_id) !== Number(id) && Number(e.required_subject_id) !== Number(id)) return;
             const label = { duplicates: 'Duplicate rule', sequencing: 'Sequencing conflict', missing: 'Missing placement' }[key];
@@ -87,6 +87,9 @@
         }));
         return out;
     }
+    // One column layout for every semester table (table-layout: fixed), so Code, Subject and Requires line up from table to table;
+    // the issues and actions columns are always reserved, with or without a warning.
+    const PR_COLUMNS = '<colgroup><col class="pr-col-code"><col class="pr-col-subject"><col class="pr-col-requires"><col class="pr-col-issues"><col class="pr-col-actions"></colgroup>';
     function renderRules() {
         const q = $('ruleSearch').value.trim().toLowerCase(), year = $('yearFilter').value, term = $('semesterFilter').value, configured = $('stateFilter').value;
         const rows = ui.searchRecords(state.placements, q, p => [p.subject_code, p.subject_title]).filter(p => (!year || p.year_level === year) && (!term || p.semester === term) && (!configured || (rules(p.subject_id).length > 0) === (configured === 'with')));
@@ -95,10 +98,10 @@
         if (!rows.length) { $('ruleCards').innerHTML = '<div class="csms-empty"><i class="fa-solid fa-diagram-project" aria-hidden="true"></i><strong>No subjects match the selected context and filters.</strong></div>'; return; }
         let html = '';
         groupView.group(rows).years.forEach((semesters, yearKey) => semesters.forEach((bucket, semesterKey) => {
-            html += '<div class="csms-term"><header><strong>' + esc(groupView.yearLabel(yearKey) || 'Year level not specified') + ' \u00b7 ' + esc(semesterKey || 'Semester not specified') + '</strong><span class="csms-term__count">' + bucket.rows.length + (bucket.rows.length === 1 ? ' subject' : ' subjects') + '</span></header><div class="csms-table-scroll"><table class="csms-ctable pr-table"><thead><tr><th class="csms-ctable__code" scope="col">Code</th><th scope="col">Subject</th><th scope="col">Requires</th><th class="csms-ctable__action" scope="col"><span class="sr-only">Issues</span></th><th class="csms-ctable__action" scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>';
+            html += '<div class="csms-term"><header><strong>' + esc(groupView.yearLabel(yearKey) || 'Year level not specified') + ' \u00b7 ' + esc(semesterKey || 'Semester not specified') + '</strong><span class="csms-term__count">' + bucket.rows.length + (bucket.rows.length === 1 ? ' subject' : ' subjects') + '</span></header><div class="csms-table-scroll"><table class="csms-ctable pr-table">' + PR_COLUMNS + '<thead><tr><th class="csms-ctable__code" scope="col">Code</th><th scope="col">Subject</th><th scope="col">Requires</th><th class="csms-ctable__action" scope="col"><span class="sr-only">Issues</span></th><th class="csms-ctable__action" scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>';
             bucket.rows.forEach(p => {
                 const id = Number(p.subject_id), edges = rules(id), issues = issuesFor(id);
-                html += '<tr class="csms-row-click" tabindex="0" data-row="' + id + '" aria-haspopup="dialog" aria-label="' + (manage ? 'Edit' : 'View') + ' prerequisite rule for ' + esc(p.subject_code) + '"><td class="csms-ctable__code csms-code-cell">' + codeText(p) + '</td><td>' + esc(p.subject_title) + '</td><td>' + (edges.length ? edges.map(e => codeText(row(e.required_subject_id)) || esc(e.required_subject_id)).join(', ') : '<span class="pr-muted">\u2013</span>') + '</td><td class="csms-ctable__action">' + (issues.length ? '<button type="button" class="csms-warn" data-warn="' + id + '" aria-label="' + issues.length + (issues.length === 1 ? ' issue' : ' issues') + ' for ' + esc(p.subject_code) + '" title="' + issues.length + (issues.length === 1 ? ' issue' : ' issues') + '"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></button>' : (state.sample && (!p.year_level || !p.semester) ? '<span class="pr-term-note">Term not specified in the CHED sample</span>' : '')) + '</td><td class="csms-ctable__action"><button type="button" class="csms-rowmenu" data-menu="' + id + '" aria-haspopup="menu" aria-label="Actions for ' + esc(p.subject_code) + '"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button></td></tr>';
+                html += '<tr class="csms-row-click" tabindex="0" data-row="' + id + '" aria-haspopup="dialog" aria-label="' + (manage ? 'Edit' : 'View') + ' prerequisite rule for ' + esc(p.subject_code) + '"><td class="csms-ctable__code csms-code-cell">' + codeText(p) + '</td><td>' + esc(p.subject_title) + '</td><td>' + (edges.length ? edges.map(e => codeText(row(e.required_subject_id)) || esc(e.required_subject_id)).join(', ') : '<span class="pr-muted">\u2013</span>') + '</td><td class="csms-ctable__action">' + (issues.length ? '<button type="button" class="csms-warn" data-warn="' + id + '" aria-label="' + issues.length + (issues.length === 1 ? ' issue' : ' issues') + ' for ' + esc(p.subject_code) + '" title="' + issues.length + (issues.length === 1 ? ' issue' : ' issues') + '"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></button>' : '') + '</td><td class="csms-ctable__action"><button type="button" class="csms-rowmenu" data-menu="' + id + '" aria-haspopup="menu" aria-label="Actions for ' + esc(p.subject_code) + '"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button></td></tr>';
             });
             html += '</tbody></table></div></div>';
         }));

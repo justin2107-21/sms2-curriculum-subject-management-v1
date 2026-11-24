@@ -48,7 +48,6 @@
 .pr-badge { color:#64748b; background:#f0f4f9; border-radius:4px; padding:5px 8px; font-size:var(--csms-text-xs, .75rem); }
 .pr-link { border:0; background:none; color:#315894; padding:6px 8px; font:inherit; font-size:12px; cursor:pointer; }
 .pr-danger { color:#b74f50; }
-.pr-term-note { font-size: 12px; color: var(--csms-text-secondary, #4b5563); white-space: nowrap; }
 .pr-muted { color:var(--csms-text-muted, #4b5563); font-size:12px; line-height:1.6; }
 .pr-empty { text-align:center; color:var(--csms-text-muted, #4b5563); padding:55px 20px; font-size:13px; }
 .pr-modal-body { padding:20px 24px; }
@@ -77,8 +76,16 @@
 
 /* Slice 2: grouped rules table */
 .pr-table td { vertical-align:middle; }
-.pr-table .csms-ctable__action { width:1%; white-space:nowrap; text-align:right; }
+.pr-table .csms-ctable__action { white-space:nowrap; text-align:right; }
 .pr-table .csms-ctable__code { white-space:normal; }
+/* Every semester table uses the same column widths (the colgroup in renderRules), so Code, Subject and Requires line up across tables;
+   the issues and actions columns are always reserved (32px buttons plus cell padding). */
+.pr-table { table-layout:fixed; }
+.pr-table .pr-col-code { width:9rem; }
+.pr-table .pr-col-requires { width:24%; }
+.pr-table .pr-col-issues { width:3rem; }
+.pr-table .pr-col-actions { width:3.5rem; }
+.pr-table td { overflow-wrap:anywhere; }
 #ruleCards .csms-empty { margin:0; }
 @media (max-width:700px) { .pr-table { min-width:34rem; } }
 #existingRequired { margin-bottom:12px; }
