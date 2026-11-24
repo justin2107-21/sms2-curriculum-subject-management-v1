@@ -11,7 +11,7 @@
 
 /* Slice 1: shared chrome (tabs, filter row, panel) as on Subject Mapping */
 .electives-content .mapping-context-bar + .csms-tabs { margin-top: 16px; }
-.electives-content > .mapping-workspace-shell > .csms-panel { padding-top: 17px; }
+.electives-content > .mapping-workspace-shell > .csms-panel { padding-top: var(--csms-tabs-gap, 16px); }
 .electives-content > .mapping-workspace-shell > .csms-empty { margin-top: 17px; }
 .mapping-workspace-header .csms-chip { align-self: center; }
 

@@ -227,7 +227,7 @@
   .academic-modal-body .record-detail-grid,.academic-modal-body .form-grid { grid-template-columns:1fr; }
 }
 /* Curriculum Map tab: one filter row in the Builder's spacing. */
-#mappingPanelMap.csms-panel { padding-top: 16px; }
+#mappingPanelMap.csms-panel { padding-top: var(--csms-tabs-gap, 16px); }
 @media (max-width: 600px) {
   .csms-ctable__kind { display: none; }
   .csms-ctable__code { width: 5.5rem; }
@@ -309,7 +309,7 @@
 .outcome-zero i { color: #475569; margin-right: 6px; }
 .csms-page-table .csms-ctable--outcomes tbody td { height: 48px; padding-top: 4px; padding-bottom: 4px; vertical-align: middle; line-height: 1.35; }
 .csms-page-table .csms-ctable--outcomes thead th { height: 34px; padding-top: 4px; padding-bottom: 4px; }
-#mappingPanelOutcomes.csms-panel { padding-top: 14px; }
+#mappingPanelOutcomes.csms-panel { padding-top: var(--csms-tabs-gap, 16px); }
 .outcome-zero .primary-action-button { min-height: 32px; padding-top: 0; padding-bottom: 0; }
 .csms-ctable--outcomes .csms-ctable__code { white-space: nowrap; width: 5.5rem; }
 .csms-ctable--outcomes tr.is-selected { background: #eef3fc; }

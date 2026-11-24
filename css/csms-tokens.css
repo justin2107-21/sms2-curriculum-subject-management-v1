@@ -86,6 +86,7 @@
   --csms-icon-lg: 20px;
   --csms-focus: #2563eb;                             /* keyboard focus ring (3:1+ on white and light greys) */
   --csms-icon-xl: 28px;
+  --csms-tabs-gap: 16px;                             /* space between a row of tabs and the toolbar or bar of the panel below */
   --csms-page-gutter: 24px;                          /* left/right inset of every page header and content block */                              /* empty-state / illustration icons */
 
   /* Layers */
