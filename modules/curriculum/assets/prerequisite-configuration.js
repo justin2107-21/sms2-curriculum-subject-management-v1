@@ -43,13 +43,9 @@
     const dialogs = {}; ['details', 'editor', 'remove', 'warn'].forEach(name => dialogs[name] = ui.createModal($(name + 'Modal')));
     function options(id, values, label) { const old = $(id).value; $(id).innerHTML = '<option value="">' + label + '</option>' + values.map(v => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join(''); if (values.includes(old)) $(id).value = old; }
     // Show or hide every write control for the current version state (inline display: a class rule must not override it).
+    // The CHED reference needs no notice here: the "Reference - CHED sample" chip beside Change in the context bar says it.
     function applyVersionState() {
         ['addRequirementButton', 'detailsEdit', 'detailsRemove', 'warnEdit'].forEach(id => { const el = $(id); if (el) { el.hidden = !manage; el.style.display = manage ? '' : 'none'; } });
-        const banner = $('prSampleBanner');
-        if (banner) {
-            banner.hidden = !state.sample;
-            banner.innerHTML = state.sample ? '<p><strong>' + esc(state.sample) + '</strong></p><p>Read-only reference: prerequisites are shown as printed and cannot be changed. Courses without a printed term show a note, not a warning.</p>' : '';
-        }
     }
     async function load() {
         const request = ++state.request, version = $('versionId').value;
