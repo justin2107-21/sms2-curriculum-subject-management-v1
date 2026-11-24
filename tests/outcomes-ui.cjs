@@ -31,13 +31,13 @@ const url='http://localhost/modules/curriculum/pages/subject_mapping.php?program
     const h=harness({url});await h.settle();
     function tab(id){h.el('mappingWorkspaceTabs').handlers.click({target:{closest:()=>({id})}});}
     tab('mappingTabReview');check(h.context.window.location.search.includes('tab=review'),'tab click persists URL');
-    check(!h.el('mappingPanelTrace').hidden&&h.el('mappingPanelOutcomes').hidden,'tab visibility and selected state switch');
-    const traceUrl=String(h.context.window.location);
+    check(!h.el('mappingPanelReview').hidden&&h.el('mappingPanelOutcomes').hidden,'tab visibility and selected state switch');
+    const reviewUrl=String(h.context.window.location);
     h.context.window.location=new URL(url);await h.windowEvents.popstate();await h.settle();
     check(!h.el('mappingPanelOutcomes').hidden&&h.el('mappingVersionFilter').value==='3','Back restores outcome tab and context');
-    h.context.window.location=new URL(traceUrl);await h.windowEvents.popstate();await h.settle();
-    check(!h.el('mappingPanelTrace').hidden,'Forward restores trace tab');
-    const newTab=harness({url:traceUrl});await newTab.settle();check(!newTab.el('mappingPanelTrace').hidden,'new page instance preserves URL state');
+    h.context.window.location=new URL(reviewUrl);await h.windowEvents.popstate();await h.settle();
+    check(!h.el('mappingPanelReview').hidden,'Forward restores review tab');
+    const newTab=harness({url:reviewUrl});await newTab.settle();check(!newTab.el('mappingPanelReview').hidden,'new page instance preserves URL state');
     const invalidTab=harness({url:url.replace('tab=outcomes','tab=forged')});await invalidTab.settle();check(!invalidTab.el('mappingPanelMap').hidden,'unknown tab safely defaults to Map');
     const plain=harness({url:'http://localhost/subject_mapping.php'});await plain.settle();check(!plain.el('mappingPanelMap').hidden,'ordinary sidebar entry defaults to Map');
     for(const bad of [url.replace('program_id=1','program_id=9'),url.replace('curriculum_id=2','curriculum_id=9')]) {
@@ -53,21 +53,49 @@ const url='http://localhost/modules/curriculum/pages/subject_mapping.php?program
     tab('mappingTabOutcomes');await h.settle();
     h.el('outcomeSearch').value='nonexistent';h.el('outcomeSearch').handlers.input();check(h.el('outcomeMatrix').innerHTML.includes('No outcomes match'),'search filters real rendered list');
     h.el('outcomeSearch').value='IT01';h.el('outcomeSearch').handlers.input();check(h.el('outcomeMatrix').innerHTML.includes('IT01'),'code search restores matching row');
-    h.el('outcomeCoverage').value='mapped';h.el('outcomeCoverage').handlers.change();check(!h.el('outcomeMatrix').innerHTML.includes('data-outcome-open'),'coverage filters correctly');
-    h.el('outcomeCoverage').value='';h.el('outcomeCoverage').handlers.change();
+    // Graduate Outcomes status pills: one per status, each with the count of rows that match the search; a click filters the table.
+    const pills=page=>Object.fromEntries([...page.el('outcomeChips').innerHTML.matchAll(/<button[^>]*class="outcome-chip( is-active)?"[^>]*data-outcome-filter="(\w+)"[^>]*aria-pressed="(\w+)"[^>]*>([^<]*?) <span class="outcome-chip__n">(\d+)<\/span><\/button>/g)].map(m=>[m[2],{active:Boolean(m[1])&&m[3]==='true',label:m[4],n:Number(m[5])}]));
+    const pill=(page,key)=>page.click('outcomeChips','[data-outcome-filter]',{outcomeFilter:key});
+    let p=pills(h);
+    check(Object.keys(p).join()==='all,mapped,incomplete,unmapped,not_assessed','status pills for All and each coverage status');
+    check(['All','Mapped','Incomplete','Unmapped','Not assessed'].every((label,i)=>Object.values(p)[i].label===label),'status pills carry the status labels');
+    check(p.all.n===1&&p.not_assessed.n===1&&p.mapped.n===0&&p.incomplete.n===0&&p.unmapped.n===0,'status pill counts match the recorded statuses');
+    check(p.all.active&&Object.values(p).filter(x=>x.active).length===1,'All pill is the one active pill by default');
+    h.el('outcomeSearch').value='nonexistent';h.el('outcomeSearch').handlers.input();check(pills(h).all.n===0&&pills(h).not_assessed.n===0,'status pill counts follow the search');
+    h.el('outcomeSearch').value='IT01';h.el('outcomeSearch').handlers.input();
+    pill(h,'mapped');check(!h.el('outcomeMatrix').innerHTML.includes('data-outcome-open')&&h.el('outcomeMatrix').innerHTML.includes('No outcomes match'),'Mapped pill filters correctly');
+    check(pills(h).mapped.active&&!pills(h).all.active,'clicked pill becomes the active pill');
+    pill(h,'not_assessed');check(h.el('outcomeMatrix').innerHTML.includes('data-outcome-open="1"'),'Not assessed pill shows the not-assessed row');
+    pill(h,'all');check(pills(h).all.active&&h.el('outcomeMatrix').innerHTML.includes('data-outcome-open="1"'),'All pill restores every row');
     check(!h.el('outcomeMatrix').innerHTML.includes('<form'),'list has no expanded edit forms');
-    h.click('outcomeMatrix','[data-outcome-open]',{outcomeOpen:1});check(h.el('outcomeDetail').innerHTML.includes('data-outcome-add="1"'),'Manage opens outcome-owned form');
-    const add={dataset:{outcomeAdd:'1'},matches:selector=>selector==='[data-outcome-add]'};
-    await h.el('outcomeDetail').handlers.submit({preventDefault(){},target:{closest:()=>add}});
-    check(h.posted.at(-1).action==='add'&&h.posted.at(-1).outcome_id==='1'&&h.posted.at(-1).curriculum_version_id==='3','mapping form retains mutation action and context');
-    check(h.toasts.at(-1).type==='success','successful mutation reports feedback');
+    // View links dialog for an editable BCP version: coverage can be marked complete or incomplete.
+    check(/<button[^>]*data-outcome-open="1"[^>]*>View links<\/button>/.test(h.el('outcomeMatrix').innerHTML),'each row has a View links action');
+    h.click('outcomeMatrix','[data-outcome-open]',{outcomeOpen:1});
+    check(!h.el('outcomeViewModal').hidden&&h.el('outcomeViewModalTitle').textContent.startsWith('IT01'),'View links opens the outcome dialog');
+    check(h.el('outcomeDetail').innerHTML.includes('data-outcome-assess="1"')&&h.el('outcomeDetail').innerHTML.includes('Mark Coverage Complete')&&h.el('outcomeDetail').innerHTML.includes('Mark Coverage Incomplete'),'editable version: Mark Coverage Complete/Incomplete present');
     const assess={dataset:{outcomeAssess:'1'},matches:()=>false};
     await h.el('outcomeDetail').handlers.submit({preventDefault(){},submitter:{value:'complete'},target:{closest:()=>assess}});
+    check(h.posted.at(-1).action==='assess'&&h.posted.at(-1).outcome_id==='1'&&h.posted.at(-1).curriculum_version_id==='3','assessment form retains mutation action and context');
     check(h.posted.at(-1).assessment_state==='complete','coverage submitter state preserved');
+    check(h.toasts.at(-1).type==='success','successful mutation reports feedback');
     h.ui.postForm=async()=>{throw new Error('Rejected by server');};
-    await h.el('outcomeDetail').handlers.submit({preventDefault(){},target:{closest:()=>add}});
-    check(add.error==='Rejected by server','failure stays in form, no fake success');
+    await h.el('outcomeDetail').handlers.submit({preventDefault(){},submitter:{value:'incomplete'},target:{closest:()=>assess}});
+    check(assess.error==='Rejected by server','failure stays in form, no fake success');
     const canceled=harness({url,confirm:false});await canceled.settle();await canceled.click('outcomeDetail','[data-outcome-remove]',{outcomeRemove:1});check(canceled.posted.length===0,'remove requires confirmation');
+    // View links dialog for the CHED reference (read-only sample): no write controls, sample wording instead of "Not assessed".
+    const chedWorkspace={context:{version_id:3,version_label:'CHED CMO 25 s.2015 sample',program_code:'BSIT',curriculum_name:'Information Technology',editable:false},sample:{label:'CHED CMO 25 s.2015 sample'},
+        outcomes:[{id:1,outcome_code:'IT01',outcome_text:'Apply knowledge of computing',document_code:'CMO 25',source_section:'Section 6.3',printed_page:8,pdf_page_index:8,coverage_status:'not_assessed',mapping_count:1}],
+        placements:[{placement_id:101,subject_code:'S1',subject_title:'Subject 1'}],mappings:[{id:9,outcome_id:1,placement_id:101,subject_code:'S1',subject_title:'Subject 1',mapping_origin:'manual',rationale:'CHED sample'}],limitations:{}};
+    const ched=harness({url,fetch:(endpoint,params)=>endpoint==='outcomes'&&params.action==='workspace'?chedWorkspace:undefined});await ched.settle();
+    check(pills(ched).not_assessed.label==='No assessment data'&&pills(ched).not_assessed.n===1&&pills(ched).all.n===1,'CHED reference: not-assessed pill reads No assessment data, with its count');
+    check(ched.el('outcomeMatrix').innerHTML.includes('No assessment data - CHED sample'),'CHED reference: row status reads No assessment data - CHED sample');
+    ched.click('outcomeMatrix','[data-outcome-open]',{outcomeOpen:1});
+    const chedDetail=ched.el('outcomeDetail').innerHTML;
+    check(!ched.el('outcomeViewModal').hidden&&chedDetail.includes('S1 / Subject 1'),'CHED reference: View links opens with the linked subjects');
+    check(!chedDetail.includes('<form')&&!chedDetail.includes('Mark Coverage')&&!chedDetail.includes('data-outcome-assess')&&!chedDetail.includes('data-outcome-remove')&&!chedDetail.includes('data-outcome-map')&&!chedDetail.includes('<textarea'),'CHED reference: View links has no write controls');
+    check(chedDetail.includes('No assessment data - CHED sample')&&ched.el('outcomeDetailsStatus').innerHTML.includes('No assessment data - CHED sample'),'CHED reference: View links reads No assessment data - CHED sample');
+    await ched.el('outcomeDetail').handlers.submit({preventDefault(){},submitter:{value:'complete'},target:{closest:()=>({dataset:{outcomeAssess:'1'},matches:()=>false})}});
+    check(ched.posted.length===0,'CHED reference: a forged assessment submit posts nothing');
     const stale=harness({url});await stale.settle();stale.ui.fetchJson=async()=>{throw new Error('Outcome request failed');};
     stale.el('mappingWorkspaceTabs').handlers.click({target:{closest:()=>({id:'mappingTabOutcomes'})}});await stale.settle();
     stale.el('outcomeSearch').value='IT01';stale.el('outcomeSearch').handlers.input();
@@ -75,7 +103,7 @@ const url='http://localhost/modules/curriculum/pages/subject_mapping.php?program
     const P=h.context.window.OutcomesPresentation;
     const outcome={id:1,outcome_code:'IT01',outcome_text:'<script>"official" & full long text</script>'.repeat(25),coverage_status:'not_assessed',mapping_count:1,document_title:'<source>',source_key:'key',document_code:'CMO',issuing_authority:'CHED',source_section:'6.3',printed_page:8,pdf_page_index:8,source_sha256:'a'.repeat(64)};
     const data={context:{editable:true},outcomes:[outcome],placements:[],mappings:[],limitations:{truth:'<unverified>'}};
-    check(!P.outcomeList([outcome],false).includes('<script>')&&P.outcomeList([outcome],false).includes('&lt;script&gt;'),'official text escaped without truncation');
+    check(!P.outcomeTable([outcome],null,false).includes('<script>')&&P.outcomeTable([outcome],null,false).includes('&lt;script&gt;'),'official text escaped without truncation');
     check(P.sources(data).includes('a'.repeat(64))&&P.sources(data).includes('Printed page')&&P.sources(data).includes('<td>8</td>')&&P.sources(data).includes('&lt;source&gt;'),'source fingerprint pages and escaped title accessible');
     check(!P.outcomeDetail(data,1,false).includes('<form'),'view-only outcome has no mutations');
     data.context.editable=false;check(!P.outcomeDetail(data,1,true).includes('<form'),'lifecycle restriction overrides mapping permission');
