@@ -107,7 +107,6 @@ try {
     // Pages: 403s by role.
     $pages = ['admin/users.php' => ['sa' => 200, 'ad' => 200, 'st' => 403, 'of' => 403, 'fa' => 403],
         'admin/permissions.php' => ['sa' => 200, 'ad' => 403, 'st' => 403, 'of' => 403, 'fa' => 403],
-        'admin/settings.php' => ['sa' => 200, 'ad' => 403, 'st' => 403, 'of' => 403, 'fa' => 403],
         'admin/audit_logs.php' => ['sa' => 200, 'ad' => 200, 'st' => 403, 'of' => 403, 'fa' => 403],
         'modules/curriculum/pages/subject_equivalency.php' => ['sa' => 200, 'ad' => 200, 'st' => 200, 'of' => 200, 'fa' => 403],
         'modules/curriculum/pages/curriculum_export.php' => ['sa' => 200, 'ad' => 200, 'st' => 200, 'of' => 200, 'fa' => 403],
@@ -196,7 +195,7 @@ try {
     $expect(403, $admin->req('shared/student_actions.php?action=get&id=1'), 'student.* refused for Admin');
 
     // Sidebar visibility per role: exactly these links in the System section and the gated curriculum items.
-    $links = ['users.php', 'permissions.php', 'audit_logs.php', 'settings.php', 'subject_history', 'curriculum_export.php', 'grade_weighting_setup.php', 'electives_manager.php', 'prerequisite_configuration.php', 'program_centric_assignment.php'];
+    $links = ['users.php', 'permissions.php', 'audit_logs.php', 'subject_history', 'curriculum_export.php', 'grade_weighting_setup.php', 'electives_manager.php', 'prerequisite_configuration.php', 'program_centric_assignment.php'];
     $visible = ['sa' => $links,
         'ad' => ['users.php', 'audit_logs.php', 'subject_history', 'curriculum_export.php', 'grade_weighting_setup.php', 'electives_manager.php', 'prerequisite_configuration.php', 'program_centric_assignment.php'],
         'st' => ['subject_history', 'curriculum_export.php', 'grade_weighting_setup.php', 'electives_manager.php', 'prerequisite_configuration.php', 'program_centric_assignment.php'],

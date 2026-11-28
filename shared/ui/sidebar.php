@@ -36,7 +36,6 @@ if (!function_exists('ui_sidebar')) {
             ['Users', $appRoot . 'admin/users.php', 'people', 'users', 'user.manage'],
             ['Permissions', $appRoot . 'admin/permissions.php', 'person-lock', 'permissions', 'rbac.manage'],
             ['Audit Logs', $appRoot . 'admin/audit_logs.php', 'journal-text', 'audit', 'audit.view'],
-            ['System Settings', $appRoot . 'admin/settings.php', 'sliders', 'system-settings', 'settings.view'],
             ['Account Settings', $appRoot . 'dashboard/account.php', 'gear', 'settings', 'account.view'],
         ];
 

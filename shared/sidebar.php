@@ -34,7 +34,6 @@ $sidebarSetup = [
     ['Users', $APP_ROOT . 'admin/users.php', 'fa-users', ['users'], 'user.manage', false],
     ['Permissions', $APP_ROOT . 'admin/permissions.php', 'fa-user-shield', ['permissions'], 'rbac.manage', false],
     ['Audit Logs', $APP_ROOT . 'admin/audit_logs.php', 'fa-clipboard-list', ['audit'], 'audit.view', false],
-    ['System Settings', $APP_ROOT . 'admin/settings.php', 'fa-sliders', ['system-settings'], 'settings.view', false],
     ['Account Settings', $APP_ROOT . 'dashboard/account.php', 'fa-gear', ['settings'], 'account.view', false],
 ];
 $sidebarSections = [
