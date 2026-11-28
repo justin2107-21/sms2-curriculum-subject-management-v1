@@ -32,45 +32,114 @@
 #equivalencyRows td:nth-child(4) { min-width: 12rem; }
 .equivalency-reason { display: -webkit-box; max-width: 22rem; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
 
-/* Dialog: about 1000 px wide, 90vh high; the footer stays visible while the body scrolls only when the screen is shorter than the content. */
-.equivalency-dialog { max-width: min(1000px, 92vw); width: 92vw; max-height: 90vh; }
-.equivalency-dialog .confirmation-body { padding: 10px 20px 2px; }
-.equivalency-dialog .modal-header { padding: 8px 16px; }
-.equivalency-dialog .modal-header h2 { font-size: 18px; margin: 0; }
-.equivalency-dialog .modal-actions { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--csms-border, #dfe4ee); padding-top: 8px; padding-bottom: 8px; z-index: 2; }
-@media (max-height: 800px) { .equivalency-dialog { max-height: 96vh; } }
-.equivalency-pickers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 8px; }
-.equivalency-pickers .form-field { margin: 0; }
-.equivalency-pickers label { display: block; margin-bottom: 4px; }
+/* Record / edit / view dialog. Header and close button are the shared modal classes; the section cards use the class names and look of
+   the "Where used" and Subject Offering History dialogs (their page stylesheets are scoped to those dialogs). Everything here is scoped
+   to this one dialog. Header and footer are fixed and only the body scrolls, so the footer never covers a field. */
+#equivalencyDialog .equivalency-dialog { display: flex; flex-direction: column; width: min(900px, 100%); max-width: 900px; max-height: 85vh; max-height: 85dvh; overflow: hidden; }
+#equivalencyDialog .equivalency-dialog:focus { outline: 0; }
+#equivalencyDialog .modal-header { min-height: 0; padding: 8px 16px; }
+#equivalencyDialog .modal-header h2 { font-size: 18px; margin: 0; }
+#equivalencyDialog .equivalency-form { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; margin: 0; }
+#equivalencyDialog .equivalency-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 12px; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 12px 18px; color: var(--csms-text, #1f2937); font-size: 14px; line-height: 1.45; }
+#equivalencyDialog .equivalency-body > * { flex: none; margin-top: 0; margin-bottom: 0; }
+#equivalencyDialog .modal-actions { flex: none; flex-wrap: wrap; margin: 0; padding: 10px 18px; background: #fff; border-top: 1px solid var(--csms-border, #dfe4ee); }
+
+#equivalencyDialog .usage-section { background: #fff; border: 1px solid var(--csms-border, #dfe4ee); border-radius: var(--csms-radius-surface, 12px); }
+#equivalencyDialog .usage-section__head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 40px; padding: 4px 12px; background: var(--csms-navy-50, #e4eafa); border-radius: 11px 11px 0 0; }
+#equivalencyDialog .usage-section__head h3 { margin: 0; color: var(--csms-navy, #1a3a8c); font-family: inherit; font-size: var(--csms-text-sm, .875rem); font-weight: 700; letter-spacing: 0; line-height: 1.3; }
+#equivalencyDialog .usage-count { margin-left: auto; background: #fff; }
+/* Both info icons sit near the left edge, so their tooltips open to the right. */
+#equivalencyDialog .csms-info { margin-left: 0; }
+#equivalencyDialog .csms-info__tip { left: 0; right: auto; width: min(20rem, 66vw); }
+
+/* 1. Subjects: numbered A and B side by side; a chosen subject is a chip in place of its search box. */
+.equivalency-pickers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 10px 12px 12px; }
+.equivalency-picker { min-width: 0; }
+.equivalency-picker > label { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-weight: 600; }
+.equivalency-step { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--csms-navy, #1a3a8c); color: #fff; font-size: 12px; font-weight: 700; }
+.equivalency-picker .record-autocomplete { display: block; }
+.equivalency-picker .record-autocomplete input[type="search"] { box-sizing: border-box; width: 100%; padding: 0 42px 0 10px; border: 1px solid var(--csms-border-strong, #cbd5e1); border-radius: 8px; font: inherit; font-size: 14px; }
+.equivalency-picker .record-autocomplete.is-selected input[type="search"] { display: none; }
+.equivalency-selected { display: block; box-sizing: border-box; min-height: 36px; padding: 7px 46px 7px 10px; background: var(--csms-surface-muted, #f4f6fb); border: 1px solid var(--csms-border-strong, #cbd5e1); border-radius: 8px; overflow-wrap: anywhere; }
+/* The shared clear button grows to 44px on touch and small screens; the chip grows with it. */
+@media (max-width: 600px), (pointer: coarse) { .equivalency-selected { min-height: 44px; padding-top: 11px; padding-bottom: 11px; } }
+.equivalency-picker .record-autocomplete.is-locked .record-autocomplete-clear { display: none; }
+.equivalency-picker .record-autocomplete.is-locked .equivalency-selected { padding-right: 10px; }
 .equivalency-hint { display: block; color: var(--csms-text-secondary, #374151); font-size: 13px; }
-.equivalency-notice { margin: 0 0 8px; padding: 8px 12px; background: var(--csms-surface-muted, #f4f6fb); border: 1px solid var(--csms-border, #dfe4ee); border-radius: var(--csms-radius-md, 8px); color: var(--csms-text, #1f2937); font-size: 14px; }
-.equivalency-dialog .equivalency-summary { margin: 0 0 14px; padding: 0; grid-template-columns: 8rem minmax(0, 1fr); gap: 4px 16px; }
-.equivalency-dialog .equivalency-subjects { margin: 0 0 14px; font-size: 14px; color: var(--csms-text, #1f2937); }
-.equivalency-subjects .csms-ctable__code { margin-right: 4px; }
+.equivalency-hint:empty { display: none; }
+.equivalency-field-error { display: block; margin-top: 4px; color: #8a1c1c; font-size: 13px; font-weight: 600; }
+.equivalency-notice { padding: 8px 12px; background: var(--csms-surface-muted, #f4f6fb); border: 1px solid var(--csms-border, #dfe4ee); border-radius: var(--csms-radius-md, 8px); color: var(--csms-text, #1f2937); font-size: 14px; }
+#equivalencyDialog .equivalency-summary { padding: 0; grid-template-columns: 8rem minmax(0, 1fr); gap: 4px 16px; }
 
-/* Evidence table: compact 8px 12px cells at 14px; headers carry the subject code in blue with the title under it. */
-.equivalency-evidence { font-size: 14px; }
-.csms-ctable.equivalency-evidence thead th { padding: 6px 12px; font-size: 12px; font-weight: 600; vertical-align: bottom; }
-.equivalency-evidence thead th .csms-sub { display: block; font-weight: 400; }
-.csms-ctable.equivalency-evidence th[scope="row"] { color: var(--csms-text-secondary, #374151); font-size: 12px; font-weight: 600; white-space: nowrap; text-align: left; padding: 7px 12px; border-top: 1px solid var(--csms-border, #dfe4ee); vertical-align: top; }
-.equivalency-evidence td { padding: 7px 12px; vertical-align: top; }
-.equivalency-evidence th:first-child { width: 8.5rem; }
-.equivalency-evidence th:last-child, .equivalency-evidence td:last-child { width: 8rem; white-space: nowrap; }
-.equivalency-evidence .equivalency-used { font-size: 13px; white-space: nowrap; }
-.equivalency-evidence .csms-sub { display: block; }
-.equivalency-evidence .equivalency-long { display: -webkit-box; max-width: 22rem; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow-wrap: anywhere; }
-.equivalency-list { margin: 0; padding-left: 1.1rem; }
-.equivalency-list li + li { margin-top: 2px; }
-.equivalency-warning-row td { background: #fff7e0; color: #7a4a00; border-top: 1px solid #f0d98a; }
-#comparisonResult { margin-top: 2px; }
-#comparisonEmpty, #comparisonLoading { padding: 16px; }
+/* 2. Compare: result counts, advisory, evidence table. */
+.equivalency-empty-line { padding: 8px 12px; border: 1px dashed var(--csms-border-strong, #cbd5e1); border-radius: 8px; color: var(--csms-text-secondary, #374151); text-align: center; }
+.equivalency-state { margin: 0; padding: 12px; color: var(--csms-text-secondary, #374151); }
+.equivalency-state--error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #8a1c1c; }
+.equivalency-result-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 6px 12px; border-bottom: 1px solid var(--csms-border, #dfe4ee); }
+.equivalency-advisory { display: flex; gap: 8px; padding: 6px 12px; background: #fff7e0; border-bottom: 1px solid #f0d98a; color: #7a4a00; font-size: 13px; }
+.equivalency-advisory > i { margin-top: 3px; }
+.equivalency-advisory > div { min-width: 0; }
+.equivalency-advisory__text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
+.equivalency-advisory__text.is-open { display: block; }
+#equivalencyDialog .equivalency-advisory .csms-link { font-size: 13px; }
+.csms-ctable.equivalency-evidence { width: 100%; table-layout: fixed; font-size: 14px; }
+.csms-ctable.equivalency-evidence thead th { padding: 6px 10px; font-size: 12px; font-weight: 600; text-align: left; vertical-align: bottom; overflow-wrap: anywhere; }
+.csms-ctable.equivalency-evidence thead th:first-child, .csms-ctable.equivalency-evidence thead th:last-child { width: 8.75rem; }
+/* A very long code may wrap in the header and the chip instead of widening the dialog. */
+.equivalency-evidence thead span.csms-ctable__code, .equivalency-selected strong.csms-ctable__code { white-space: normal; overflow-wrap: anywhere; }
+.csms-ctable.equivalency-evidence th[scope="row"] { padding: 7px 10px; border-top: 1px solid var(--csms-border, #dfe4ee); color: var(--csms-text-secondary, #374151); font-size: 12px; font-weight: 600; text-align: left; vertical-align: top; }
+.csms-ctable.equivalency-evidence td { padding: 7px 10px; vertical-align: top; overflow-wrap: anywhere; }
+.csms-ctable.equivalency-evidence tr.is-differs > * { background: #fff7e0; }
+.csms-ctable.equivalency-evidence tr.is-same > * { padding-top: 4px; padding-bottom: 4px; color: var(--csms-text-muted, #4b5563); font-size: 13px; }
+.csms-ctable.equivalency-evidence tr.is-same > th { font-size: 12px; }
+.equivalency-evidence .csms-sub { display: block; color: var(--csms-text-muted, #4b5563); font-size: 12px; }
+.equivalency-evidence .equivalency-long { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow-wrap: anywhere; }
+.equivalency-list { margin: 0; padding: 0; list-style: none; }
+.equivalency-list li + li { margin-top: 3px; }
+#equivalencyDialog .equivalency-list-toggle { font-size: 13px; }
+.equivalency-scope-note { margin: 0; padding: 6px 12px; border-top: 1px solid var(--csms-border, #dfe4ee); color: var(--csms-text-secondary, #374151); font-size: 13px; }
 
-/* Decision (about a third) and Reason (about two thirds) on one row. */
-.equivalency-decision-row { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; align-items: start; margin-top: 6px; }
-.equivalency-decision-row .form-field { margin: 0; min-width: 0; }
-.equivalency-decision-row textarea { width: 100%; box-sizing: border-box; resize: vertical; }
-.equivalency-field-error { color: #8a1c1c; font-weight: 600; }
-@media (max-width: 720px) { .equivalency-pickers, .equivalency-decision-row { grid-template-columns: 1fr; } }
+/* 3. Decision: real radio buttons drawn as large options, then the reason. */
+.equivalency-decision { padding: 10px 12px 12px; }
+.equivalency-changed { margin: 0 0 8px; color: #7a4a00; font-size: 13px; font-weight: 600; }
+.equivalency-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.equivalency-options legend { margin-bottom: 4px; padding: 0; font-weight: 600; }
+.equivalency-options strong, .equivalency-reason-label strong { color: #dc2626; }
+.equivalency-option { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--csms-border-strong, #cbd5e1); border-radius: 8px; font-weight: 600; cursor: pointer; }
+.equivalency-option:hover { background: var(--csms-surface-muted, #f4f6fb); }
+.equivalency-option input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--csms-navy, #1a3a8c); }
+.equivalency-option:has(input:checked) { background: var(--csms-navy-50, #e4eafa); border-color: var(--csms-navy, #1a3a8c); box-shadow: inset 0 0 0 1px var(--csms-navy, #1a3a8c); }
+.equivalency-option:focus-within { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: 1px; }
+.equivalency-reason-field { margin-top: 8px; }
+.equivalency-reason-label { display: flex; align-items: center; gap: 2px; font-weight: 600; }
+#equivalencyDialog .equivalency-reason-field textarea { display: block; box-sizing: border-box; width: 100%; min-height: 76px; padding: 8px 10px; border: 1px solid var(--csms-border-strong, #cbd5e1); border-radius: 8px; font: inherit; font-size: 14px; resize: vertical; }
+#equivalencyDialog .equivalency-reason-field textarea[aria-invalid="true"] { border-color: #8a1c1c; }
+.equivalency-reason-meta { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; color: var(--csms-text-muted, #4b5563); }
+.equivalency-reason-meta small { font-size: 13px; }
+#equivalencyReasonCounter { margin-left: auto; white-space: nowrap; }
+
+/* Footer confirmation before a typed reason is thrown away: it takes the buttons' place. */
+.equivalency-discard { display: flex; flex-wrap: wrap; flex: 1 1 100%; align-items: center; justify-content: flex-end; gap: 8px; }
+.equivalency-discard > span { margin-right: auto; color: var(--csms-text, #1f2937); font-size: 14px; font-weight: 600; }
+#equivalencyDialog .modal-actions.is-confirming > :not(.equivalency-discard) { display: none; }
+
+@media (max-width: 700px) {
+  #equivalencyDialog .equivalency-body { padding: 10px; }
+  .equivalency-pickers, .equivalency-options { grid-template-columns: 1fr; }
+  /* Cancel and Review with CIMF share a row; the main action has its own full-width row. */
+  #equivalencyDialog .modal-actions { flex-direction: row; padding: 8px 10px; }
+  #equivalencyDialog .modal-actions > button { flex: 1 1 40%; width: auto; }
+  #equivalencyDialog .modal-actions > .primary-action-button { flex-basis: 100%; }
+  #equivalencyDialog .equivalency-discard button { width: auto; }
+  /* Each evidence row stacks as Field, Subject A, Subject B, Result. The header cells stay for screen readers. */
+  .csms-ctable.equivalency-evidence, .equivalency-evidence tbody, .equivalency-evidence tbody tr, .csms-ctable.equivalency-evidence tbody tr > * { display: block; }
+  .equivalency-evidence thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .equivalency-evidence tbody tr { padding: 6px 0; border-top: 1px solid var(--csms-border, #dfe4ee); }
+  .equivalency-evidence tbody tr:first-child { border-top: 0; }
+  .equivalency-evidence tbody tr.is-differs { background: #fff7e0; }
+  .csms-ctable.equivalency-evidence tbody tr > * { border: 0; padding: 2px 10px; }
+  .equivalency-evidence tbody td::before { display: block; content: attr(data-label); color: var(--csms-text-secondary, #374151); font-size: 12px; font-weight: 600; }
+}
 
 /* "Review with CIMF" keeps the dialog open and shows the advice beside it: the panel goes above the dialog and the dialog
    moves left of the panel (the panel is 420px wide by default). */
@@ -80,4 +149,3 @@ body.equivalency-cimf-beside #equivalencyDialog { justify-content: flex-start; p
 
 /* The table scrolls inside its wrapper; the wrapper is the containing block so the screen-reader-only header cell cannot widen the page. */
 #equivalencyTableWrap { position: relative; }
-@media (max-width: 1100px) { .equivalency-evidence .equivalency-used { white-space: normal; } }

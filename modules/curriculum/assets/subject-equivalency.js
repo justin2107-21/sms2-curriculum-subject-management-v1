@@ -22,6 +22,9 @@
     };
     const state = { records: new Map(), request: 0, abort: null, compareRequest: 0, loaded: false, filterOptionsLoaded: false, programs: new Map(), reviewerLabel: '', reviewerReady: true,
         mode: 'create', record: null, comparison: null, archiveId: null,
+        // adopted: the picked pair already had a record (subjects stay changeable). authored / touched: what the user entered or left.
+        adopted: false, authored: { decision: false, reason: false }, touched: { decision: false, reason: false }, baselineReason: '',
+        picks: { A: null, B: null }, shownPair: '', saving: false, cimfBusy: false, opener: null, openedAs: 'create', confirmReturn: null,
         view: { search: '', decision_status: '', status: 'active', academic_program_id: '', reviewed_by: '', reviewed_from: '', reviewed_to: '', range: '', reason: '', sort: 'reviewed_at', direction: 'desc', page: 1, per_page: 20 } };
 
     const dialogElement = $('equivalencyDialog');
@@ -29,7 +32,10 @@
     const archiveDialog = ui.createModal($('equivalencyArchiveDialog'));
     const form = $('equivalencyForm');
     const decisionFields = $('equivalencyDecisionFields');
-    const decisionSelect = $('equivalencyDecision');
+    const decisionGroup = $('equivalencyDecision');
+    const decisionRadios = Array.from(decisionGroup.querySelectorAll('input[type="radio"]'));
+    const dialogPanel = dialogElement.querySelector('.modal-dialog');
+    const cimfButton = $('equivalencyCimf');
     const reasonInput = $('equivalencyReasonText');
     const saveButton = $('equivalencySave');
 
@@ -269,11 +275,11 @@
                 const payload = await ui.fetchJson(endpoint, { action: 'subject_search', search: query });
                 const total = Number(payload.pagination?.total_records || 0);
                 $('subject' + side + 'Hint').textContent = total > (payload.subjects || []).length ? 'Showing the first 20 of ' + total + ' matches. Keep typing to narrow.' : '';
-                return (payload.subjects || []).filter(subject => String(subject.id) !== String(pickers[other]?.getSelectedId() || ''));
+                return payload.subjects || [];
             },
             getId: subject => subject.id,
             format: subject => ({ label: subject.subject_code + ' — ' + subject.subject_title, code: subject.subject_code, title: subject.subject_title }),
-            onSelect: pickersChanged, onClear: pickersChanged
+            onSelect: subject => subjectPicked(side, other, subject), onClear: () => subjectCleared(side)
         };
     }
     // Reviewed-by picker: server-side search, at most 20 users, two characters minimum.
@@ -288,8 +294,57 @@
     });
     pickers.A = ui.createAutocomplete(pickerOptions('A'));
     pickers.B = ui.createAutocomplete(pickerOptions('B'));
-    function setPicker(side, id, code, title) { pickers[side]?.setSelected({ id, subject_code: code, subject_title: title }, false); }
-    function pickersChanged() { if (state.mode !== 'create') return; state.record = null; loadComparison(); }
+    function setPicker(side, id, code, title) { state.picks[side] = { subject_code: code, subject_title: title }; pickers[side]?.setSelected({ id, subject_code: code, subject_title: title }, false); }
+    function pickMessage(side, text) { $('subject' + side + 'Message').textContent = text; $('subject' + side + 'Message').hidden = !text; }
+    const subjectsLocked = () => !(state.mode === 'create' || state.adopted);
+    // A chosen subject shows as a chip in place of its search box; the box returns when the chip is cleared.
+    function chipMarkup(subject) { return '<strong class="csms-ctable__code csms-code-cell">' + esc(subject.subject_code) + '</strong> <span class="equivalency-selected__title">' + esc(subject.subject_title) + '</span>'; }
+    function renderPicks() {
+        let chosen = 0;
+        ['A', 'B'].forEach(side => {
+            const subject = $('subject' + side + 'Select').value ? state.picks[side] : null;
+            if (subject) chosen += 1;
+            $('subject' + side + 'Chip').hidden = !subject;
+            $('subject' + side + 'Chip').innerHTML = subject ? chipMarkup(subject) : '';
+            $('subject' + side + 'Pick').classList.toggle('is-selected', Boolean(subject));
+            $('subject' + side + 'Pick').classList.toggle('is-locked', subjectsLocked());
+        });
+        $('equivalencySubjectsTitle').textContent = subjectsLocked() ? 'Subjects' : 'Choose subjects';
+        $('equivalencySubjectsCount').textContent = chosen + ' of 2 chosen';
+        $('equivalencySubjectsCount').hidden = subjectsLocked();
+        $('comparisonEmptyText').textContent = chosen === 1 ? 'Pick the second subject.' : 'Pick two subjects to compare.';
+    }
+    function subjectPicked(side, other, subject) {
+        if (String(subject.id) === $('subject' + other + 'Select').value) {
+            pickers[side].clear(false);
+            pickersChanged();
+            pickMessage(side, 'Already chosen as Subject ' + other + '. Pick a different subject.');
+            $('subject' + side + 'Search').focus();
+            return;
+        }
+        state.picks[side] = subject;
+        pickMessage('A', ''); pickMessage('B', '');
+        $('subject' + side + 'Hint').textContent = '';
+        pickersChanged();
+        // The chip replaces the search box, so focus moves on: to the other empty box, or to this chip's clear button.
+        const next = $('subject' + other + 'Select').value ? $('subject' + side + 'Pick').querySelector('[data-autocomplete-clear]') : $('subject' + other + 'Search');
+        next?.focus();
+    }
+    function subjectCleared(side) { state.picks[side] = null; pickMessage(side, ''); pickersChanged(); }
+    function pickersChanged() {
+        if (subjectsLocked()) return;
+        if (state.adopted) {
+            // Leaving an existing record: values that came from it are dropped; the user's own entries stay.
+            state.adopted = false; state.mode = 'create'; state.baselineReason = '';
+            $('equivalencyRecordId').value = '';
+            if (!state.authored.decision) setDecision('');
+            if (!state.authored.reason) reasonInput.value = '';
+            updateCounter();
+        }
+        state.record = null;
+        ui.clearFormError(form);
+        loadComparison();
+    }
 
     // ---------- evidence table: 5 rows ----------
     const hasValue = value => value !== null && value !== undefined && String(value).trim() !== '';
@@ -300,9 +355,18 @@
         if (total === null && lecture === null && laboratory === null) return notRecorded;
         return (total === null ? 'Not recorded' : esc(total)) + ' · Lec ' + (lecture === null ? '—' : esc(lecture)) + ' · Lab ' + (laboratory === null ? '—' : esc(laboratory));
     }
-    function marker(same) {
-        if (same === null) return '<span class="csms-sub">Not comparable</span>';
-        return same ? '<span class="csms-chip csms-chip--inactive">Same</span>' : '<span class="csms-chip csms-chip--type">Differs</span>';
+    const RESULTS = { same: ['Same', 'csms-chip--inactive'], differs: ['Differs', 'csms-chip--type'], none: ['Not comparable', 'csms-chip--type-unset'] };
+    const resultOf = same => same === null ? 'none' : (same ? 'same' : 'differs');
+    function marker(result) { return RESULTS[result] ? '<span class="csms-chip ' + RESULTS[result][1] + '">' + RESULTS[result][0] + '</span>' : '—'; }
+    // Lists show two items; the button opens the rest in place. total can exceed the loaded items (the endpoint caps prerequisite rows).
+    function shortList(items, total) {
+        const unlisted = total - items.length;
+        const markup = items.map((item, index) => '<li' + (index > 1 ? ' class="equivalency-extra" hidden' : '') + '>' + item + '</li>').join('');
+        const expandable = items.length > 2;
+        const tail = unlisted > 0 ? '<li class="csms-sub' + (expandable ? ' equivalency-extra" hidden>' : '">') + '+' + unlisted + ' more not listed here</li>' : '';
+        const label = '+' + (total - 2) + ' more';
+        return '<ul class="equivalency-list">' + markup + tail + '</ul>' +
+            (expandable ? '<button type="button" class="csms-link equivalency-list-toggle" aria-expanded="false" data-more="' + label + '">' + label + '</button>' : '');
     }
     function prerequisiteState(prerequisites, usage) {
         return { placed: Number(usage?.summary?.placements || 0) > 0, rows: prerequisites?.rows || [], total: Number(prerequisites?.total || 0) };
@@ -310,83 +374,115 @@
     function prerequisiteCell(item) {
         if (!item.placed) return '<span class="csms-sub">Not placed</span>';
         if (!item.total) return '<span class="csms-sub">None in placed curricula</span>';
-        const shown = item.rows.map(row => '<li><strong class="csms-ctable__code csms-code-cell">' + esc(row.subject_code) + '</strong> ' + esc(row.subject_title) +
-            '<span class="csms-sub">' + esc(row.requirement_type) + ' · ' + esc(row.versions) + '</span></li>').join('');
-        const more = item.total > item.rows.length ? '<li class="csms-sub">+' + (item.total - item.rows.length) + ' more</li>' : '';
-        return '<ul class="equivalency-list">' + shown + more + '</ul>';
+        return shortList(item.rows.map(row => '<strong class="csms-ctable__code csms-code-cell">' + esc(row.subject_code) + '</strong> ' + esc(row.subject_title) +
+            '<span class="csms-sub">' + esc(row.requirement_type) + ' · ' + esc(row.versions) + '</span>'), item.total);
     }
     function prerequisiteKey(item) { return item.rows.map(row => row.requirement_type + ':' + row.subject_code).join('|') + '#' + item.total; }
     function usedIn(summary) {
         const s = summary || {};
-        return plural(Number(s.placements || 0), 'placement', 'placements') + ' · ' + plural(Number(s.programs || 0), 'program', 'programs') + ' · ' +
-            plural(Number(s.curricula || 0), 'curriculum', 'curricula') + ' · ' + plural(Number(s.curriculum_versions || 0), 'version', 'versions');
+        const items = [plural(Number(s.placements || 0), 'placement', 'placements'), plural(Number(s.programs || 0), 'program', 'programs'),
+            plural(Number(s.curricula || 0), 'curriculum', 'curricula'), plural(Number(s.curriculum_versions || 0), 'version', 'versions')].map(esc);
+        return shortList(items, items.length);
     }
     function renderComparison(payload) {
         const a = payload.subject_a, b = payload.subject_b;
-        const head = subject => '<span class="csms-ctable__code csms-code-cell">' + esc(subject.subject_code) + '</span><span class="csms-sub">' + esc(subject.subject_title) + '</span>';
-        $('evidenceHeadA').innerHTML = head(a);
-        $('evidenceHeadB').innerHTML = head(b);
+        const head = (side, subject) => 'Subject ' + side + ' <span class="csms-ctable__code csms-code-cell">' + esc(subject.subject_code) + '</span>';
+        $('evidenceHeadA').innerHTML = head('A', a);
+        $('evidenceHeadB').innerHTML = head('B', b);
         const status = (payload.differences || []).find(row => row.field === 'status') || {};
-        const describe = value => hasValue(value) ? '<span class="equivalency-long">' + esc(value) + '</span>' : notRecorded;
+        const describe = value => hasValue(value) ? '<span class="equivalency-long" title="' + esc(value) + '">' + esc(value) + '</span>' : notRecorded;
         const statusText = value => hasValue(value) ? esc(String(value).charAt(0).toUpperCase() + String(value).slice(1)) : notRecorded;
         const unitsA = unitsParts(a), unitsB = unitsParts(b);
         const pa = prerequisiteState(payload.prerequisites?.subject_a, payload.usage?.subject_a), pb = prerequisiteState(payload.prerequisites?.subject_b, payload.usage?.subject_b);
         const rows = [
-            ['Description', describe(a.description), describe(b.description), marker(hasValue(a.description) && hasValue(b.description) ? String(a.description).trim() === String(b.description).trim() : null)],
-            ['Units', unitsCell(a), unitsCell(b), marker(unitsA[0] !== null && unitsB[0] !== null ? unitsA.join('|') === unitsB.join('|') : null)],
-            ['Technical status', statusText(a.status), statusText(b.status), marker(!status.result || status.result === 'not_available' ? null : status.result === 'same')],
-            ['Prerequisites', prerequisiteCell(pa), prerequisiteCell(pb), marker(pa.placed && pb.placed ? prerequisiteKey(pa) === prerequisiteKey(pb) : null)],
-            ['Used in', '<span class="equivalency-used">' + esc(usedIn(payload.usage?.subject_a?.summary)) + '</span>', '<span class="equivalency-used">' + esc(usedIn(payload.usage?.subject_b?.summary)) + '</span>', '—']
+            ['Description', describe(a.description), describe(b.description), resultOf(hasValue(a.description) && hasValue(b.description) ? String(a.description).trim() === String(b.description).trim() : null)],
+            ['Units', unitsCell(a), unitsCell(b), resultOf(unitsA[0] !== null && unitsB[0] !== null ? unitsA.join('|') === unitsB.join('|') : null)],
+            ['Technical status', statusText(a.status), statusText(b.status), resultOf(!status.result || status.result === 'not_available' ? null : status.result === 'same')],
+            ['Prerequisites', prerequisiteCell(pa), prerequisiteCell(pb), resultOf(pa.placed && pb.placed ? prerequisiteKey(pa) === prerequisiteKey(pb) : null)],
+            ['Used in', usedIn(payload.usage?.subject_a?.summary), usedIn(payload.usage?.subject_b?.summary), '']
         ];
-        let markup = rows.map(([label, left, right, mark]) => '<tr><th scope="row">' + esc(label) + '</th><td>' + left + '</td><td>' + right + '</td><td>' + mark + '</td></tr>').join('');
+        const cell = (label, value) => '<td data-label="' + label + '">' + value + '</td>';
+        $('comparisonRows').innerHTML = rows.map(([label, left, right, result]) => '<tr' + (result ? ' class="is-' + result + '"' : '') + '><th scope="row">' + esc(label) + '</th>' +
+            cell('Subject A', left) + cell('Subject B', right) + cell('Result', marker(result)) + '</tr>').join('');
+        // "Used in" is shown but not compared, so it is not counted.
+        const compared = rows.filter(row => row[3]);
+        const count = key => compared.filter(row => row[3] === key).length;
+        $('comparisonBar').innerHTML = [['same', 'same', 'same'], ['differs', 'differs', 'differ'], ['none', 'not comparable', 'not comparable']]
+            .filter(([key]) => count(key)).map(([key, one, many]) => '<span class="csms-chip ' + RESULTS[key][1] + '">' + count(key) + ' ' + (count(key) === 1 ? one : many) + '</span>').join('<span aria-hidden="true">·</span>');
+        $('comparisonCount').textContent = rows.length + ' fields';
+        $('comparisonNoEvidence').hidden = count('none') !== compared.length;
         // Soft, advisory warning (never blocks): one subject is a prerequisite / corequisite of the other in a version the reader may see.
         const warnings = (payload.requirement_links || []).map(link => {
             const requiredIsA = String(link.required_subject_id) === String(a.id);
             const required = requiredIsA ? a : b, subject = requiredIsA ? b : a;
             return esc(required.subject_code) + ' is a ' + esc(link.requirement_type) + ' of ' + esc(subject.subject_code) + ' in ' + esc(link.versions) + '; equivalence is unlikely. Advisory only.';
         });
-        if (warnings.length) markup += '<tr class="equivalency-warning-row"><td colspan="4"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ' + warnings.join('<br>') + '</td></tr>';
-        $('comparisonRows').innerHTML = markup;
+        $('comparisonAdvisory').hidden = !warnings.length;
+        $('comparisonAdvisoryText').innerHTML = warnings.join('<br>');
         const hidden = Number(payload.usage?.subject_a?.summary?.hidden_placements || 0) + Number(payload.usage?.subject_b?.summary?.hidden_placements || 0);
         $('comparisonScopeNote').hidden = !(payload.scope_restricted && hidden > 0);
         $('comparisonScopeNote').textContent = hidden + (hidden === 1 ? ' draft or unapproved placement is' : ' draft or unapproved placements are') + ' hidden for your role.';
     }
+    // The advisory is clamped to two lines; "Show more" appears only when text is actually cut off.
+    function setAdvisoryOpen(open) {
+        $('comparisonAdvisoryText').classList.toggle('is-open', open);
+        $('comparisonAdvisoryMore').setAttribute('aria-expanded', open ? 'true' : 'false');
+        $('comparisonAdvisoryMore').textContent = open ? 'Show less' : 'Show more';
+    }
+    function fitAdvisory() {
+        setAdvisoryOpen(false);
+        const text = $('comparisonAdvisoryText');
+        $('comparisonAdvisoryMore').hidden = $('comparisonAdvisory').hidden || text.scrollHeight <= text.clientHeight + 1;
+    }
     function showComparisonState(which) {
         $('comparisonEmpty').hidden = which !== 'empty';
+        $('comparisonCard').hidden = which === 'empty';
         $('comparisonLoading').hidden = which !== 'loading';
+        $('comparisonError').hidden = which !== 'error';
         $('comparisonResult').hidden = which !== 'result';
+        $('comparisonCount').hidden = which !== 'result';
     }
     async function loadComparison() {
         const a = $('subjectASelect').value, b = $('subjectBSelect').value;
-        state.comparison = null;
-        $('equivalencyCimf').disabled = true;
-        setNotice('');
-        updateSave();
-        if (!a || !b || a === b) { showComparisonState('empty'); applyMode(); return; }
+        // Every call retires the previous request, so a late answer never shows evidence for subjects no longer chosen.
         const request = ++state.compareRequest;
+        state.comparison = null;
+        $('equivalencyChanged').hidden = true;
+        setNotice('');
+        if (!a || !b || a === b) { showComparisonState('empty'); applyMode(); return; }
         showComparisonState('loading');
+        applyMode();
         try {
             const payload = await ui.fetchJson(endpoint, { action: 'compare', subject_a_id: a, subject_b_id: b });
             if (request !== state.compareRequest) return;
             state.comparison = payload;
             renderComparison(payload);
             showComparisonState('result');
-            $('equivalencyCimf').disabled = !window.CSMSCIMF;
+            fitAdvisory();
+            const pair = a + ':' + b;
+            $('equivalencyChanged').hidden = !(state.shownPair && state.shownPair !== pair && (state.authored.decision || hasTypedReason()));
+            state.shownPair = pair;
             const existing = payload.existing_equivalency;
+            let notice = '';
             if (state.mode === 'create' && existing) {
-                // The pair already has a record: open it instead of creating a duplicate.
+                // The pair already has a record: open it instead of creating a duplicate. What the user already entered is kept.
+                const ownEntry = state.authored.decision || hasTypedReason();
+                state.adopted = true;
                 state.record = existing;
                 state.mode = existing.archived_at || !canManage ? 'view' : 'edit';
-                fillDecision(existing);
-                setNotice(existing.archived_at
+                if (ownEntry) $('equivalencyRecordId').value = existing.id;
+                else fillDecision(existing);
+                notice = existing.archived_at
                     ? 'This pair has an archived decision. Restore it to change the decision.'
-                    : 'This pair already has a decision (' + decisionLabel(existing.decision_status) + ', ' + dateTime(existing.reviewed_at) + '). You are editing that record.');
+                    : 'This pair already has a decision (' + decisionLabel(existing.decision_status) + ', ' + dateTime(existing.reviewed_at) + '). You are editing that record.' + (ownEntry ? ' Saving replaces it with your entries.' : '');
             }
+            if (notice) setNotice(notice);
             applyMode();
         } catch (error) {
             if (request !== state.compareRequest) return;
-            showComparisonState('empty');
-            ui.showFormError(form, error.message);
+            $('comparisonErrorText').textContent = error.message;
+            showComparisonState('error');
+            applyMode();
         }
     }
 
@@ -399,14 +495,30 @@
         return '';
     }
     function showReasonError(message) { $('equivalencyReasonError').textContent = message; $('equivalencyReasonError').hidden = !message; reasonInput.setAttribute('aria-invalid', message ? 'true' : 'false'); }
+    function showDecisionError(message) { $('equivalencyDecisionError').textContent = message; $('equivalencyDecisionError').hidden = !message; decisionRadios.forEach(radio => radio.setAttribute('aria-invalid', message ? 'true' : 'false')); }
+    const decisionValue = () => decisionRadios.find(radio => radio.checked)?.value || '';
+    function setDecision(value) { decisionRadios.forEach(radio => { radio.checked = radio.value === value; }); }
+    const decisionStop = () => decisionRadios.find(radio => radio.checked) || decisionRadios[0];
+    const hasTypedReason = () => state.authored.reason && reasonInput.value.trim() !== '' && reasonInput.value.trim() !== state.baselineReason;
     function updateCounter() { $('equivalencyReasonCount').textContent = String(reasonInput.value.trim().length); }
-    function updateSave() { if (saveButton) saveButton.disabled = !state.comparison || !['create', 'edit'].includes(state.mode); }
+    // Save: evidence loaded for two subjects, a decision and a valid reason. CIMF: evidence loaded and the panel available.
+    function updateActions() {
+        const complete = Boolean(decisionValue()) && !reasonProblem();
+        if (saveButton && !state.saving) saveButton.disabled = !state.comparison || !['create', 'edit'].includes(state.mode) || !complete;
+        $('equivalencyDecisionState').textContent = complete ? 'Complete' : 'Incomplete';
+        cimfButton.disabled = state.cimfBusy || state.saving || !state.comparison || !window.CSMSCIMF;
+    }
     function fillDecision(record) {
         $('equivalencyRecordId').value = record ? record.id : '';
-        decisionSelect.value = record && DECISIONS[record.decision_status] ? record.decision_status : '';
+        setDecision(record && DECISIONS[record.decision_status] ? record.decision_status : '');
         reasonInput.value = record?.remarks || '';
+        state.baselineReason = reasonInput.value.trim();
+        state.authored = { decision: false, reason: false };
+        state.touched = { decision: false, reason: false };
         updateCounter();
+        showDecisionError('');
         showReasonError('');
+        updateActions();
     }
     function renderViewDetails(record) {
         const reason = String(record?.remarks || '').trim();
@@ -422,11 +534,6 @@
     function applyMode() {
         const mode = state.mode, record = state.record;
         $('equivalencyDialogTitle').textContent = { create: 'Record decision', edit: 'Edit decision', view: 'Equivalency decision' }[mode];
-        // Pickers only when recording; an existing pair is shown as plain text.
-        $('equivalencyPickers').hidden = mode !== 'create';
-        const lines = $('equivalencySubjectLines');
-        lines.hidden = mode === 'create' || !record;
-        if (record) lines.innerHTML = '<span><strong class="csms-ctable__code csms-code-cell">' + esc(record.subject_a_code) + '</strong> ' + esc(record.subject_a_title) + '</span><span class="csms-sub"> and </span><span><strong class="csms-ctable__code csms-code-cell">' + esc(record.subject_b_code) + '</strong> ' + esc(record.subject_b_title) + '</span>';
         decisionFields.hidden = mode === 'view' || !canManage;
         $('equivalencyViewDetails').hidden = mode !== 'view' || !record;
         if (mode === 'view') renderViewDetails(record);
@@ -437,19 +544,26 @@
         if ($('equivalencyArchive')) $('equivalencyArchive').hidden = !(mode === 'view' && active);
         if ($('equivalencyRestore')) $('equivalencyRestore').hidden = !(record && record.archived_at);
         if (mode === 'edit' && record && !String(record.remarks || '').trim()) setNotice('This record has no reason yet. Add one to save the decision.');
-        updateSave();
+        renderPicks();
+        updateActions();
     }
     function openDialog(mode, record) {
         if (mode !== 'view' && !canManage) mode = 'view';
+        state.opener = document.activeElement;
+        state.openedAs = mode;
         state.mode = mode;
         state.record = record || null;
         state.comparison = null;
+        state.adopted = false;
+        state.shownPair = '';
+        state.picks = { A: null, B: null };
         ui.clearFormError(form);
         setNotice('');
+        hideDiscard();
         fillDecision(record || null);
         pickers.A?.clear(false);
         pickers.B?.clear(false);
-        ['A', 'B'].forEach(side => { $('subject' + side + 'Hint').textContent = ''; });
+        ['A', 'B'].forEach(side => { $('subject' + side + 'Hint').textContent = ''; pickMessage(side, ''); });
         if (record) {
             setPicker('A', record.subject_id, record.subject_a_code, record.subject_a_title);
             setPicker('B', record.equivalent_subject_id, record.subject_b_code, record.subject_b_title);
@@ -457,16 +571,87 @@
         applyMode();
         showComparisonState('empty');
         dialog.open();
+        $('equivalencyBody').scrollTop = 0;
+        // Queued after the shared dialog's own first-element focus.
+        requestAnimationFrame(() => {
+            if (state.openedAs === 'create') $('subjectASearch').focus();
+            else if (state.openedAs === 'edit') decisionStop().focus();
+            else $('equivalencyCancel').focus();
+        });
         loadComparison();
     }
 
+    // ---------- closing: X, Cancel, backdrop and Escape share one path ----------
+    function hideDiscard() { $('equivalencyDiscard').hidden = true; $('equivalencyActions').classList.remove('is-confirming'); }
+    function closeDialog() {
+        hideDiscard();
+        setCimfBeside(false);
+        state.compareRequest += 1;
+        dialog.close();
+        // The opening "Record decision" button may be hidden by now (the empty state goes after the first save): use the header one.
+        if (state.openedAs === 'create') {
+            const usable = state.opener && state.opener !== document.body && state.opener.isConnected && state.opener.getClientRects().length;
+            (usable ? state.opener : $('recordDecisionButton'))?.focus();
+        }
+    }
+    function requestClose() {
+        if (state.saving) return;
+        if (!$('equivalencyDiscard').hidden) { keepEditing(); return; }
+        if (hasTypedReason()) {
+            state.confirmReturn = document.activeElement;
+            $('equivalencyDiscard').hidden = false;
+            $('equivalencyActions').classList.add('is-confirming');
+            $('equivalencyKeepEditing').focus();
+            return;
+        }
+        closeDialog();
+    }
+    function keepEditing() {
+        hideDiscard();
+        const back = state.confirmReturn;
+        (back && dialogPanel.contains(back) && back.getClientRects().length ? back : reasonInput).focus();
+    }
+    function tabStops() {
+        return Array.from(dialogPanel.querySelectorAll('button, input, textarea, select, a[href], [tabindex]')).filter(item => {
+            if (item.disabled || item.tabIndex < 0 || !item.getClientRects().length) return false;
+            // A radio group is one tab stop: the checked radio, or the first one.
+            return item.type !== 'radio' || item === decisionStop();
+        });
+    }
+    // Handled on the dialog box, so it runs before the shared dialog's handler (which would close without the confirmation).
+    function dialogKeys(event) {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            requestClose();
+            return;
+        }
+        if (event.key !== 'Tab') return;
+        event.stopPropagation();
+        const stops = tabStops();
+        if (!stops.length) { event.preventDefault(); dialogPanel.focus(); return; }
+        const first = stops[0], last = stops[stops.length - 1], active = document.activeElement;
+        if (event.shiftKey && (active === first || active === dialogPanel)) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && active === last) { event.preventDefault(); first.focus(); }
+    }
+
+    // While saving: the form is inert, the dialog cannot be closed and a second submit is ignored.
+    function setSaving(on) {
+        state.saving = on;
+        $('equivalencyBody').inert = on;
+        dialogElement.querySelectorAll('button[data-equivalency-close]').forEach(button => { button.disabled = on; });
+        ui.setFormSubmitting(form, on, 'Saving…');
+        updateActions();
+    }
     async function submitDecision(event) {
         event.preventDefault();
-        if (!canManage || !['create', 'edit'].includes(state.mode)) return;
+        if (state.saving || !canManage || !state.comparison || !['create', 'edit'].includes(state.mode)) return;
         ui.clearFormError(form);
-        if (!decisionSelect.value) { ui.showFormError(form, 'Select a decision.'); decisionSelect.focus(); return; }
+        state.touched = { decision: true, reason: true };
         const problem = reasonProblem();
+        showDecisionError(decisionValue() ? '' : 'Select a decision.');
         showReasonError(problem);
+        if (!decisionValue()) { decisionStop().focus(); return; }
         if (problem) { reasonInput.focus(); return; }
         const data = new FormData();
         const isUpdate = state.mode === 'edit' && state.record;
@@ -474,19 +659,20 @@
         if (isUpdate) data.set('id', state.record.id);
         data.set('subject_a_id', $('subjectASelect').value);
         data.set('subject_b_id', $('subjectBSelect').value);
-        data.set('decision_status', decisionSelect.value);
+        data.set('decision_status', decisionValue());
         data.set('remarks', reasonInput.value.trim());
-        ui.setFormSubmitting(form, true, 'Saving…');
+        hideDiscard();
+        setSaving(true);
+        dialogPanel.focus();
         try {
             const payload = await ui.postForm(endpoint, data);
-            dialog.close();
+            setSaving(false);
+            closeDialog();
             ui.showToast(payload.message, isUpdate ? 'updated' : 'success');
             await loadRecords();
         } catch (error) {
+            setSaving(false);
             ui.showFormError(form, error.message);
-        } finally {
-            ui.setFormSubmitting(form, false);
-            updateSave();
         }
     }
     async function postAction(action, id) {
@@ -511,25 +697,62 @@
     const cimfPanel = $('csmsCimfPanel');
     function setCimfBeside(on) { document.body.classList.toggle('equivalency-cimf-beside', Boolean(on)); }
     if (cimfPanel) new MutationObserver(() => { if (cimfPanel.hidden) setCimfBeside(false); }).observe(cimfPanel, { attributes: true, attributeFilter: ['hidden'] });
-    $('equivalencyCimf').addEventListener('click', () => {
-        if (!window.CSMSCIMF || !state.comparison) return;
+    // The panel disables its own action buttons while a request runs; the footer button mirrors that as its loading state.
+    const cimfActions = $('csmsCimfActions');
+    const cimfIdle = cimfButton.innerHTML;
+    function syncCimfBusy() {
+        const busy = Boolean(cimfActions?.querySelector('button:disabled'));
+        if (busy === state.cimfBusy) return;
+        state.cimfBusy = busy;
+        cimfButton.innerHTML = busy ? '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Reviewing…' : cimfIdle;
+        cimfButton.setAttribute('aria-busy', busy ? 'true' : 'false');
+        updateActions();
+    }
+    if (cimfActions) new MutationObserver(syncCimfBusy).observe(cimfActions, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled'] });
+    cimfButton.addEventListener('click', () => {
+        if (!window.CSMSCIMF || !state.comparison || state.cimfBusy) return;
         setCimfBeside(true);
         window.CSMSCIMF.updateContext?.();
         window.CSMSCIMF.open('review');
+        syncCimfBusy();
     });
-    dialogElement.querySelectorAll('[data-modal-close]').forEach(button => button.addEventListener('click', () => setCimfBeside(false)));
-    dialogElement.addEventListener('keydown', event => { if (event.key === 'Escape') setCimfBeside(false); });
 
     // ---------- events ----------
     form.addEventListener('submit', submitDecision);
-    reasonInput.addEventListener('input', () => { updateCounter(); if (!$('equivalencyReasonError').hidden) showReasonError(reasonProblem()); });
-    $('equivalencyEdit')?.addEventListener('click', () => { if (!state.record) return; state.mode = 'edit'; fillDecision(state.record); applyMode(); decisionSelect.focus(); });
+    reasonInput.addEventListener('input', () => { state.authored.reason = true; updateCounter(); if (state.touched.reason) showReasonError(reasonProblem()); updateActions(); });
+    // Validation messages wait until the user has left a field (or tried to save).
+    reasonInput.addEventListener('blur', event => {
+        if (dialogElement.hidden || state.saving || event.relatedTarget?.closest?.('[data-equivalency-close]')) return;
+        state.touched.reason = true;
+        showReasonError(reasonProblem());
+    });
+    decisionGroup.addEventListener('change', () => { state.authored.decision = true; showDecisionError(''); updateActions(); });
+    decisionGroup.addEventListener('focusout', event => {
+        if (dialogElement.hidden || state.saving || decisionGroup.contains(event.relatedTarget) || event.relatedTarget?.closest?.('[data-equivalency-close]')) return;
+        state.touched.decision = true;
+        showDecisionError(decisionValue() ? '' : 'Select a decision.');
+    });
+    dialogElement.querySelectorAll('[data-equivalency-close]').forEach(element => element.addEventListener('click', requestClose));
+    dialogPanel.addEventListener('keydown', dialogKeys);
+    $('equivalencyKeepEditing').addEventListener('click', keepEditing);
+    $('equivalencyDiscardConfirm').addEventListener('click', closeDialog);
+    $('comparisonRetry').addEventListener('click', () => { dialogPanel.focus(); loadComparison(); });
+    $('comparisonAdvisoryMore').addEventListener('click', () => setAdvisoryOpen($('comparisonAdvisoryMore').getAttribute('aria-expanded') !== 'true'));
+    $('comparisonRows').addEventListener('click', event => {
+        const toggle = event.target.closest('.equivalency-list-toggle');
+        if (!toggle) return;
+        const open = toggle.getAttribute('aria-expanded') !== 'true';
+        toggle.previousElementSibling.querySelectorAll('.equivalency-extra').forEach(item => { item.hidden = !open; });
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        toggle.textContent = open ? 'Show less' : toggle.dataset.more;
+    });
+    $('equivalencyEdit')?.addEventListener('click', () => { if (!state.record) return; state.mode = 'edit'; fillDecision(state.record); applyMode(); decisionStop().focus(); });
     $('equivalencyRestore')?.addEventListener('click', () => { if (state.record) restore(state.record.id); });
     $('equivalencyArchive')?.addEventListener('click', () => { if (state.record) { state.archiveId = Number(state.record.id); archiveDialog?.open(); } });
     document.querySelectorAll('#recordDecisionButton, [data-record-decision]').forEach(button => button.addEventListener('click', () => openDialog('create', null)));
     $('equivalencyArchiveConfirm')?.addEventListener('click', async () => {
         if (!state.archiveId) return;
-        try { await postAction('archive', state.archiveId); archiveDialog.close(); dialog.close(); }
+        try { await postAction('archive', state.archiveId); archiveDialog.close(); if (!dialogElement.hidden) closeDialog(); }
         catch (error) { ui.showToast(error.message, 'error'); }
         state.archiveId = null;
     });

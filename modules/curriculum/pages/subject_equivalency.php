@@ -100,47 +100,70 @@ require __DIR__ . '/../../../shared/sidebar.php';
 </div>
 
 <div class="curriculum-modal" id="equivalencyDialog" hidden>
-  <div class="modal-backdrop" data-modal-close></div>
-  <section class="modal-dialog equivalency-dialog" role="dialog" aria-modal="true" aria-labelledby="equivalencyDialogTitle">
-    <div class="modal-header"><div><h2 id="equivalencyDialogTitle">Record decision</h2></div><button type="button" class="modal-close-button" data-modal-close aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
-    <form class="domain-form" id="equivalencyForm" novalidate>
-      <div class="confirmation-body">
+  <div class="modal-backdrop" data-equivalency-close></div>
+  <section class="modal-dialog equivalency-dialog" role="dialog" aria-modal="true" aria-labelledby="equivalencyDialogTitle" tabindex="-1">
+    <div class="modal-header"><div><h2 id="equivalencyDialogTitle">Record decision</h2></div><button type="button" class="modal-close-button" data-equivalency-close aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+    <form class="equivalency-form" id="equivalencyForm" novalidate>
+      <div class="modal-body equivalency-body" id="equivalencyBody">
         <div class="form-error" role="alert" hidden></div>
         <p class="equivalency-notice" id="equivalencyNotice" role="status" hidden></p>
         <input type="hidden" name="id" id="equivalencyRecordId"/>
         <dl class="csms-detail-list equivalency-summary" id="equivalencyViewDetails" hidden></dl>
-        <p class="equivalency-subjects" id="equivalencySubjectLines" hidden></p>
-        <div class="form-grid equivalency-pickers" id="equivalencyPickers">
-          <?php foreach (['A' => 'Subject A', 'B' => 'Subject B'] as $side => $label): ?>
-          <div class="form-field"><label for="subject<?= $side ?>Search"><span><?= $label ?></span></label>
-            <span class="record-autocomplete"><input type="search" id="subject<?= $side ?>Search" placeholder="Type at least 2 characters of a code or title" autocomplete="off"/><input type="hidden" name="subject_<?= strtolower($side) ?>_id" id="subject<?= $side ?>Select"/><button type="button" class="record-autocomplete-clear" data-autocomplete-clear aria-label="Clear <?= $label ?>" hidden><i class="fa-solid fa-xmark" aria-hidden="true"></i></button><span class="record-autocomplete-options" id="subject<?= $side ?>Options" role="listbox" aria-label="<?= $label ?> suggestions" hidden></span></span>
-            <small class="equivalency-hint" id="subject<?= $side ?>Hint"></small></div>
-          <?php endforeach; ?>
-        </div>
 
-        <div class="csms-empty" id="comparisonEmpty" role="status"><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i><strong>Choose two different subjects</strong><span>The stored evidence for both appears here side by side.</span></div>
-        <div class="csms-empty" id="comparisonLoading" role="status" hidden><i class="fa-solid fa-spinner" aria-hidden="true"></i><strong>Loading stored evidence…</strong></div>
-        <div id="comparisonResult" hidden>
-          <div class="csms-page-table table-scroll" tabindex="0" aria-label="Scrollable evidence comparison">
-            <table class="csms-ctable equivalency-evidence">
-              <thead><tr><th>Evidence <span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About the evidence" aria-describedby="evidenceInfoTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="evidenceInfoTip">Values come from the Subject Master and from curriculum versions. "Differs" and "Same" compare stored values only; there is no similarity score, and similar usage is not proof of equivalency.</span></span></th><th id="evidenceHeadA">Subject A</th><th id="evidenceHeadB">Subject B</th><th>Compared</th></tr></thead>
+        <section class="usage-section" aria-labelledby="equivalencySubjectsTitle">
+          <div class="usage-section__head"><h3 id="equivalencySubjectsTitle">Choose subjects</h3><span class="csms-chip csms-chip--type usage-count" id="equivalencySubjectsCount">0 of 2 chosen</span></div>
+          <div class="equivalency-pickers" id="equivalencyPickers">
+            <?php foreach (['A' => 1, 'B' => 2] as $side => $step): $label = 'Subject ' . $side; ?>
+            <div class="equivalency-picker">
+              <label for="subject<?= $side ?>Search"><span class="equivalency-step" aria-hidden="true"><?= $step ?></span><?= $label ?></label>
+              <span class="record-autocomplete" id="subject<?= $side ?>Pick"><input type="search" id="subject<?= $side ?>Search" placeholder="Search code or title" autocomplete="off" aria-describedby="subject<?= $side ?>Message subject<?= $side ?>Hint"/><input type="hidden" name="subject_<?= strtolower($side) ?>_id" id="subject<?= $side ?>Select"/><span class="equivalency-selected" id="subject<?= $side ?>Chip" hidden></span><button type="button" class="record-autocomplete-clear" data-autocomplete-clear aria-label="Clear <?= $label ?>" hidden><i class="fa-solid fa-xmark" aria-hidden="true"></i></button><span class="record-autocomplete-options" id="subject<?= $side ?>Options" role="listbox" aria-label="<?= $label ?> suggestions" hidden></span></span>
+              <small class="equivalency-field-error" id="subject<?= $side ?>Message" role="alert" hidden></small>
+              <small class="equivalency-hint" id="subject<?= $side ?>Hint"></small>
+            </div>
+            <?php endforeach; ?>
+          </div>
+        </section>
+
+        <p class="equivalency-empty-line" id="comparisonEmpty" role="status"><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i> <span id="comparisonEmptyText">Pick two subjects to compare.</span></p>
+        <section class="usage-section" id="comparisonCard" aria-labelledby="comparisonTitle" hidden>
+          <div class="usage-section__head"><h3 id="comparisonTitle">Compare</h3><span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About the evidence" aria-describedby="evidenceInfoTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="evidenceInfoTip">Values come from the Subject Master and from curriculum versions. "Differs" and "Same" compare stored values only; there is no similarity score, and similar usage is not proof of equivalency.</span></span><span class="csms-chip csms-chip--type usage-count" id="comparisonCount" hidden></span></div>
+          <p class="equivalency-state" id="comparisonLoading" role="status" hidden><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Loading stored evidence…</p>
+          <div class="equivalency-state equivalency-state--error" id="comparisonError" role="alert" hidden><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> <span id="comparisonErrorText"></span> <button type="button" class="button-muted" id="comparisonRetry">Retry</button></div>
+          <div id="comparisonResult" hidden>
+            <div class="equivalency-result-bar" id="comparisonBar"></div>
+            <div class="equivalency-advisory" id="comparisonAdvisory" hidden><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><div><div class="equivalency-advisory__text" id="comparisonAdvisoryText"></div><button type="button" class="csms-link" id="comparisonAdvisoryMore" aria-expanded="false" aria-controls="comparisonAdvisoryText" hidden>Show more</button></div></div>
+            <p class="equivalency-state" id="comparisonNoEvidence" hidden>No stored values to compare.</p>
+            <table class="csms-ctable equivalency-evidence" aria-labelledby="comparisonTitle">
+              <thead><tr><th scope="col">Field</th><th scope="col" id="evidenceHeadA">Subject A</th><th scope="col" id="evidenceHeadB">Subject B</th><th scope="col">Result</th></tr></thead>
               <tbody id="comparisonRows"></tbody>
             </table>
+            <p class="equivalency-scope-note" id="comparisonScopeNote" hidden></p>
           </div>
-          <p class="modal-context" id="comparisonScopeNote" hidden></p>
-        </div>
+        </section>
 
-        <div class="equivalency-decision-row" id="equivalencyDecisionFields" hidden>
-          <label class="form-field" for="equivalencyDecision"><span>Decision <strong>*</strong></span>
-            <select class="csms-select" name="decision_status" id="equivalencyDecision"><option value="">Select a decision</option><option value="equivalent">Equivalent</option><option value="not_equivalent">Not equivalent</option><option value="needs_review">Needs review</option></select></label>
-          <label class="form-field" for="equivalencyReasonText"><span>Reason <strong>*</strong></span>
-            <textarea name="remarks" id="equivalencyReasonText" rows="3" maxlength="<?= $reasonMax ?>" aria-describedby="equivalencyReasonHint equivalencyReasonError"></textarea>
-            <small id="equivalencyReasonHint"><span id="equivalencyReasonCount">0</span> / <?= $reasonMax ?> characters, at least <?= $reasonMin ?>. Written by you; CIMF advice is never copied here.</small>
-            <small class="equivalency-field-error" id="equivalencyReasonError" role="alert" hidden></small></label>
-        </div>
+        <section class="usage-section" id="equivalencyDecisionFields" aria-labelledby="equivalencyDecisionTitle" hidden>
+          <div class="usage-section__head"><h3 id="equivalencyDecisionTitle">Your decision</h3><span class="csms-chip csms-chip--type usage-count" id="equivalencyDecisionState">Incomplete</span></div>
+          <div class="equivalency-decision">
+            <p class="equivalency-changed" id="equivalencyChanged" role="status" hidden><i class="fa-solid fa-rotate" aria-hidden="true"></i> Evidence changed. Check your decision and reason.</p>
+            <fieldset class="equivalency-options" id="equivalencyDecision" aria-describedby="equivalencyDecisionError">
+              <legend>Decision <strong>*</strong></legend>
+              <?php foreach (['equivalent' => 'Equivalent', 'not_equivalent' => 'Not equivalent', 'needs_review' => 'Needs review'] as $value => $label): ?>
+              <label class="equivalency-option"><input type="radio" name="decision_status" value="<?= $value ?>" required/><span><?= $label ?></span></label>
+              <?php endforeach; ?>
+            </fieldset>
+            <small class="equivalency-field-error" id="equivalencyDecisionError" role="alert" hidden></small>
+            <div class="equivalency-reason-field">
+              <div class="equivalency-reason-label"><label for="equivalencyReasonText">Reason <strong>*</strong></label><span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About the reason" aria-describedby="reasonInfoTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="reasonInfoTip">CIMF advice is never copied here.</span></span></div>
+              <textarea name="remarks" id="equivalencyReasonText" rows="3" maxlength="<?= $reasonMax ?>" placeholder="Why did you choose this?" required aria-describedby="equivalencyReasonHint equivalencyReasonCounter equivalencyReasonError"></textarea>
+              <div class="equivalency-reason-meta"><small id="equivalencyReasonHint">Write in your own words. Min <?= $reasonMin ?> characters.</small><small id="equivalencyReasonCounter"><span id="equivalencyReasonCount">0</span> / <?= $reasonMax ?></small></div>
+              <small class="equivalency-field-error" id="equivalencyReasonError" role="alert" hidden></small>
+            </div>
+          </div>
+        </section>
       </div>
-      <div class="modal-actions modal-actions-padded">
-        <button type="button" class="button-muted" data-modal-close id="equivalencyCancel">Cancel</button>
+      <div class="modal-actions modal-actions-padded" id="equivalencyActions">
+        <div class="equivalency-discard" id="equivalencyDiscard" role="alertdialog" aria-labelledby="equivalencyDiscardText" hidden><span id="equivalencyDiscardText">Discard the reason you typed?</span><button type="button" class="button-muted" id="equivalencyKeepEditing">Keep editing</button><button type="button" class="button-danger" id="equivalencyDiscardConfirm">Discard</button></div>
+        <button type="button" class="button-muted" data-equivalency-close id="equivalencyCancel">Cancel</button>
         <button type="button" class="button-muted" id="equivalencyCimf" disabled><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Review with CIMF</button>
         <?php if ($canManage): ?>
         <button type="button" class="button-muted" id="equivalencyEdit" hidden><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit decision</button>
