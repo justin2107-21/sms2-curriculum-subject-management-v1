@@ -13,6 +13,11 @@
 .electives-content .mapping-context-bar + .csms-tabs { margin-top: 16px; }
 .electives-content > .mapping-workspace-shell > .csms-panel { padding-top: var(--csms-tabs-gap, 16px); }
 .electives-content > .mapping-workspace-shell > .csms-empty { margin-top: 17px; }
+/* Elective Groups tab: the same gaps above and below the toolbar as Pre-requisite Configuration (#panel-rules). Change both together. */
+.electives-content > .mapping-workspace-shell > #groupsPanel { padding-top: 20px; gap: 20px; }
+/* Reference Validation Review: the empty check list takes no gap, and its message sits at the same top gap as the BCP checks. */
+.electives-content #reviewChecks:empty { display: none; }
+.electives-content #reviewResult .csms-reference-empty { margin-top: 0; }
 .mapping-workspace-header .csms-chip { align-self: center; }
 
 /* Slice 2: grouped table, detail dialog, issues dialog */
@@ -39,3 +44,18 @@
 .elective-chip button:focus-visible { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: 1px; }
 #groupFormModal .elective-pool { min-width: 0; }
 #groupFormModal .form-error { margin-bottom: 12px; }
+
+/* CHED reference: one-line note, then one read-only group card, both 20px apart (the toolbar-to-card gap of the page). */
+/* The longer reference counter must not push the info button onto a second line: let the search box start narrower. */
+#groupsPanel:has(.elective-reference) .csms-filter-row .csms-search { flex-basis: 10rem; min-width: 10rem; }
+.elective-reference { display: flex; flex-direction: column; gap: 20px; }
+.elective-reference__note { margin: 0; font-size: 14px; color: var(--csms-text-secondary, #374151); }
+.elective-reference .csms-term > header { align-items: center; }
+.elective-reference__title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.elective-reference__table { table-layout: fixed; }
+.csms-ctable.elective-reference__table td { height: 45px; vertical-align: middle; overflow-wrap: anywhere; }
+.elective-reference__table .csms-ctable__code { width: 9rem; }
+.elective-reference__table .csms-ctable__num { width: 5rem; }
+.elective-reference__placement { width: 34%; }
+.elective-reference__source { margin: 0; padding: 10px 14px; border-top: 1px solid var(--csms-border, #dfe4ee); font-size: 13px; color: var(--csms-text-secondary, #374151); }
+@media (max-width: 700px) { .elective-reference__table { min-width: 34rem; } }

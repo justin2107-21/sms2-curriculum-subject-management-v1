@@ -47,7 +47,7 @@
         if (cascade.hasSelection()) load();
     }});
     async function load() {
-        const ticket=++state.request;
+        const ticket=++state.request, version=$('versionId').value;
         $('electiveState').hidden=false; stateBox('Loading elective groups…','','fa-spinner');
         $('groupsPanel').hidden=true; $('reviewPanel').hidden=true;
         try {
@@ -62,6 +62,9 @@
             if(ticket!==state.request) return;
             state.data=null; $('electiveState').hidden=false; stateBox(error.message,'','fa-triangle-exclamation');
             if ($('createElectiveGroupButton')) $('createElectiveGroupButton').disabled=true;
+            window.CSMSContextLoading?.contentFailed();
+        } finally {
+            if (ticket===state.request) window.CSMSContextLoading?.contentLoaded(version);
         }
     }
     function setTab(tab) {
@@ -134,11 +137,22 @@
     // Empty states: a filter or search is active -> "No groups match"; otherwise the version simply has no (visible) groups.
     const filtersActive = () => !!($('groupSearch').value.trim() || $('yearFilter').value || $('termFilter').value || $('statusFilter').value);
     // The CHED reference defines no elective groups; the courses its list prints as electives are shown as printed, read-only.
-    function referenceBlock(ref) {
-        const rows = (ref.printed_electives || []).map(c => '<tr><td class="csms-ctable__code csms-code-cell">' + esc(c.subject_code) + '</td><td>' + esc(c.subject_title) + '</td><td class="csms-ctable__num">' + esc(ui.formatUnits(c.units)) + '</td><td>' + (c.year_level && c.semester ? esc(c.year_level + ' / ' + c.semester) : '<span class="elective-muted">Not placed in the printed curriculum</span>') + '</td></tr>').join('');
-        return '<div class="csms-reference-empty" role="status" id="referenceNoGroups"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><br/><strong>The CHED CMO 25 sample defines no elective groups</strong><br/><span>No pool, "choose N" rule or elective type is printed in the sample. Nothing is invented here.</span></div>'
-            + '<p class="elective-muted" id="referenceElectivesSource">Source: these courses are listed as "Recommended Electives" in the CHED CMO 25 course list (printed p. 18). The program of study (pp. 20-21) marks only some of them as electives.</p>'
-            + (rows ? '<h2 class="csms-section-title">Courses printed as electives in the CHED course list</h2><div class="csms-table-scroll"><table class="csms-ctable elective-pool" id="referenceElectives"><thead><tr><th class="csms-ctable__code" scope="col">Code</th><th scope="col">Subject</th><th class="csms-ctable__num" scope="col">Units</th><th scope="col">Placement as printed</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '');
+    // Search and Year / Semester narrow the printed rows (an unplaced course shows only with both on "All"); the status filter does not apply to them.
+    function referenceRows(all) {
+        const year = $('yearFilter').value, term = $('termFilter').value;
+        const found = new Set(ui.searchRecords(all, $('groupSearch').value, c => [c.subject_code, c.subject_title]));
+        return all.filter(c => found.has(c) && ((!year && !term) || (!!(c.year_level && c.semester) && (!year || c.year_level === year) && (!term || c.semester === term))));
+    }
+    const countText = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+    function referenceBlock(all, shown) {
+        const note = '<p class="elective-reference__note" role="status" id="referenceNoGroups">No elective pool or "choose N" rule is printed in the CHED sample. Nothing is invented here.</p>';
+        if (!all.length) return '<div class="elective-reference">' + note + '</div>';
+        const units = unitsOf(shown);
+        const rows = shown.map(c => '<tr><td class="csms-ctable__code csms-code-cell">' + esc(c.subject_code) + '</td><td>' + esc(c.subject_title) + '</td><td class="csms-ctable__num">' + esc(ui.formatUnits(c.units)) + '</td><td>' + (c.year_level && c.semester ? esc(c.year_level + ' / ' + c.semester) : '<span class="elective-muted">Not placed in the printed curriculum</span>') + '</td></tr>').join('');
+        return '<div class="elective-reference">' + note
+            + '<div class="csms-term" id="referenceElectives"><header><span class="elective-reference__title"><strong>Recommended Electives</strong><span class="csms-chip csms-chip--reference">Reference - CHED CMO 25, p. 18</span></span><span class="csms-term__count">' + countText(shown.length, 'course') + ' · ' + esc(ui.formatUnits(units)) + (units === 1 ? ' unit' : ' units') + '</span></header>'
+            + '<div class="csms-table-scroll"><table class="csms-ctable elective-reference__table"><thead><tr><th class="csms-ctable__code" scope="col">Code</th><th scope="col">Subject</th><th class="csms-ctable__num" scope="col">Units</th><th class="elective-reference__placement" scope="col">Placement as printed</th></tr></thead><tbody>' + (rows || '<tr><td colspan="4" class="csms-ctable__muted">No courses match</td></tr>') + '</tbody></table></div>'
+            + '<p class="elective-reference__source" id="referenceElectivesSource">Listed as "Recommended Electives" in the CHED CMO 25 course list (printed p. 18). The program of study (pp. 20-21) marks only some of them as electives.</p></div></div>';
     }
     function emptyGroups() {
         if (filtersActive() && state.data.groups.length) return '<div class="csms-empty"><i class="fa-solid fa-filter" aria-hidden="true"></i><strong>No groups match these filters</strong><button type="button" class="secondary-action-button" data-clear-filters>Clear filters</button></div>';
@@ -176,7 +190,9 @@
         const pools=new Set(groups.flatMap(g=>g.members.map(m=>Number(m.subject_id))));
         $('groupSummary').innerHTML=plural(groups.length,'group','groups')+' · '+plural(pools.size,'pool subject','pool subjects');
         if (state.data.reference) {
-            $('groupSummary').textContent='Reference: no elective groups'; $('groupCards').innerHTML=referenceBlock(state.data.reference);
+            const all=state.data.reference.printed_electives || [], shown=referenceRows(all);
+            $('groupSummary').textContent=countText(all.length?1:0,'reference group')+' · '+(shown.length<all.length?shown.length+' of '+countText(all.length,'course'):countText(all.length,'course'));
+            $('groupCards').innerHTML=referenceBlock(all,shown);
             $('reviewChecks').innerHTML=''; $('reviewResult').innerHTML='<div class="csms-reference-empty">The review checks apply to BCP elective groups only.</div>';
             return;
         }
