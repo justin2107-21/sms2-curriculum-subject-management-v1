@@ -91,6 +91,7 @@
         $('viewUnplaced').hidden = view !== 'unplaced';
         if ($('subjectContextBar')) $('subjectContextBar').hidden = !table;
         if ($('programBackRow')) $('programBackRow').hidden = !(table || view === 'unplaced');
+        if (!table) window.CSMSContextLoading?.pickerHidden();
         writeCurrent(push);
         if (view === 'unplaced') loadList(); else if (table) loadPlacements(); else loadCards();
     }
@@ -373,7 +374,10 @@
     function resolveContext(programId) {
         setTimeout(async () => {
             const item = state.programs.get(String(programId));
-            if (!cascade || !item || cascade.get(2).hasSelection()) return;
+            let failed = Boolean(!item && state.namesFailed);
+            // The loading layer is told when this filling has finished, however it ends.
+            const settled = () => window.CSMSContextLoading?.pickerSettled(ctxId(2), failed);
+            if (!cascade || !item || cascade.get(2).hasSelection()) { settled(); return; }
             try {
                 const program = { id: item.id, code: item.code, title: item.name, program_type: item.level === 'shs' ? 'Senior High School' : "Bachelor's Degree" };
                 if (!cascade.get(0).hasSelection()) { cascade.get(0).setSelected(program, false); state.ctx[0] = program; }
@@ -384,7 +388,8 @@
                 const versions = (await ui.fetchJson(api, { action: 'context_options', level: 'version', program_id: programId, curriculum_id: curricula[0].id, search: '' })).options || [];
                 const pick = [...versions].reverse().find(v => v.status === 'active') || versions[versions.length - 1];
                 if (pick && !cascade.get(2).hasSelection()) cascade.get(2).setSelected(pick, true);
-            } catch (error) { /* the bar stays as it is; the user can choose */ }
+            } catch (error) { failed = true; /* the bar stays as it is; the user can choose */ }
+            finally { settled(); }
         }, 1800);
     }
     function programStates(which, message) {
@@ -419,6 +424,9 @@
         } catch (error) {
             if (ticket !== state.programTicket) return;
             programStates('error', friendly(error));
+            window.CSMSContextLoading?.contentFailed();
+        } finally {
+            if (ticket === state.programTicket) window.CSMSContextLoading?.contentLoaded(version);
         }
     }
     function fillTermFilters() {
@@ -643,8 +651,10 @@
         try {
             const payload = await ui.fetchJson(api, { action: 'program_filter_options' });
             (payload.programs || []).forEach(program => state.programs.set(String(program.id), { id: program.id, code: program.code, name: program.name, level: program.level }));
-        } catch (error) { /* the cards still work */ }
+        } catch (error) { state.namesFailed = true; /* the cards still work */ }
     }
+    // "Choose manually" before the program view is on screen: show it now (start() shows the same view again when it gets there).
+    document.addEventListener('csms:context-loading-dismissed', () => { if (cascade && $('subjectContextBar')?.hidden) showView(state.view, false); });
     async function start() {
         readUrl();
         const programFromUrl = new URLSearchParams(window.location.search).get('program_id');

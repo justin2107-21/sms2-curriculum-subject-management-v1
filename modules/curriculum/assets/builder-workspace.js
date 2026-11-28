@@ -106,6 +106,9 @@
         } catch (error) {
             if (ticket !== state.ticket) return;
             showState('This version could not be opened', error.message || 'Try again, or choose another version.', 'fa-circle-exclamation');
+            window.CSMSContextLoading?.contentFailed();
+        } finally {
+            if (ticket === state.ticket) window.CSMSContextLoading?.contentLoaded(String(id));
         }
     }
 
@@ -287,12 +290,13 @@
         grouped.years.forEach(function (semesters, year) {
             let yearCents = 0;
             semesters.forEach(term => { yearCents += term.cents; });
-            const yearName = year || 'Year not specified';
-            html += '<section class="builder-year"><header><h3>' + esc(yearName) + '</h3><span>' + esc(ui.formatUnits(yearCents / 100)) + ' units</span></header><div class="builder-terms">';
+            const yearName = year || 'Year level not specified';
+            // A year total adds something only when the year has two or more groups; it then sits in the first group's header.
+            let yearTotal = semesters.size > 1 ? ' · ' + yearName + ' total: ' + ui.formatUnits(yearCents / 100) + ' units' : '';
             semesters.forEach(function (term, name) {
                 const count = term.rows.length;
-                html += '<article class="builder-term"><header><strong>' + esc(yearName) + ' · ' + esc(name || 'Semester not specified') + ' · <span class="builder-term__count">' + count + (count === 1 ? ' subject' : ' subjects') + '</span></strong><span class="builder-term__units">' + esc(ui.formatUnits(term.cents / 100)) + ' units' + addTerm(year, name, yearName + ' · ' + (name || 'Semester not specified')) + '</span></header>' +
-                    '<table class="builder-subjects' + (editable ? ' is-editing' : '') + '"><thead><tr><th scope="col" class="builder-subjects__code">Code</th><th scope="col" class="builder-subjects__title">Subject name</th><th scope="col" class="builder-subjects__units">Units</th>' + (editable ? '<th scope="col" class="builder-subjects__actions"><span class="sr-only">Actions</span></th>' : '') + '</tr></thead><tbody>';
+                html += '<article class="csms-term builder-term"><header><strong>' + esc(yearName) + ' · ' + esc(name || 'Semester not specified') + '</strong><span class="csms-term__count">' + count + (count === 1 ? ' subject' : ' subjects') + ' · ' + esc(ui.formatUnits(term.cents / 100)) + ' units' + esc(yearTotal) + addTerm(year, name, yearName + ' · ' + (name || 'Semester not specified')) + '</span></header>' +
+                    '<div class="csms-table-scroll"><table class="csms-ctable builder-subjects' + (editable ? ' is-editing' : '') + '"><thead><tr><th scope="col" class="builder-subjects__code">Code</th><th scope="col" class="builder-subjects__title">Subject name</th><th scope="col" class="builder-subjects__units">Units</th>' + (editable ? '<th scope="col" class="builder-subjects__actions"><span class="sr-only">Actions</span></th>' : '') + '</tr></thead><tbody>';
                 term.rows.forEach(function (row) {
                     const problems = conflicts && conflicts.get(String(row.subject_id));
                     const required = Number(row.is_required) === 1;
@@ -302,9 +306,9 @@
                         (problems ? '<button type="button" class="builder-conflict-btn" data-conflict="' + Number(row.subject_id) + '" aria-label="View conflict for ' + esc(row.subject_code) + '" title="View conflict"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></button>' : '') + '</div></td>' +
                         '<td class="builder-subjects__units">' + esc(ui.formatUnits(row.units)) + '</td>' + (editable ? '<td class="builder-subjects__actions"><button type="button" class="builder-row-btn" data-edit="' + Number(row.id) + '" aria-haspopup="dialog" aria-label="Edit placement" title="Edit placement"><i class="fa-solid fa-pen" aria-hidden="true"></i></button><button type="button" class="builder-row-btn builder-row-btn--remove" data-remove="' + Number(row.id) + '" aria-label="Remove ' + esc(row.subject_code) + '" title="Remove"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></td>' : '') + '</tr>';
                 });
-                html += '</tbody></table></article>';
+                html += '</tbody></table></div></article>';
+                yearTotal = '';
             });
-            html += '</div></section>';
         });
         $('builderPlan').innerHTML = html + '<p class="builder-total">Total ' + esc(ui.formatUnits(grouped.cents / 100)) + ' units · ' + grouped.count + ' subjects</p>';
         clearPlanResults();
@@ -417,7 +421,9 @@
         // Title = the version name (one line, full text in the tooltip); Program / Curriculum below it, muted.
         $('builderVersionTitle').textContent = ws.version_label;
         $('builderVersionTitle').title = ws.version_label;
-        $('builderVersionSub').textContent = [ws.program_code, ws.curriculum_code].filter(Boolean).join(' · ');
+        // The program's stored full name (academic_programs.program_name); the code stands in if it is blank.
+        const programName = String(ws.program_name || '').trim() || ws.program_code;
+        $('builderVersionSub').innerHTML = [programName ? '<strong>' + esc(programName) + '</strong>' : '', esc(ws.curriculum_code || '')].filter(Boolean).join(' · ');
         const reviewKind = state.review.review_status === 'draft' ? 'not_started' : state.review.review_status;
         const reviewDup = ws.status === 'draft' && reviewKind === 'not_started'; // "Draft" + "Not started" say the same thing
         // The CHED sample shows no chips here: its "Reference - CHED sample" chip is beside "Change" in the context bar.

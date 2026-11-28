@@ -56,7 +56,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
   <main class="content curriculum-content mapping-content subject-master-content" id="subjectWorkspace" data-view="<?= $e($view) ?>"
         data-subject-api="../http/subject_actions.php" data-export-url="curriculum_export.php"
         data-can-create="<?= $canCreate ? '1' : '0' ?>" data-can-update="<?= $canUpdate ? '1' : '0' ?>" data-can-place="<?= $canPlace ? '1' : '0' ?>"
-        data-can-browse="<?= $canBrowse ? '1' : '0' ?>" data-can-export="<?= $canExport ? '1' : '0' ?>" data-open-subject="<?= $e(filter_var($_GET['subject_id'] ?? '', FILTER_VALIDATE_INT) ?: '') ?>">
+        data-can-browse="<?= $canBrowse ? '1' : '0' ?>" data-can-export="<?= $canExport ? '1' : '0' ?>" data-open-subject="<?= $e(filter_var($_GET['subject_id'] ?? '', FILTER_VALIDATE_INT) ?: '') ?>"<?= $view === 'program' && $requestedProgramId !== '' ? ' data-ctx-page-fill' : '' ?>>
     <div class="mapping-workspace-header">
       <div><h1 class="page-title">Subjects</h1><p class="page-subtitle">Master list of subjects used across curricula.</p></div>
       <?php if ($canCreate): ?><button type="button" class="primary-action-button" id="newSubjectButton"><i class="fa-solid fa-plus" aria-hidden="true"></i> New subject</button><?php endif; ?>
