@@ -173,7 +173,7 @@
       const want = context[KEYS[index]];
       if (!want || !validId(want.id)) return false;
       let item = null;
-      try { item = await findItem(detail.levels[index], want); } catch (error) { item = null; }
+      try { item = await findItem(detail.levels[index], want); } catch (error) { item = null; lookupFailed = true; }
       if (token !== generation || !item) return false;
       applying += 1;
       try { detail.selectors[index].setSelected(item); } finally { applying -= 1; }
@@ -242,6 +242,22 @@
     // (e) nothing applied: the picker stays empty.
   }
 
+  // Tells the loading layer (js/csms-ctx-loading.js) that the automatic selection has finished and which version it ended on.
+  // failed: a lookup request failed and nothing was selected (a missing or unpermitted item is not a failure: the picker stays empty).
+  let lookupFailed = false;
+  async function resolveAndReport(detail) {
+    lookupFailed = false;
+    let failure = null;
+    try { await resolve(detail); } catch (error) { failure = error; lookupFailed = true; }
+    try {
+      const version = detail.selectors[2];
+      const applied = Boolean(version && version.hasSelection && version.hasSelection());
+      const id = applied ? String((version.getSelectedId && version.getSelectedId()) || (state.current.version && state.current.version.id) || '') : '';
+      document.dispatchEvent(new CustomEvent('csms:curriculum-context-resolved', { detail: { applied: applied, versionId: id, failed: lookupFailed && !applied } }));
+    } catch (error) { /* reporting never changes the selection */ }
+    if (failure) throw failure;
+  }
+
   document.addEventListener('csms:curriculum-context-cascade-ready', function (event) {
     const detail = event.detail || {};
     if (!Array.isArray(detail.levels) || !Array.isArray(detail.selectors) || detail.levels.length < KEYS.length) return;
@@ -249,7 +265,7 @@
     if (!detail.levels[0].input || !detail.levels[0].input.closest || !detail.levels[0].input.closest('.mapping-context-bar, .pr-selectors, .grade-weighting-context-card')) return;
     cascadePage = true;
     active = detail;
-    resolve(detail);
+    resolveAndReport(detail);
   });
 
   // ---- for the picker -----------------------------------------------------------------------------------------

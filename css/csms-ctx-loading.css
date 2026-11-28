@@ -1,0 +1,41 @@
+/* Loading layer for the Program / Curriculum / Version picker (js/csms-ctx-loading.js). It covers the content area under the page title
+   while the picker makes its automatic selection and the page loads its first content. The sidebar, top bar and page title stay usable.
+   The covered content keeps its layout (visibility only), so nothing moves when it is shown. */
+/* csms-ctx-host stays until the layer has faded out, so the layer does not move while it fades. */
+main.content.csms-ctx-host { position: relative; }
+main.content.csms-ctx-loading > :not([data-csms-ctx-keep]) { visibility: hidden; }
+/* Solid page colour (the .content background), so nothing behind can show through the ring or the text. */
+.csms-ctx-load {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 5;
+  background: #e8edf4;
+  opacity: 1; transition: opacity 150ms ease;
+}
+.csms-ctx-load.is-leaving { opacity: 0; pointer-events: none; }
+/* While the layer fades out, the ring and text stay as they are: a fast load never starts showing them. */
+.csms-ctx-load.is-leaving .csms-ctx-load__box { animation-play-state: paused; }
+/* A fast load never shows the ring or the text: the light layer simply fades. 400 ms, because five pages wait 250 ms before loading. */
+/* The ring and text are one group in the middle of the part of the screen the user can see: below the page title, beside the sidebar.
+   The box is fixed to the viewport, so a tall or scrolled page does not move it (sticky cannot do this here: main.content has
+   overflow-y: auto while the window is what scrolls). The script sets --csms-ctx-top / -left / -width from the layer's position.
+   The box itself is click-through; only its buttons take the pointer. */
+.csms-ctx-load__box {
+  position: fixed; box-sizing: border-box;
+  top: var(--csms-ctx-top, 0px); left: var(--csms-ctx-left, 0px); width: var(--csms-ctx-width, 100%);
+  height: calc(100vh - var(--csms-ctx-top, 0px)); height: calc(100dvh - var(--csms-ctx-top, 0px)); min-height: 160px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  padding: 0 16px; text-align: center; pointer-events: none;
+  animation: csms-ctx-in 150ms ease-out 400ms both;
+}
+.csms-ctx-load__ring { box-sizing: border-box; width: 40px; height: 40px; border: 4px solid var(--csms-border-strong, #cbd5e1); border-top-color: var(--csms-navy, #1a3a8c); border-radius: 50%; animation: csms-ctx-spin .8s linear infinite; }
+.csms-ctx-load__text { margin: 0; color: var(--csms-text, #1f2937); font-size: var(--csms-text-sm, .875rem); font-weight: 600; }
+.csms-ctx-load__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; pointer-events: auto; }
+.csms-ctx-load__actions[hidden] { display: none; }
+.csms-ctx-load.is-failed .csms-ctx-load__ring { display: none; }
+.csms-ctx-load.is-failed .csms-ctx-load__text { color: var(--csms-danger, #8f1d17); }
+@keyframes csms-ctx-spin { to { transform: rotate(360deg); } }
+@keyframes csms-ctx-in { from { opacity: 0; } to { opacity: 1; } }
+/* Reduced motion: a still ring with the same text, no fade. */
+@media (prefers-reduced-motion: reduce) {
+  .csms-ctx-load, .csms-ctx-load__box { transition: none; animation: none; }
+  .csms-ctx-load__ring { animation: none; border-color: var(--csms-navy, #1a3a8c); border-right-color: var(--csms-navy-50, #e4eafa); }
+}
