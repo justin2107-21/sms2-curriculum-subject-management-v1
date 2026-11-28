@@ -44,7 +44,6 @@ $scriptVersion = (int)filemtime(__DIR__ . '/../assets/version-comparison.js');
   <title>Compare Curriculum Versions - BCP Student Management System</title>
   <link rel="stylesheet" href="../../../css/dashboard.css"/>
   <link rel="stylesheet" href="../assets/curriculum.css"/>
-  <link rel="stylesheet" href="../assets/reference-banner.css?v=<?= (int)filemtime(__DIR__ . '/../assets/reference-banner.css') ?>"/>
   <link rel="stylesheet" href="../assets/subject-mapping.css"/>
   <link rel="stylesheet" href="../assets/subject-history.css?v=<?= $historyCssVersion ?>"/>
   <link rel="stylesheet" href="../../../css/csms-typography.css"/>
@@ -81,7 +80,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <?php endforeach; ?>
       </section>
 
-      <section class="mapping-workspace-panel csms-panel" aria-label="Version comparison">
+      <section class="mapping-workspace-panel csms-panel csms-follows-ctx" aria-label="Version comparison">
         <div class="csms-empty" id="compareLoading" role="status"><i class="fa-solid fa-spinner" aria-hidden="true"></i><strong>Loading your working context…</strong></div>
         <div class="csms-empty" id="compareNoPrograms" role="status" hidden><i class="fa-solid fa-folder-open" aria-hidden="true"></i><strong>No programs exist yet</strong><span>Add a Program / Strand in Academic Programs first.</span></div>
         <div class="csms-empty" id="compareNoVersion" role="status" hidden><i class="fa-solid fa-bullseye" aria-hidden="true"></i><strong>No curriculum version selected</strong><span>Use the context bar above to pick the revised version.</span></div>
@@ -122,7 +121,6 @@ require __DIR__ . '/../../../shared/sidebar.php';
 
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
 <script src="../assets/curriculum-common.js?v=<?= $commonVersion ?>"></script>
-<script src="../assets/reference-banner.js?v=<?= (int)filemtime(__DIR__ . '/../assets/reference-banner.js') ?>"></script>
 <script src="../assets/curriculum-history-comparison.js?v=<?= $comparisonUiVersion ?>"></script>
 <script src="../assets/version-comparison.js?v=<?= $scriptVersion ?>"></script>
 </body>

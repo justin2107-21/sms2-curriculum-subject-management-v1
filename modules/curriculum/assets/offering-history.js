@@ -46,6 +46,9 @@
             if (ticket !== state.request) return;
             state.context = null; showPanel('empty');
             ui.showToast(error.message || 'The selected version could not be loaded.', 'error');
+            window.CSMSContextLoading?.contentFailed();
+        } finally {
+            if (ticket === state.request) window.CSMSContextLoading?.contentLoaded(version);
         }
     }
     async function loadRows(ticket = state.request) {
@@ -61,18 +64,21 @@
         $('historyNoMatch').querySelector('span').textContent = $('historySearch').value.trim() ? 'Change the search.' : 'This curriculum version has no subject placements yet.';
         ui.renderPagination($('historyPagination'), payload.pagination, page => { state.page = page; loadRows().catch(e => ui.showToast(e.message, 'error')); });
     }
-    const plural = (n, one) => n + ' ' + one + (Number(n) === 1 ? '' : 's');
-    const typeText = row => Number(row.is_required) === 1 ? 'Required' : 'Elective';
+    // Type comes from curriculum_version_subjects.is_required: 1 Required, 0 Elective. Any other value keeps its own label in grey; none is a dash.
+    function typeBadge(value) {
+        if (value === null || value === undefined || value === '') return '—';
+        const known = String(value) === '1' ? ['Required', 'csms-chip--type'] : String(value) === '0' ? ['Elective', 'history-type--elective'] : [String(value), 'csms-chip--type-unset'];
+        return '<span class="csms-chip ' + known[1] + '">' + esc(known[0]) + '</span>';
+    }
     function rowHtml(row, i) {
-        // A CHED reference row never shows BCP history counts: the "versions" cell says it is the reference and nothing is reported against it.
+        // Nothing is reported against the CHED reference, so its Reported cell is always a dash.
         const reference = Boolean(state.context && state.context.record_source);
-        const tail = reference ? '<td><span class="csms-chip csms-chip--draft">Reference - CHED sample</span></td><td class="csms-ctable__num">-</td></tr>'
-            : '<td>' + esc(plural(row.version_count, 'version')) + '</td><td class="csms-ctable__num">' + (Number(row.reported_count) > 0 ? esc(row.reported_count) : '-') + '</td></tr>';
+        const reported = !reference && Number(row.reported_count) > 0 ? esc(row.reported_count) : '-';
         return '<tr class="csms-row-click" tabindex="0" data-row="' + i + '" aria-haspopup="dialog" aria-label="View version history of ' + esc(row.subject_code || 'subject') + '">' +
             '<td class="csms-ctable__code csms-code-cell">' + esc(row.subject_code || '—') + '</td>' +
             '<td>' + esc(row.subject_title || '') + '</td>' +
             '<td class="csms-ctable__num">' + esc(ui.formatUnits(row.units)) + '</td>' +
-            '<td>' + esc(termText(row)) + '</td><td>' + typeText(row) + '</td>' + tail;
+            '<td>' + esc(termText(row)) + '</td><td>' + typeBadge(row.is_required) + '</td><td class="csms-ctable__num">' + reported + '</td></tr>';
     }
 
     // ---- Dialog: where the subject appears across the program's versions ----
@@ -84,33 +90,77 @@
         ? '<span class="csms-chip csms-chip--draft">' + REFERENCE_LABEL + '</span>'
         : '<span class="csms-chip csms-chip--' + esc(t.version_status) + '">' + esc(capital(ui.statusLabel ? ui.statusLabel(t.version_status) : t.version_status)) + '</span>';
     const LIFECYCLE = { submit: 'Submitted for review', return: 'Returned', approve: 'Approved', comment: 'Comment' };
+    // Cells carry their column name: on narrow screens each row becomes stacked label-and-value lines. Explicit roles keep the table semantics there.
+    const cell = (label, html, extra = '') => '<td role="cell" data-label="' + label + '"' + extra + '><div>' + html + '</div></td>';
+    const searchAttr = parts => ' data-search="' + esc(parts.filter(Boolean).join(' ').toLowerCase()) + '"';
     function timelineRow(t) {
         const events = (t.lifecycle || []).map(e => '<small>' + esc(LIFECYCLE[e.action] || e.action) + ' ' + esc(ui.formatDate(e.created_at)) + (e.actor_name ? ' · ' + esc(e.actor_name) : '') + '</small>').join('');
         const name = t.curriculum_name && t.curriculum_name !== t.curriculum_code ? t.curriculum_name : '';
-        return '<tr' + (t.is_selected ? ' aria-current="true"' : '') + '><td><strong title="' + esc(name ? t.curriculum_code + ' — ' + name : t.curriculum_code) + '">' + esc(t.curriculum_code) + ' · ' + esc(t.version_label) + '</strong>' +
+        return '<tr role="row"' + (t.is_selected ? ' aria-current="true"' : '') + searchAttr([t.curriculum_code, name, t.version_label, t.effective_academic_year, termText(t)]) + '>' +
+            cell('Version', '<strong title="' + esc([t.curriculum_code, name, t.version_label].filter(Boolean).join(' — ')) + '">' + esc(t.curriculum_code) + ' · ' + esc(t.version_label) + '</strong>' +
             (t.effective_academic_year ? '<small>Effective ' + esc(t.effective_academic_year) + '</small>' : '') +
-            (t.placement_created_at ? '<small>Recorded ' + esc(ui.formatDate(t.placement_created_at)) + '</small>' : '') + events + '</td>' +
-            '<td>' + esc(termText(t)) + '</td><td>' + typeText(t) + '</td><td>' + rowStatusChip(t) + '</td></tr>';
+            (t.placement_created_at ? '<small>Recorded ' + esc(ui.formatDate(t.placement_created_at)) + '</small>' : '') + events) +
+            cell('Year &amp; Semester', esc(termText(t))) + cell('Type', typeBadge(t.is_required)) + cell('Status', rowStatusChip(t)) + '</tr>';
     }
     // Reported offerings: read-only rows from other subsystems, shown apart from the placement timeline.
     const FLAGS = { not_in_program_curriculum: 'Not in program curriculum', subject_inactive: 'Subject inactive', program_inactive: 'Program inactive' };
     const flagChips = flags => (flags || []).map(f => '<span class="csms-chip csms-chip--under_review">' + esc(FLAGS[f] || String(f).replaceAll('_', ' ')) + '</span>').join(' ') || '—';
     function reportedRow(r) {
-        return '<tr><td>' + esc(r.academic_year) + '</td><td>' + esc(r.term) + '</td><td><span class="csms-chip csms-chip--' + (r.status === 'offered' ? 'active' : 'archived') + '">' + (r.status === 'offered' ? 'Offered' : 'Cancelled') + '</span></td>' +
-            '<td class="csms-ctable__num">' + esc(r.section_count) + '</td><td class="csms-ctable__num">' + (r.enrolled_count == null ? '—' : esc(r.enrolled_count)) + '</td>' +
-            '<td>' + flagChips(r.flags) + '</td><td>' + esc(r.source_system) + (r.is_demo ? ' <span class="csms-chip csms-chip--type">Demo</span>' : '') + '</td><td>' + esc(ui.formatDate(r.received_at)) + '</td></tr>';
+        const num = ' class="csms-ctable__num"';
+        return '<tr role="row"' + searchAttr([r.academic_year, r.term]) + '>' + cell('Academic year', esc(r.academic_year)) + cell('Term', esc(r.term)) +
+            cell('Status', '<span class="csms-chip csms-chip--' + (r.status === 'offered' ? 'active' : 'archived') + '">' + (r.status === 'offered' ? 'Offered' : 'Cancelled') + '</span>') +
+            cell('Sections', esc(r.section_count), num) + cell('Enrolled', r.enrolled_count == null ? '—' : esc(r.enrolled_count), num) +
+            cell('Flags', flagChips(r.flags)) + cell('Source system', esc(r.source_system) + (r.is_demo ? ' <span class="csms-chip csms-chip--type">Demo</span>' : '')) + cell('Received', esc(ui.formatDate(r.received_at))) + '</tr>';
+    }
+
+    // ---- Section cards: count badge; above 8 rows a search box and an "X of Y" count. The search only hides rows already loaded. ----
+    const SEARCH_OVER = 8;
+    const sections = { Appears: { body: 'historyTimelineRows', wrap: 'historyAppearsWrap', loaded: 0, all: 0 }, Reported: { body: 'historyReportedRows', wrap: 'historyReportedWrap', loaded: 0, all: 0 } };
+    function renderSection(key, rows, html, all = rows.length) {
+        const s = sections[key], long = rows.length > SEARCH_OVER, search = $('history' + key + 'Search');
+        s.loaded = rows.length; s.all = all;
+        $(s.body).innerHTML = html;
+        $(s.wrap).hidden = !rows.length;
+        search.value = ''; search.hidden = !long;
+        $('history' + key + 'NoMatch').hidden = true;
+        $('history' + key + 'Count').textContent = long ? rows.length + ' of ' + all : String(all);
+    }
+    function filterSection(key) {
+        const s = sections[key], query = $('history' + key + 'Search').value.trim().toLowerCase();
+        let shown = 0;
+        $(s.body).querySelectorAll('tr').forEach(tr => { tr.hidden = !tr.dataset.search.includes(query); if (!tr.hidden) shown++; });
+        $('history' + key + 'Count').textContent = shown + ' of ' + (query ? s.loaded : s.all);
+        $(s.wrap).hidden = shown === 0;
+        $('history' + key + 'NoMatch').hidden = shown !== 0;
+        $(s.wrap).scrollTop = 0;
+    }
+    // Runs with the dialog visible: a list that scrolls can be reached and scrolled from the keyboard.
+    function resetScroll() {
+        $('historyModalScroll').scrollTop = 0;
+        Object.values(sections).forEach(s => {
+            const box = $(s.wrap), scrolls = box.scrollHeight > box.clientHeight;
+            ['tabindex', 'role'].forEach(name => box.removeAttribute?.(name));
+            if (scrolls) { box.setAttribute('tabindex', '0'); box.setAttribute('role', 'region'); }
+            box.scrollTop = 0;
+        });
     }
     function renderReported(rep) {
-        const rows = (rep && rep.rows) || [];
-        $('historyReportedWrap').hidden = !rows.length;
+        const rows = (rep && rep.rows) || [], total = Math.max(Number(rep && rep.total) || 0, rows.length);
+        renderSection('Reported', rows, rows.map(reportedRow).join(''), total);
         $('historyReportedEmpty').hidden = rows.length > 0;
-        $('historyReportedRows').innerHTML = rows.map(reportedRow).join('');
         const note = $('historyReportedNote');
-        note.hidden = !(rep && rep.total > rows.length);
-        note.textContent = note.hidden ? '' : 'Showing ' + rows.length + ' of ' + rep.total + ' reported offerings, newest academic year first.';
+        note.hidden = !(total > rows.length);
+        note.textContent = note.hidden ? '' : 'Showing ' + rows.length + ' of ' + total + ' reported offerings, newest academic year first.';
+    }
+
+    // ---- Summary strip: Program, Units, Type (only when every listed version agrees), reference label (CHED reference only), Subject Master link ----
+    function singleType(timeline) {
+        const values = new Set(timeline.map(t => String(t.is_required ?? '')));
+        return values.size === 1 && !values.has('') ? typeBadge(timeline[0].is_required) : '';
     }
     async function showDetails(i) {
-        const row = state.rows.get(String(i)); if (!row) return;
+        const row = state.rows.get(String(i)); if (!row || state.opening) return;
+        state.opening = true; // a double click must not open the dialog twice (the second opening would lose the row to return focus to)
         try {
             const data = await ui.fetchJson(api, { action: 'timeline', placement_id: row.placement_id });
             const s = data.subject, p = data.program;
@@ -118,22 +168,29 @@
             $('historyDetailsTitle').textContent = row.subject_title || s.current_title || 'Subject';
             $('historyDetailsContext').textContent = row.subject_code || s.current_code || '—';
             state.cimfSubjectId = String(s.id);
-            const referenceOnly = data.timeline.length > 0 && data.timeline.every(t => t.is_reference);
             const units = row.units != null ? row.units : s.current_units;
-            const masterLink = referenceOnly ? '<span class="csms-ctable__muted">Reference only</span>'
-                : root.dataset.canSubjects === '1' ? '<a class="history-link" href="subjects.php?subject_id=' + Number(s.id) + '">Open in Subject Master</a>' : '<span class="csms-ctable__muted">—</span>';
+            // A CHED reference course is a subjects row too (reused or flagged), so it gets the same link as any other.
+            const masterLink = root.dataset.canSubjects === '1' ? '<a class="history-link" tabindex="0" href="subjects.php?subject_id=' + Number(s.id) + '">Open in Subject Master</a>' : '<span class="csms-ctable__muted">—</span>';
+            const type = singleType(data.timeline);
             $('historyDetailsBody').innerHTML = '<div><dt>Program</dt><dd title="' + esc(p.name) + '">' + esc(p.code) + '</dd></div>' +
                 '<div><dt>Units</dt><dd>' + esc(units != null ? ui.formatUnits(units) : '—') + '</dd></div>' +
-                '<div><dt class="sr-only">Subject Master</dt><dd>' + masterLink + '</dd></div>';
-            $('historyTimelineRows').innerHTML = data.timeline.map(timelineRow).join('');
+                (type ? '<div><dt class="sr-only">Type</dt><dd>' + type + '</dd></div>' : '') +
+                (state.context.record_source ? '<div><dt class="sr-only">Source</dt><dd><span class="csms-chip csms-chip--draft">' + REFERENCE_LABEL + '</span></dd></div>' : '') +
+                '<div class="history-summary-link"><dt class="sr-only">Subject Master</dt><dd>' + masterLink + '</dd></div>';
+            renderSection('Appears', data.timeline, data.timeline.map(timelineRow).join(''));
             renderReported(data.reported);
             $('historyMappingLink').href = 'subject_mapping.php?version_id=' + Number(state.context.version_id) + '&subject_id=' + Number(row.subject_id);
             // Same comparison screen Curriculum Builder opens; it only works for a revised version with a recorded original.
             const c = state.context, link = $('historyCompareLink');
             $('historyCompareWrap').hidden = !(c && c.version_role === 'proposed' && c.baseline_version_id);
-            if (!$('historyCompareWrap').hidden) link.href = 'curriculum_history_view.php?program_id=' + Number(c.program_id) + '&curriculum_id=' + Number(c.curriculum_id) + '&version_id=' + Number(c.version_id) + '&subject_id=' + Number(row.subject_id);
+            link.hidden = $('historyCompareWrap').hidden;
+            if (!link.hidden) link.href = 'curriculum_history_view.php?program_id=' + Number(c.program_id) + '&curriculum_id=' + Number(c.curriculum_id) + '&version_id=' + Number(c.version_id) + '&subject_id=' + Number(row.subject_id);
+            // Focus the clicked row first, so closing the dialog returns focus to it.
+            $('historyRows').querySelector?.('tr[data-row="' + Number(i) + '"]')?.focus({ preventScroll: true });
             details.open();
+            resetScroll();
         } catch (error) { ui.showToast(error.message || 'Version history could not be loaded.', 'error'); }
+        finally { state.opening = false; }
     }
     $('historySummarizeButton').addEventListener('click', () => {
         if (!window.CSMSCIMF || !state.cimfSubjectId) { ui.showToast('CIMF is not available on this page.', 'error'); return; }
@@ -159,10 +216,17 @@
         const below = b.bottom + 6, above = b.top - 6 - h;
         tip.style.top = Math.round(below + h <= bottom0 - margin || above < top0 + margin ? below : above) + 'px';
     }
-    document.querySelectorAll('#historyDetailsModal .csms-info').forEach(info => {
-        ['mouseenter', 'focusin'].forEach(type => info.addEventListener(type, () => placeTip(info)));
+    // One delegated pair for both card tips. Any of the scroll boxes can move an open tip (capture sees them all).
+    const dialog = $('historyDialog');
+    ['mouseover', 'focusin'].forEach(type => dialog.addEventListener(type, e => { const info = e.target.closest?.('.csms-info'); if (info) placeTip(info); }));
+    dialog.addEventListener('scroll', () => { const open = document.querySelector('#historyDetailsModal .csms-info:hover, #historyDetailsModal .csms-info:focus-within'); if (open) placeTip(open); }, true);
+    Object.keys(sections).forEach(key => $('history' + key + 'Search').addEventListener('input', () => filterSection(key)));
+    // Focus rests on the dialog itself after a click on plain text (Escape and Tab keep working); Shift+Tab from there stays inside.
+    dialog.addEventListener('keydown', e => {
+        if (e.key !== 'Tab' || !e.shiftKey || e.target !== dialog) return;
+        e.preventDefault();
+        const items = dialog.querySelectorAll('button:not([disabled]), a[href]:not([hidden])'); items[items.length - 1]?.focus();
     });
-    $('historyDetailsModal').querySelector('.modal-dialog').addEventListener('scroll', () => { const open = document.querySelector('#historyDetailsModal .csms-info:hover, #historyDetailsModal .csms-info:focus-within'); if (open) placeTip(open); });
 
     // ---- Start: the shared context script restores the saved or default selection and drives the bar; we follow it ----
     async function start() {

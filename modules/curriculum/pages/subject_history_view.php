@@ -27,7 +27,6 @@ $scriptVersion = (int)filemtime(__DIR__ . '/../assets/offering-history.js');
   <title>Subject Offering History - BCP Student Management System</title>
   <link rel="stylesheet" href="../../../css/dashboard.css"/>
   <link rel="stylesheet" href="../assets/curriculum.css"/>
-  <link rel="stylesheet" href="../assets/reference-banner.css?v=<?= (int)filemtime(__DIR__ . '/../assets/reference-banner.css') ?>"/>
   <link rel="stylesheet" href="../assets/subject-mapping.css"/>
   <link rel="stylesheet" href="../assets/subject-history.css?v=<?= $historyCssVersion ?>"/>
   <link rel="stylesheet" href="../../../css/csms-typography.css"/>
@@ -64,7 +63,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <?php endforeach; ?>
       </section>
 
-      <section class="mapping-workspace-panel csms-panel" aria-label="Subjects of the selected curriculum version">
+      <section class="mapping-workspace-panel csms-panel csms-follows-ctx" aria-label="Subjects of the selected curriculum version">
         <div class="csms-empty" id="historyLoading" role="status"><i class="fa-solid fa-spinner" aria-hidden="true"></i><strong>Loading your working context…</strong></div>
         <div class="csms-empty" id="historyNoPrograms" role="status" hidden><i class="fa-solid fa-folder-open" aria-hidden="true"></i><strong>No programs exist yet</strong><span>Add a Program / Strand in Academic Programs first.</span></div>
         <div class="csms-empty" id="historyEmpty" role="status" hidden><i class="fa-solid fa-bullseye" aria-hidden="true"></i><strong>No curriculum version selected</strong><span>Use the context bar above to pick a curriculum version.</span></div>
@@ -76,7 +75,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
           </div>
           <div class="csms-page-table table-scroll" tabindex="0" aria-label="Scrollable subject history table">
             <table class="csms-ctable subject-history-table" id="historyTable">
-              <thead><tr><th class="csms-ctable__code">Code</th><th>Title</th><th class="csms-ctable__num">Units</th><th>Year &amp; Semester</th><th>Type</th><th>Appears in <span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About the Appears in column" aria-describedby="appearsInfoTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="appearsInfoTip">How many versions of this program contain the subject, counting every curriculum and every status you may view.</span></span></th><th class="csms-ctable__num">Reported <span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About the Reported column" aria-describedby="reportedColInfoTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="reportedColInfoTip">Offerings other subsystems reported for this subject in this program. Not verified by this system.</span></span></th></tr></thead>
+              <thead><tr><th class="csms-ctable__code">Code</th><th>Title</th><th class="csms-ctable__num">Units</th><th>Year &amp; Semester</th><th>Type</th><th class="csms-ctable__num">Reported <span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About the Reported column" aria-describedby="reportedColInfoTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="reportedColInfoTip">Offerings other subsystems reported for this subject in this program. Not verified by this system.</span></span></th></tr></thead>
               <tbody id="historyRows"></tbody>
             </table>
           </div>
@@ -91,23 +90,29 @@ require __DIR__ . '/../../../shared/sidebar.php';
 
 <div class="curriculum-modal" id="historyDetailsModal" hidden>
   <div class="modal-backdrop" data-modal-close></div>
-  <section class="modal-dialog modal-dialog-large" role="dialog" aria-modal="true" aria-labelledby="historyDetailsTitle">
+  <section class="modal-dialog modal-dialog-scroll history-dialog" id="historyDialog" role="dialog" aria-modal="true" aria-labelledby="historyDetailsTitle" aria-describedby="historyDetailsContext" tabindex="-1">
     <div class="modal-header"><div><h2 id="historyDetailsTitle">Subject History</h2><p class="modal-context" id="historyDetailsContext"></p></div><button type="button" class="modal-close-button" data-modal-close aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
-    <div class="confirmation-body history-details-body">
-      <dl class="history-summary-strip" id="historyDetailsBody"></dl>
-      <h3 class="history-timeline-title">Where this subject appears <span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About where this subject appears" aria-describedby="timelineInfoTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="timelineInfoTip">Oldest first. Dates are when the placement was stored, not approval or offering dates.</span></span></h3>
-      <div class="csms-page-table table-scroll" tabindex="0" aria-label="Scrollable list of versions containing this subject"><table class="csms-ctable history-appears-table"><thead><tr><th>Version</th><th>Year &amp; Semester</th><th>Type</th><th>Status</th></tr></thead><tbody id="historyTimelineRows"></tbody></table></div>
-      <h3 class="history-timeline-title">Reported offerings <span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About reported offerings" aria-describedby="reportedInfoTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="reportedInfoTip">Reported by other subsystems through the API. Not verified here and separate from placement history.</span></span></h3>
-      <div class="csms-page-table table-scroll" id="historyReportedWrap" tabindex="0" aria-label="Scrollable reported offerings" hidden><table class="csms-ctable"><thead><tr><th>Academic year</th><th>Term</th><th>Status</th><th class="csms-ctable__num">Sections</th><th class="csms-ctable__num">Enrolled</th><th>Flags</th><th>Source system</th><th>Received</th></tr></thead><tbody id="historyReportedRows"></tbody></table></div>
-      <p class="history-reported-empty" id="historyReportedEmpty" role="status" hidden>No offering data received yet</p>
-      <p class="modal-context" id="historyReportedNote" hidden></p></div>
-    <div class="modal-actions modal-actions-padded"><button type="button" class="button-muted" data-modal-close>Close</button><button type="button" class="button-muted" id="historySummarizeButton"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Summarize History with CIMF</button><span id="historyCompareWrap" hidden><a class="button-muted" id="historyCompareLink" href="curriculum_history_view.php">Compare versions</a></span><a class="button-primary" id="historyMappingLink" href="subject_mapping.php" <?= $canViewSubjectMapping ? '' : 'hidden' ?>>View in Subject Mapping</a></div>
+    <dl class="history-summary-strip" id="historyDetailsBody"></dl>
+    <div class="modal-body history-details-body" id="historyModalScroll">
+      <section class="usage-section" id="historyAppearsSection" aria-labelledby="historyAppearsTitle">
+        <div class="usage-section__head"><h3 id="historyAppearsTitle">Where this subject appears</h3><span class="csms-chip csms-chip--type usage-count" id="historyAppearsCount" role="status">0</span><span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About where this subject appears" aria-describedby="timelineInfoTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="timelineInfoTip">Oldest first. Dates are when the placement was stored, not approval or offering dates.</span></span><input type="search" class="usage-search" id="historyAppearsSearch" placeholder="Search version, year or semester" aria-label="Search version, year or semester in Where this subject appears" autocomplete="off" maxlength="100" hidden/></div>
+        <div class="usage-scroll" id="historyAppearsWrap" aria-label="List of versions containing this subject"><table class="csms-ctable usage-table history-appears-table" role="table" aria-labelledby="historyAppearsTitle"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Version</th><th scope="col" role="columnheader">Year &amp; Semester</th><th scope="col" role="columnheader">Type</th><th scope="col" role="columnheader">Status</th></tr></thead><tbody role="rowgroup" id="historyTimelineRows"></tbody></table></div>
+        <p class="usage-empty" id="historyAppearsNoMatch" role="status" hidden>No matches.</p>
+      </section>
+      <section class="usage-section" id="historyReportedSection" aria-labelledby="historyReportedTitle">
+        <div class="usage-section__head"><h3 id="historyReportedTitle">Reported offerings</h3><span class="csms-chip csms-chip--type usage-count" id="historyReportedCount" role="status">0</span><span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About reported offerings" aria-describedby="reportedInfoTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="reportedInfoTip">Reported by other subsystems through the API. Not verified here and separate from placement history.</span></span><input type="search" class="usage-search" id="historyReportedSearch" placeholder="Search year or term" aria-label="Search year or term in Reported offerings" autocomplete="off" maxlength="100" hidden/></div>
+        <div class="usage-scroll" id="historyReportedWrap" aria-label="Reported offerings"><table class="csms-ctable usage-table history-reported-table" role="table" aria-labelledby="historyReportedTitle"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Academic year</th><th scope="col" role="columnheader">Term</th><th scope="col" role="columnheader">Status</th><th scope="col" role="columnheader" class="csms-ctable__num">Sections</th><th scope="col" role="columnheader" class="csms-ctable__num">Enrolled</th><th scope="col" role="columnheader">Flags</th><th scope="col" role="columnheader">Source system</th><th scope="col" role="columnheader">Received</th></tr></thead><tbody role="rowgroup" id="historyReportedRows"></tbody></table></div>
+        <p class="usage-empty" id="historyReportedNoMatch" role="status" hidden>No matches.</p>
+        <p class="usage-empty history-reported-empty" id="historyReportedEmpty" role="status" hidden>No offering data received yet. Actual term offerings are reported by other systems; none have been received for this subject.</p>
+        <p class="usage-empty history-reported-note" id="historyReportedNote" hidden></p>
+      </section>
+    </div>
+    <div class="modal-actions modal-actions-padded"><button type="button" class="button-muted" data-modal-close>Close</button><button type="button" class="button-muted" id="historySummarizeButton"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Summarize History with CIMF</button><span id="historyCompareWrap" hidden><a class="button-muted" id="historyCompareLink" href="curriculum_history_view.php" tabindex="0" hidden>Compare versions</a></span><a class="button-primary" id="historyMappingLink" href="subject_mapping.php" tabindex="0" <?= $canViewSubjectMapping ? '' : 'hidden' ?>>View in Subject Mapping</a></div>
   </section>
 </div>
 
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
 <script src="../assets/curriculum-common.js?v=<?= $commonVersion ?>"></script>
-<script src="../assets/reference-banner.js?v=<?= (int)filemtime(__DIR__ . '/../assets/reference-banner.js') ?>"></script>
 <script src="../assets/offering-history.js?v=<?= $scriptVersion ?>"></script>
 </body>
 </html>

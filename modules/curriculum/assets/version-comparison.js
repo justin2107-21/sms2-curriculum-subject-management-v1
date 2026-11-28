@@ -44,6 +44,9 @@
         } catch (error) {
             if (ticket !== state.request) return;
             showPanel('error', error.message || 'The versions could not be compared.');
+            window.CSMSContextLoading?.contentFailed();
+        } finally {
+            if (ticket === state.request) window.CSMSContextLoading?.contentLoaded(version);
         }
     }
     async function loadComparison(page, ticket = state.request) {

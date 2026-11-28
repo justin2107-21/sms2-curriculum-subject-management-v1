@@ -171,7 +171,7 @@ try {
     status($guest->api('subject_history', 'timeline', ['placement_id' => 1]), 401, 'Guest timeline');
     status($admin->api('subject_history', 'timeline', ['placement_id' => 1], 'POST', ''), 405, 'Timeline is GET-only');
     $page = $admin->request('modules/curriculum/pages/subject_history_view.php');
-    ok(!str_contains($page['body'], 'Graduate Outcomes') && str_contains($page['body'], 'View in Subject Mapping') && str_contains($page['body'], 'Appears in'), 'Dialog: no Graduate Outcomes button, Subject Mapping link kept; Appears in column');
+    ok(!str_contains($page['body'], 'Graduate Outcomes') && str_contains($page['body'], 'View in Subject Mapping') && !str_contains($page['body'], 'About the Appears in column'), 'Dialog: no Graduate Outcomes button, Subject Mapping link kept; no Appears in column');
 
     // ---- Compare Curriculum Versions page (polish 2) ----
     $legacy = $admin->request('modules/curriculum/pages/curriculum_history_view.php', ['curriculum_id' => 1, 'version_b_id' => 3]);
@@ -217,10 +217,10 @@ try {
     $ins->close();
     $reportedBefore = fingerprint($db);
     $page = $admin->request('modules/curriculum/pages/subject_history_view.php');
-    ok(str_contains($page['body'], 'Reported offerings') && str_contains($page['body'], 'No offering data received yet<') && str_contains($page['body'], '>Reported <'), 'Page: Reported offerings section, quiet empty line and Reported column');
+    ok(str_contains($page['body'], 'Reported offerings') && str_contains($page['body'], 'No offering data received yet. Actual term offerings are reported by other systems; none have been received for this subject.<') && str_contains($page['body'], '>Reported <'), 'Page: Reported offerings section, quiet empty line and Reported column');
     ok(!str_contains($page['body'], 'Read-only: placement history'), 'Page: the header pill text is gone');
     ok(!str_contains($page['body'], 'historyInfoTip'), 'Page: the header info icon and its tooltip are gone');
-    ok(str_contains($page['body'], 'Not verified here') && substr_count($page['body'], 'modal-dialog-large') === 1 && !str_contains($page['body'], 'reported-offerings.css'), 'Page: unverified wording, dialog size unchanged, no extra stylesheet');
+    ok(str_contains($page['body'], 'Not verified here') && substr_count($page['body'], 'history-dialog') === 1 && !str_contains($page['body'], 'reported-offerings.css'), 'Page: unverified wording, dialog size unchanged, no extra stylesheet');
     $js = file_get_contents(__DIR__ . '/../modules/curriculum/assets/offering-history.js');
     ok(!str_contains($js, 'style=') && str_contains($js, 'csms-chip--type') && str_contains($js, 'is_demo'), 'Script: shared chip classes only, Demo chip driven by the server flag');
     $r = status($admin->api('subject_history', 'version_subjects', ['version_id' => 1]), 200, 'Reported counts, version 1');
