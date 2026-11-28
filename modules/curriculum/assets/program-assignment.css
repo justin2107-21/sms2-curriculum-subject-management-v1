@@ -1,44 +1,102 @@
-/* Academic Strand/Course Assignment. Filter row, select, table, chips, empty state, tooltip and row menu come from css/csms-components.css;
-   only the layout below (page actions, picker card, coverage strip, dialog lists) is specific to this page. */
+/* Academic Strand/Course Assignment. Filter row, select, table card (csms-term / csms-ctable, as on Pre-requisite Configuration), chips, empty
+   state, tooltip and row menu come from css/csms-components.css; only the layout below is specific to this page. */
 .program-assignment-content{min-width:0}
 .program-assignment-content [hidden]{display:none!important}
 .assignment-page-actions{align-items:center;display:flex;flex-wrap:wrap;gap:10px;margin-left:auto;flex-shrink:0}
-/* The context bar, coverage strip and table sit in the shared .mapping-workspace-shell (same gutters as Electives Manager). */
-.program-assignment-content .mapping-workspace-shell>.domain-card{box-sizing:border-box;margin:12px 0 0}
+/* Context bar row, with CIMF Review and "Assign placed subjects" at its right edge. The row, the right-aligned group, its 8px gap, the
+   wrapping and the full-width buttons on phones are copied from Curriculum Builder (.builder-context-row / .builder-header__actions /
+   .builder-actions in builder-workspace.css, which this page does not load). Unlike there, the bar's own 16px bottom margin is removed, so
+   the buttons sit level with the version values and the 20px to the toolbar (.assignment-panel below) is measured from the bar. */
+.assignment-context-row{align-items:flex-end;display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between}
+body .main .assignment-context-row>.mapping-context-bar{margin:0}
+.assignment-context-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-left:auto}
+/* No padding under the collapsed summary: the bar ends at the version values, so the buttons end level with them and with "Change". */
+body .main .assignment-context-row .csms-ctx-summary{padding-bottom:0}
+/* The (i) belongs to its button: it follows it closely and never wraps away from it. */
+.assignment-reconcile{align-items:center;display:flex;gap:2px}
+/* Toolbar and table sit on the page background: 20px under the context bar, 20px between toolbar and table. */
+.program-assignment-content .assignment-panel{margin-top:20px}
+.program-assignment-content #assignmentList{display:flex;flex-direction:column;gap:20px}
 
-/* Coverage strip: the program, then four counts that filter the table */
-.assignment-coverage{align-items:center;display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between;padding:14px 18px}
-.assignment-coverage__program{display:flex;flex-direction:column;gap:2px;min-width:0}
-.assignment-coverage__meta{align-items:center;color:var(--csms-text-secondary,#374151);display:flex;font-size:var(--csms-text-sm,.875rem);gap:8px}
-.assignment-coverage__counts{display:grid;gap:8px;grid-auto-rows:1fr;grid-template-columns:repeat(4,minmax(8.5rem,1fr))}
-.assignment-reconcile{align-items:center;display:flex;gap:4px;margin-top:6px}
-.assignment-count{background:#fff;border:1px solid var(--csms-border,#dfe4ee);border-radius:8px;color:var(--csms-text-secondary,#374151);cursor:pointer;display:flex;flex-direction:column;font:inherit;gap:2px;min-width:8.5rem;padding:8px 14px;text-align:left}
-.assignment-count strong{color:var(--csms-text,#1f2937);font-size:1.35rem;font-variant-numeric:tabular-nums;line-height:1.1}
-.assignment-count span{font-size:var(--csms-text-xs,.75rem)}
-.assignment-count:hover{background:var(--csms-surface-muted,#f4f6fb)}
-.assignment-count:focus-visible{outline:3px solid var(--csms-focus,#2563eb);outline-offset:1px}
-.assignment-count.is-active{background:var(--csms-surface-muted,#f4f6fb);border-color:var(--csms-navy,#1a3a8c)}
-
+/* The same column widths on every page of results (fixed layout with Code 9rem and actions 3.5rem, as the Pre-requisite table). */
+.assignment-table{min-width:46rem;table-layout:fixed}
+.assignment-table .assignment-col-code{width:9rem}
+.assignment-table .assignment-col-units{width:5rem}
+.assignment-table .assignment-col-state{width:10rem}
+.assignment-table .assignment-col-placed{width:14rem}
+.assignment-table .assignment-col-actions{width:3.5rem}
+.assignment-table td{overflow-wrap:anywhere;vertical-align:middle}
+.assignment-table td.csms-ctable__action{white-space:nowrap}
+/* The header info button must not push its label off the shared header baseline. */
+.assignment-table th .csms-info{margin:-8px 0 -8px 2px;vertical-align:middle}
+/* "Not assigned" has its own column: same shape and left edge as "Assigned" (the shared warning chip is styled as an after-text marker). */
+.assignment-table .csms-chip--warning{margin-left:0;padding:2px 10px;vertical-align:baseline}
 /* Room for the Assignment column tooltip (the table scrolls sideways, which also clips vertically) */
-.program-assignment-content .csms-page-table{min-height:9.5rem}
+/* position: the screen-reader-only "Actions" label stays inside the scroll box instead of widening the page on narrow screens. */
+#assignmentTable .csms-table-scroll{min-height:9.5rem;position:relative}
 
-/* Results card */
-.program-assignment-content .mapping-results-card{padding:16px 18px}
-.program-assignment-content #assignmentPagination{align-items:center;display:flex;gap:12px;justify-content:center;padding:12px}
+/* Pagination (shared ui.renderPagination) 14px under the card, the gap Pre-requisite leaves under a card (the list gap is 20px). */
+.program-assignment-content #assignmentPagination{border-top:0;margin-top:-6px;padding:0}
 
 /* Dialogs */
 .selected-assignment{border-top:1px solid #e2e8f0;margin-top:17px;padding-top:13px}
 .selected-assignment h3{font-size:.88rem;margin:0 0 8px}
-.selected-assignment ul,.placement-list{margin:0;padding-left:20px}
+.selected-assignment ul{margin:0;padding-left:20px}
 .selected-assignment li{align-items:center;border-bottom:1px solid #edf1f5;display:flex;gap:12px;justify-content:space-between;padding:7px 0}
-.placement-list li{padding:5px 0}
 .confirmation-body h3{font-size:.9rem;margin:16px 0 8px}
 .program-assignment-content .form-field small{color:#64748b;display:block;margin-top:6px}
 .program-assignment-content .modal-context{margin-top:4px}
 .program-assignment-content .curriculum-modal .form-field{display:block}
 
+/* "Where used" dialog. Header, close button and footer are the shared modal classes; everything here is scoped to this one dialog.
+   Header, summary and footer stay put; the body holds two section cards that share its height, each list scrolling on its own. */
+#detailsModal [hidden]{display:none!important}
+#detailsModal .usage-dialog{max-height:85vh;max-height:85dvh;max-width:760px}
+#detailsModal .usage-subject{-webkit-box-orient:vertical;-webkit-line-clamp:2;color:#fff;display:-webkit-box;font-size:var(--csms-text-sm,.875rem);margin-top:2px;overflow:hidden;overflow-wrap:anywhere}
+#detailsModal .usage-subject:empty{display:none}
+#detailsModal .usage-summary{align-items:center;border-bottom:1px solid var(--csms-border,#dfe4ee);display:flex;flex:none;flex-wrap:wrap;gap:6px 8px;padding:10px 18px}
+#detailsModal .usage-body{display:flex;flex-direction:column;gap:12px;overflow-x:hidden;padding:12px 18px}
+#detailsModal .usage-body>.csms-empty{flex:none}
+#detailsModal .usage-section{background:#fff;border:1px solid var(--csms-border,#dfe4ee);border-left:4px solid var(--csms-navy,#1a3a8c);border-radius:var(--csms-radius-surface,12px);display:flex;flex:none;flex-direction:column;overflow:hidden}
+/* Longer sections give up height to each other, so neither is pushed out of view. */
+#detailsModal .usage-section.is-long{flex:0 1 auto;min-height:11rem}
+#detailsModal .usage-section__head{align-items:center;background:var(--csms-navy-50,#e4eafa);display:flex;flex:none;flex-wrap:wrap;gap:6px 8px;min-height:44px;padding:6px 12px}
+#detailsModal .usage-section__head h3{color:var(--csms-navy,#1a3a8c);font-family:inherit;font-size:var(--csms-text-sm,.875rem);font-weight:700;letter-spacing:0;line-height:1.3;margin:0}
+#detailsModal .usage-count{background:#fff}
+#detailsModal .usage-search{background:#fff;border:1px solid var(--csms-border-strong,#cbd5e1);border-radius:8px;color:var(--csms-text,#1f2937);font:inherit;font-size:var(--csms-text-sm,.875rem);height:32px;margin-left:auto;max-width:100%;padding:0 10px;width:19rem}
+/* 347px: the 32px header row and seven 45px rows. */
+#detailsModal .usage-scroll{flex:0 1 auto;max-height:347px;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
+#detailsModal .usage-scroll:focus-visible{outline-offset:-2px}
+/* Rows, dividers and type as in the Pre-requisite table. separate + sticky keeps the header row in place while its list scrolls. */
+#detailsModal .usage-table{border-collapse:separate;border-spacing:0;table-layout:fixed;width:100%}
+#detailsModal .usage-table thead th{background:#fff;box-shadow:inset 0 -1px 0 var(--csms-border,#dfe4ee);font-size:13px;font-weight:600;height:32px;position:sticky;top:0;z-index:1}
+#detailsModal .usage-table td{height:45px;overflow-wrap:anywhere;vertical-align:middle}
+#detailsModal .usage-table tbody tr:first-child td{border-top:0}
+#detailsModal .usage-table td>strong{overflow-wrap:anywhere;white-space:normal}
+#detailsModal .usage-table--assigned th:first-child{width:11rem}
+#detailsModal .usage-table--placed th:nth-child(1){width:18%}
+#detailsModal .usage-table--placed th:nth-child(2){width:23%}
+#detailsModal .usage-table--placed th:nth-child(3){width:23%}
+#detailsModal .usage-empty{color:var(--csms-text-muted,#4b5563);font-size:var(--csms-text-sm,.875rem);margin:0;padding:12px}
+@media(max-width:600px){
+  #detailsModal .usage-summary,#detailsModal .usage-body{padding-left:12px;padding-right:12px}
+  #detailsModal .usage-section.is-long{min-height:13rem}
+  #detailsModal .usage-search{margin-left:0;width:100%}
+  /* Rows become labelled blocks (placements: three values to a line). The header cells stay for screen readers. */
+  #detailsModal .usage-table,#detailsModal .usage-table tbody{display:block}
+  #detailsModal .usage-table thead{clip:rect(0 0 0 0);height:1px;overflow:hidden;position:absolute;white-space:nowrap;width:1px}
+  #detailsModal .usage-table tbody tr{border-top:1px solid var(--csms-border,#dfe4ee);display:grid;gap:4px 10px;grid-template-columns:repeat(3,minmax(0,1fr));padding:8px 12px}
+  #detailsModal .usage-table tbody tr:first-child{border-top:0}
+  #detailsModal .usage-table tbody td{border:0;display:block;height:auto;padding:0}
+  #detailsModal .usage-table tbody td::before{color:var(--csms-text-secondary,#374151);content:attr(data-label);display:block;font-size:var(--csms-text-xs,.75rem);font-weight:600}
+  #detailsModal .usage-table--assigned tbody tr{grid-template-columns:6rem minmax(0,1fr)}
+  #detailsModal .usage-table--placed tbody td[colspan]{grid-column:span 2}
+}
+
 @media(max-width:700px){
   .assignment-page-actions{justify-content:flex-start;margin:12px 0 0;width:100%}
-  .assignment-coverage__counts{display:grid;gap:8px;grid-template-columns:1fr 1fr;width:100%}
-  .assignment-count{min-width:0}
+}
+@media(max-width:600px){
+  .assignment-context-actions,.assignment-reconcile{width:100%}
+  .assignment-context-actions>button,.assignment-reconcile>button{flex:1 1 100%;justify-content:center}
 }

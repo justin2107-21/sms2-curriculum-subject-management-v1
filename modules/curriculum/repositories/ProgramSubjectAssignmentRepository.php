@@ -194,9 +194,10 @@ class ProgramSubjectAssignmentRepository
         $pattern = '%' . str_replace(['=', '%', '_'], ['==', '=%', '=_'], mb_strtolower($search, 'UTF-8')) . '%';
         $where = "(assigned=1 OR placed=1) AND (? = '' OR LOWER(subject_code) LIKE ? ESCAPE '=' OR LOWER(subject_title) LIKE ? ESCAPE '=') AND (" . self::COVERAGE_FILTERS[$filter] . ')';
         $base = ' FROM (' . $this->unionSql() . ') t WHERE ' . $where;
-        $stmt = $this->db->prepare('SELECT COUNT(*) total' . $base);
+        $stmt = $this->db->prepare('SELECT COUNT(*) total, COALESCE(SUM(assigned),0) assigned_total' . $base);
         $stmt->bind_param('iiisss', $programId, $versionId, $programId, $search, $pattern, $pattern); $stmt->execute();
-        $total = (int)$stmt->get_result()->fetch_assoc()['total']; $stmt->close();
+        $counts = $stmt->get_result()->fetch_assoc(); $stmt->close();
+        $total = (int)$counts['total'];
         $offset = ($page - 1) * $perPage;
         $stmt = $this->db->prepare('SELECT subject_id, subject_code, subject_title, units, subject_status, assignment_id, assigned, placed' . $base . ' ORDER BY subject_code, subject_id LIMIT ? OFFSET ?');
         $stmt->bind_param('iiisssii', $programId, $versionId, $programId, $search, $pattern, $pattern, $perPage, $offset); $stmt->execute();
@@ -217,7 +218,7 @@ class ProgramSubjectAssignmentRepository
             $row['placements'] = $byId[$row['subject_id']] ?? [];
         }
         unset($row);
-        return ['assignments' => $rows, 'pagination' => ['page' => $page, 'per_page' => $perPage, 'total_records' => $total, 'total_pages' => max(1, (int)ceil($total / $perPage))]];
+        return ['assignments' => $rows, 'assigned_records' => (int)$counts['assigned_total'], 'pagination' => ['page' => $page, 'per_page' => $perPage, 'total_records' => $total, 'total_pages' => max(1, (int)ceil($total / $perPage))]];
     }
 
     /** Placements of the given subjects in the selected version (year and semester), in read scope, keyed by subject id. */
