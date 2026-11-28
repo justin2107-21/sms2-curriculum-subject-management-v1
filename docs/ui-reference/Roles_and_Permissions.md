@@ -51,14 +51,14 @@ Moved to `user_roles`: the access decisions in `database/import_demo.php`, `repa
 **Authorization core**
 - `shared/authorization.php:19,61,95,104`: role and permission lookup, `user_can`, `require_permission`. Neither query considers whether a role is active.
 - `shared/auth.php:56-64`: session role display from `user_roles`.
-- `shared/auth_actions.php:231`, `dashboard/account.php:5,13`: self-delete blocked for defined roles; role label.
+- `shared/auth_actions.php` (`delete_account`): self-service deletion is refused for everyone. `dashboard/account.php:12`: role label.
 - `shared/setup.php:52,61,67,89`: temporary `admin` user; `users.role` ENUM.
 - `database/provision_admin.php:35,44,49,66`; `database/import_demo.php:100-104`; `database/repair_demo_program.php:35`; `database/seeds/bsit_dataset.php:64`; `database/seeds/development.php:85`: all expect `admin`.
 
 **Admin pages**
 - `admin/AccountAdministration.php:11,24,30,38,42,54-61`: role list, self-edit block, allowed roles, permission saves. `:42` writes `users.role='student'`, a legacy column that is not an authorization source.
 - `admin/account_actions.php:3`, `admin/account_form.php:3,5-6,17`, `admin/users.php:3,63`, `admin/permissions.php:3`, `admin/role_permission_forms.php:3,5,10-11`.
-- `admin/SystemAdminRepository.php:14,45`, `admin/audit_logs.php:3`, `admin/settings.php:3`.
+- `admin/SystemAdminRepository.php:14,45`, `admin/audit_logs.php:3`.
 
 **Navigation and dashboards**
 - `shared/sidebar.php:10-25`, `shared/ui/sidebar.php:12,52-56`.
@@ -95,7 +95,7 @@ Moved to `user_roles`: the access decisions in `database/import_demo.php`, `repa
 | `rbac.manage` (edit permissions only, after the split) | ✓ | — | — | — | — |
 | `user.manage` **New** | ✓ | ◐ Staff and Acad only | — | — | — |
 | `audit.view` | ✓ | ✓ | — | — | — |
-| `settings.view` | ✓ | — | — | — | — |
+| `settings.view` (unused: no page checks it; the key and its grant are kept) | ✓ | — | — | — | — |
 | `api_client.manage` (create, rotate, revoke API clients; migration 029) | ✓ | — | — | — | — |
 | **Programs** | | | | | |
 | `program.view` | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -167,11 +167,30 @@ Enforced in `AccountAdministration`, inside the transaction with row locks, what
 
 1. **Role ceiling.** An actor without `rbac.manage` may create, edit, deactivate or assign only accounts whose current **and** target roles are `staff`, `acad_office` or `acad_faculty`. So Admin cannot touch Super Admin or other Admin accounts, and `get` also refuses to load them (403).
 2. **No self-escalation.** Keep the self-edit block (`:24`) and the own-role permission block (`:55-56`). Add: `assigned_by` must differ from the target; ID checks use the database value, never a posted role name.
-3. **Last Super Admin.** Under `FOR UPDATE`, refuse to demote or deactivate if it would leave zero active Super Admins. Self-delete remains blocked for defined roles.
+3. **Last Super Admin.** Under `FOR UPDATE`, refuse to demote, deactivate or delete if it would leave zero active Super Admins. Nobody can delete their own account (see "Deleting accounts" below).
 4. **Permission ceiling.** `rbac.manage` is required for permission saves. `rbac.manage` and `settings.view` are never grantable to any role but `super_admin`, and the `super_admin` role cannot be edited, so it cannot be stripped. `user.manage` is grantable only to `super_admin` and `admin`.
 5. **Retired roles.** `get_user_role_assignments` and `get_user_permissions` ignore `is_active = 0` roles; retired roles cannot be assigned.
 6. **Review separation (P).** A user cannot decide a version they submitted. Return requires a reason. Every decision writes a review event and an audit entry.
 7. **Unchanged:** CSRF on all writes, lifecycle guards, advisory-only CIMF. 403 for pages, JSON 403 for endpoints.
+
+### Deleting accounts
+**Deactivation keeps accountability; deletion is only for accounts created by mistake or never used.** Admins deactivate accounts. A **Super Admin** can also delete one permanently, from Users > Edit User. Admin and all other roles cannot, and there is no self-service deletion (`delete_account` always answers 403).
+
+In short: **Super Admin only, inactive only, typed confirmation, no activity history, no linked records.** The server (`AccountAdministration::delete()`, action `delete` of `admin/account_actions.php`) requires, in order: POST, CSRF token, a signed-in active account, `user.manage` and the Super Admin role; then, in one transaction:
+
+1. The account exists and is not the actor's own.
+2. It is **Inactive**.
+3. It is not the last active Super Admin.
+4. The typed username matches exactly (case-sensitive).
+5. It is not named in `archived_by` on `academic_programs`, `curricula`, `subjects`, `curriculum_elective_groups` or `subject_equivalencies` (409).
+6. It has **no activity history** (409): no `audit_logs` and no `cimf_ai_logs` row whose `user_id` is the account.
+7. No foreign key refuses the delete, as the curriculum personnel, review event, reference evidence, outcome and CLO records do (409).
+
+**What counts as history.** `audit_logs.user_id` is the person who **acted** (`shared/audit.php`); the account acted on is in `entity_id`. So these block deletion: a successful sign-in, sign-out, profile or password change, and every saved change the account made, including its administration of other accounts. These do **not** block it: an administrator creating, editing, assigning a role to or deactivating the account; failed sign-ins and sign-in code events (recorded with no `user_id`, because no session exists yet). Command-line seed and repair scripts that run as an existing account count as that account's activity. Page views are not logged.
+
+A `USER_DELETE` audit entry records the acting user and the deleted account's username and role. Deletion removes the account's role assignments, preferences and sign-in codes. Entries *about* the account stay and keep its old id in `entity_id`. "Created by", "assigned by" and similar links to it, if any exist without history, become empty. The `rbac_snapshot_027_*` tables keep old user ids without a foreign key.
+
+The Users page offers this only for accounts it can edit (exactly one current role, within the first 100 by username). The server rules above do not depend on that.
 
 ## 6. Migration 027
 `database/migrations/027_final_user_types.sql`, applied through `deploy.php`. It deletes nothing, because `deploy.php` refuses `DELETE` in migrations:

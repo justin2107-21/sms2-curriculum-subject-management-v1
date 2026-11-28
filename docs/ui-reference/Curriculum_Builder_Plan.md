@@ -255,7 +255,7 @@ Each ends with tests and your review; commits only when you approve.
 
 ### Slice 5: Sidebar and retirement of the Curricula list
 
-- **Sidebar:** Main, Records, Curriculum (ten modules, plain links, no dropdowns), Setup. See UI_Decisions D12. Both sidebar files (`shared/sidebar.php`, `shared/ui/sidebar.php`) follow it. System Settings stays in Setup (it was not in the list given, but removing it would orphan the page).
+- **Sidebar:** Main, Records, Curriculum (ten modules, plain links, no dropdowns), Setup. See UI_Decisions D12. Both sidebar files (`shared/sidebar.php`, `shared/ui/sidebar.php`) follow it. Setup holds Users, Permissions, Audit Logs and Account Settings.
 - **Sub-pages stay reachable** through a view switcher under the title of Assignment, Subject Offering History, Equivalency and Compliance pages.
 - **Redirects:** `curricula.php` answers 302 to `curriculum_builder.php` keeping valid `program_id`, `curriculum_id` (or `id`) and `version_id`; invalid values are dropped. A partial address resolves to the newest active version under it (D4). The classic Curricula rendering was removed from `curriculum_builder.php`, which now renders Academic Programs only (its JS still carries unused Curricula branches; removing them is a later clean-up).
 - **Links updated:** dashboard analytics and shaper, curriculum dashboard script, Subjects scripts, Academic Programs script, test and probe addresses.
