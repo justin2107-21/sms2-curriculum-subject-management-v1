@@ -118,3 +118,19 @@
   /* The table is wider than a phone and scrolls sideways; keep the empty message in view instead of centred in the scrolled width. */
   #usersNoMatch .csms-empty { position: sticky; left: 0; box-sizing: border-box; width: min(calc(100vw - 80px), 22rem); }
 }
+
+/* Edit User > Delete account (Super Admin only): a separated section with a red outline button, and its confirm dialog. */
+.admin-delete { padding: 14px 20px 18px; border-top: 1px solid var(--csms-border, #dfe4ee); }
+.admin-delete[hidden], .admin-delete__hint[hidden] { display: none; }
+/* The form footer is not the end of the dialog while the section below it shows. */
+#adminAccountForm:has(+ .admin-delete:not([hidden])) > .modal-actions { border-radius: 0; }
+.admin-delete h3 { margin: 0 0 4px; font-size: 14px; color: var(--csms-text, #1f2937); }
+.admin-delete__hint { margin: 0 0 10px; font-size: 13px; color: var(--csms-text-muted, #4b5563); }
+.admin-delete__open { display: inline-flex; align-items: center; min-height: var(--csms-control-h, 36px); margin-top: 4px; padding: 6px 16px; background: #fff; border: 1px solid var(--csms-danger-solid, #b3261e); border-radius: var(--csms-radius-sm, 6px); color: var(--csms-danger, #8f1d17); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.admin-delete__open:hover:not(:disabled) { background: var(--csms-danger-bg, #fbe5e3); }
+.admin-delete__open:disabled { cursor: not-allowed; opacity: var(--csms-disabled-opacity, .5); }
+#adminDeleteForm { padding-bottom: 0; }
+#adminDeleteForm .admin-delete__warning { margin: 0 0 14px; font-size: 14px; color: var(--csms-text, #1f2937); }
+#adminDeleteForm .form-error { margin: 12px 0 0; }
+#adminDeleteForm .modal-actions { padding: 16px 0 18px; }
+.admin-delete__username { font-weight: 700; overflow-wrap: anywhere; user-select: all; }

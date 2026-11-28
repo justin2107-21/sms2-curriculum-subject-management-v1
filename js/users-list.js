@@ -124,6 +124,14 @@
         });
         if (writeUrl) window.history.replaceState(null, '', window.location.pathname + writeQuery(window.location.search, state) + window.location.hash);
     }
+    // After an account is deleted (js/account-administration.js): drop its row and recount, without reloading.
+    window.CsmsUsersList = { remove(row) {
+        const index = records.findIndex(record => record.row === row);
+        if (index < 0) return;
+        records.splice(index, 1);
+        row.remove();
+        render(false);
+    } };
     function clearFilters() { state = Object.assign({}, state, { q: '', role: '', status: '' }); syncControls(); render(true); search.focus(); }
 
     let timer = 0;

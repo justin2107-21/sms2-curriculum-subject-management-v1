@@ -1,8 +1,14 @@
 <?php
 require_once __DIR__.'/../database/ProvisionalRoles.php';
 final class AccountAccessDenied extends RuntimeException {}
+/** The account has linked records, so it stays (HTTP 409). */
+final class AccountDeletionBlocked extends RuntimeException {}
 final class AccountAdministration
 {
+    /** Tables whose archived_by must not point at a deleted account. Migration 015's four have no foreign key; the subject_equivalencies key would clear the value. */
+    private const ARCHIVE_TABLES=['academic_programs','curricula','subjects','curriculum_elective_groups','subject_equivalencies'];
+    /** Where a row with the account's id in user_id means the account itself did something. */
+    private const ACTIVITY_TABLES=['audit_logs','cimf_ai_logs'];
     public function __construct(private mysqli $db) {}
     private function id(mixed $value): int {
         $id=filter_var($value,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
@@ -77,6 +83,43 @@ final class AccountAdministration
             audit_log_required('RBAC_ROLE_ASSIGNMENT','user',$id,'Administrator assigned a role.',['role_id'=>$roleId,'previous_role_ids'=>$before['role_ids']??[]]);
             if(isset($before)&&(int)$before['is_active']!==$active)audit_log_required($active?'USER_ACCOUNT_ACTIVATE':'USER_ACCOUNT_DEACTIVATE','user',$id,'Administrator changed account activation.');
             $this->db->commit();return ['user'=>$this->get($id)]+(isset($password)?['temporary_password'=>$password]:[]);
+        }catch(Throwable $e){$this->db->rollback();throw $e;}
+    }
+    /** Permanently deletes an account: Super Admin only, never your own, and only an inactive account with no activity history and nothing linked that blocks it. */
+    public function delete(array $input,int $actor): void {
+        if(!in_array(ProvisionalRoles::SUPER_ADMIN,get_user_roles($actor),true))throw new AccountAccessDenied('Only a Super Admin can delete accounts.');
+        $id=$this->id($input['id']??null);
+        $this->db->begin_transaction();
+        try{
+            // The row stays locked, so the account cannot be reactivated between these checks and the delete.
+            $s=$this->db->prepare('SELECT username,is_active FROM users WHERE id=? FOR UPDATE');$s->bind_param('i',$id);$s->execute();$user=$s->get_result()->fetch_assoc();$s->close();
+            if(!$user)throw new InvalidArgumentException('Account not found.');
+            if($id===$actor)throw new InvalidArgumentException('You cannot delete your own account.');
+            if((int)$user['is_active']!==0)throw new InvalidArgumentException('Deactivate the account first.');
+            // Every assigned role, retired ones included: read now, because the assignments are removed with the account.
+            $s=$this->db->prepare('SELECT r.name FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=? ORDER BY r.name');$s->bind_param('i',$id);$s->execute();$roles=array_column($s->get_result()->fetch_all(MYSQLI_ASSOC),'name');$s->close();
+            if(in_array(ProvisionalRoles::SUPER_ADMIN,$roles,true))$this->assertAnotherSuperAdmin($id);
+            if(($input['confirm_username']??null)!==$user['username'])throw new InvalidArgumentException('Type the username to confirm.');
+            foreach(self::ARCHIVE_TABLES as $table){
+                $s=$this->db->prepare("SELECT 1 FROM $table WHERE archived_by=? LIMIT 1");$s->bind_param('i',$id);$s->execute();$linked=$s->get_result()->num_rows;$s->close();
+                if($linked)throw new AccountDeletionBlocked('This account is recorded as having archived records and cannot be deleted. Keep it deactivated.');
+            }
+            // No activity history: only never-used accounts go. user_id is who ACTED (shared/audit.php), so entries about this account
+            // (created, role assigned, deactivated) carry the administrator's id in user_id and do not count. No filter by action.
+            foreach(self::ACTIVITY_TABLES as $table){
+                $s=$this->db->prepare("SELECT 1 FROM $table WHERE user_id=? LIMIT 1");$s->bind_param('i',$id);$s->execute();$acted=$s->get_result()->num_rows;$s->close();
+                if($acted)throw new AccountDeletionBlocked('This account has activity history and cannot be deleted. Keep it deactivated so the history stays linked to the person.');
+            }
+            $s=$this->db->prepare('DELETE FROM users WHERE id=?');$s->bind_param('i',$id);
+            // sqlstate is read from the statement: PHP 8.0 has no mysqli_sql_exception::getSqlState().
+            try{$s->execute();}catch(mysqli_sql_exception $e){
+                if($s->sqlstate==='23000'||in_array($e->getCode(),[1217,1451],true))throw new AccountDeletionBlocked('This account has linked records and cannot be deleted. Keep it deactivated.');
+                throw $e;
+            }
+            if($s->affected_rows!==1)throw new RuntimeException('The account was not deleted.');
+            $s->close();
+            audit_log_required('USER_DELETE','user',$id,'Super Admin deleted an account.',['username'=>$user['username'],'role'=>implode(', ',$roles)]);
+            $this->db->commit();
         }catch(Throwable $e){$this->db->rollback();throw $e;}
     }
     public function savePermissions(array $input,int $actor): void {

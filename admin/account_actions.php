@@ -1,5 +1,7 @@
 <?php
 require_once __DIR__.'/../shared/bootstrap.php';
+// Deletion checks the method and the CSRF token before anything else; the other actions keep the order below.
+if(($_POST['action']??$_GET['action']??'')==='delete'){require_http_method(['POST']);require_valid_csrf_token();}
 require_authenticated_user(true);require_permission('user.manage',true);
 header('Cache-Control: no-store');
 require_once __DIR__.'/AccountAdministration.php';
@@ -10,7 +12,9 @@ try{
     require_http_method(['POST']);require_valid_csrf_token();
     if($action==='save')json_response(true,'Account saved.',$service->save($_POST,(int)current_user_id()));
     if($action==='permissions'){require_permission('rbac.manage',true);$service->savePermissions($_POST,(int)current_user_id());json_response(true,'Role permissions saved.');}
+    if($action==='delete'){$service->delete($_POST,(int)current_user_id());json_response(true,'Account deleted.');}
     json_response(false,'Unknown action.',[],400);
 }catch(AccountAccessDenied $e){json_response(false,$e->getMessage(),[],403);}
+catch(AccountDeletionBlocked $e){json_response(false,$e->getMessage(),[],409);}
 catch(InvalidArgumentException $e){json_response(false,$e->getMessage(),[],422);}
 catch(mysqli_sql_exception $e){log_application_error('Account administration failed',$e);json_response(false,$e->getCode()===1062?'Username or email already exists.':'Unable to save account changes.',[], $e->getCode()===1062?409:500);}
