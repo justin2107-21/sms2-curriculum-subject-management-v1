@@ -2,7 +2,6 @@
 require_once __DIR__ . '/../shared/bootstrap.php';
 require_permission('account.view');
 require_once __DIR__.'/../database/ProvisionalRoles.php';
-$canDeleteOwnAccount = !array_intersect(get_user_roles((int)current_user_id()), array_keys(ProvisionalRoles::definitions()));
 $canViewArchives = user_can((int)current_user_id(), 'archive.view');
 $canRestoreArchives = $canViewArchives && user_can((int)current_user_id(), 'archive.restore');
 $archiveTab = $canViewArchives && (($_GET['tab'] ?? '') === 'archives');
@@ -45,14 +44,15 @@ require __DIR__ . '/../shared/sidebar.php';
     <p class="page-subtitle">Manage your profile, password and archived records.</p>
   </div>
 </div>
-<div class="account-wrap <?= $archiveTab ? 'archives-open' : '' ?>" id="settingsWrap">
-  <nav class="settings-tabs" aria-label="Settings sections">
-    <a href="account.php" class="<?= !$archiveTab ? 'selected' : '' ?>">Account</a>
-    <?php if ($canViewArchives): ?><a href="account.php?tab=archives" class="<?= $archiveTab ? 'selected' : '' ?>">Archives</a><?php endif; ?>
+<div class="account-wrap" id="settingsWrap">
+  <nav class="settings-tabs module-views" aria-label="Settings sections">
+    <a href="account.php"<?= !$archiveTab ? ' class="is-active" aria-current="page"' : '' ?>>Account</a>
+    <?php if ($canViewArchives): ?><a href="account.php?tab=archives"<?= $archiveTab ? ' class="is-active" aria-current="page"' : '' ?>>Archives</a><?php endif; ?>
   </nav>
   <div id="accountPanel" <?= $archiveTab ? 'hidden' : '' ?>>
 <?php if (current_user()['must_change_password']): ?><div class="settings-card"><div class="settings-card-body"><p role="status">Change your temporary password in the Password section before accessing other modules.</p></div></div><?php endif; ?>
 
+  <div class="account-grid">
   <!-- Profile card -->
   <div class="settings-card">
     <div class="settings-card-header">
@@ -68,7 +68,7 @@ require __DIR__ . '/../shared/sidebar.php';
         </div>
       </div>
       <form id="profileForm">
-        <div class="form-grid">
+        <div class="form-grid profile-grid">
           <div class="form-field">
             <label>First Name</label>
             <input type="text" name="first_name" value="<?= $first_name ?>" placeholder="First name" autocomplete="given-name"/>
@@ -79,12 +79,12 @@ require __DIR__ . '/../shared/sidebar.php';
             <input type="text" name="last_name" value="<?= $last_name ?>" placeholder="Last name" autocomplete="family-name"/>
             <span class="field-error"></span>
           </div>
-          <div class="form-field full">
+          <div class="form-field paired">
             <label>Email Address</label>
             <input type="email" name="email" value="<?= $email ?>" placeholder="email@example.com" autocomplete="email"/>
             <span class="field-error"></span>
           </div>
-          <div class="form-field full">
+          <div class="form-field paired">
             <label>Username</label>
             <input type="text" name="username" value="<?= $username ?>" placeholder="Username" autocomplete="username"/>
             <span class="field-error"></span>
@@ -92,7 +92,7 @@ require __DIR__ . '/../shared/sidebar.php';
         </div>
       </form>
     </div>
-    <div class="settings-card-footer">
+    <div class="settings-card-actions">
       <button class="btn-save" id="btnSaveProfile">Save Changes</button>
     </div>
   </div>
@@ -116,7 +116,7 @@ require __DIR__ . '/../shared/sidebar.php';
             </div>
             <span class="field-error"></span>
           </div>
-          <div class="form-field">
+          <div class="form-field full">
             <label for="fNewPw">New Password</label>
             <div class="password-wrap">
               <input type="password" name="new_password" id="fNewPw" placeholder="New password (min <?= current_user()['must_change_password'] ? 12 : 6 ?>)" minlength="<?= current_user()['must_change_password'] ? 12 : 6 ?>" maxlength="72" autocomplete="new-password"/>
@@ -126,7 +126,7 @@ require __DIR__ . '/../shared/sidebar.php';
             </div>
             <span class="field-error"></span>
           </div>
-          <div class="form-field">
+          <div class="form-field full">
             <label for="fConfirmPw">Confirm New Password</label>
             <div class="password-wrap">
               <input type="password" name="confirm_password" id="fConfirmPw" placeholder="Repeat new password" autocomplete="new-password"/>
@@ -139,49 +139,28 @@ require __DIR__ . '/../shared/sidebar.php';
         </div>
       </form>
     </div>
-    <div class="settings-card-footer">
+    <div class="settings-card-actions">
       <button class="btn-save" id="btnSavePassword">Update Password</button>
     </div>
   </div>
 
-  <!-- Danger zone -->
-  <div class="settings-card">
-    <div class="settings-card-header">
-      <i class="fa-solid fa-triangle-exclamation" aria-hidden="true" style="color:#dc2626;"></i>
-      <h2 style="color:#dc2626;">Danger Zone</h2>
-    </div>
-    <div class="danger-zone">
-      <div class="danger-info">
-        <h3>Sign Out</h3>
-        <p>End your current session and return to the sign-in page.</p>
-      </div>
-      <button class="btn-danger" id="btnSignOut">Sign Out</button>
-    </div>
-    <?php if ($canDeleteOwnAccount): ?><div class="danger-zone" style="border-top:1px solid #fef2f2;">
-      <div class="danger-info">
-        <h3>Delete Account</h3>
-        <p>Permanently remove your account. This cannot be undone.</p>
-      </div>
-      <button class="btn-danger" id="btnDeleteAccount">Delete Account</button>
-    </div><?php endif; ?>
   </div>
-
   </div>
   <?php if ($canViewArchives): ?>
   <section id="archivesPanel" class="archives-panel" data-can-restore="<?= $canRestoreArchives ? '1' : '0' ?>" <?= !$archiveTab ? 'hidden' : '' ?>>
-    <header class="archives-heading"><h2>Archives</h2><p>View and restore archived CSMS records.</p></header>
-    <div class="archive-summary" id="archiveSummary"></div>
-    <form id="archiveFilters" class="archive-filters" role="search">
-      <input type="search" name="search" placeholder="Search archived records..." aria-label="Search archived records" maxlength="100">
-      <select name="module" aria-label="Module"><option value="">All modules</option><option value="program">Academic Programs</option><option value="curriculum">Curricula</option><option value="subject">Subjects</option><option value="elective_group">Elective Groups</option></select>
-      <select name="date" aria-label="Date archived"><option value="all">All dates</option><option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="custom">Custom range</option></select>
+    <div class="archive-toolbar">
+    <form id="archiveFilters" class="archive-filters csms-filter-row" role="search">
+      <label class="csms-search"><input type="search" name="search" placeholder="Search archived records..." aria-label="Search archived records" maxlength="100"></label>
+      <input type="hidden" name="module" value="">
+      <select class="csms-select" name="date" aria-label="Date archived"><option value="all">All dates</option><option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="custom">Custom range</option></select>
       <input type="date" name="from" aria-label="From date" hidden><input type="date" name="to" aria-label="To date" hidden>
-      <select name="archived_by" aria-label="Archived by"><option value="">Anyone</option></select>
-      <select name="original_status" aria-label="Original status"><option value="">Any previous status</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="draft">Draft</option></select>
+      <select class="csms-select" name="archived_by" aria-label="Archived by"><option value="">Anyone</option></select>
+      <select class="csms-select" name="original_status" aria-label="Original status"><option value="">Any previous status</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="draft">Draft</option></select>
       <input type="search" name="program" placeholder="Program / Strand" aria-label="Program or strand" maxlength="80">
     </form>
-    <div class="archive-chips" id="archiveChips" aria-label="Archive modules"></div>
-    <div class="archive-table-wrap"><table class="archive-table"><thead><tr><th>Record</th><th>Module</th><th>Original Context</th><th>Archived On</th><th>Archived By</th><th>Status</th><th>Actions</th></tr></thead><tbody id="archiveRows"></tbody></table></div>
+    <div class="archive-chips" id="archiveChips" role="group" aria-label="Archive modules"></div>
+    </div>
+    <div class="csms-page-table"><table class="csms-ctable archive-table"><thead><tr><th>Record</th><th>Module</th><th>Original Context</th><th>Archived On</th><th>Archived By</th><th>Status</th><th>Actions</th></tr></thead><tbody id="archiveRows"></tbody></table></div>
     <div id="archiveEmpty" class="archive-empty" hidden></div>
     <footer class="archive-pager"><span id="archivePageStatus"></span><div><select id="archivePageSize" aria-label="Rows per page"><option>20</option><option>50</option><option>100</option></select><button type="button" id="archivePrev">Previous</button><button type="button" id="archiveNext">Next</button></div></footer>
   </section>
@@ -199,7 +178,6 @@ require __DIR__ . '/../shared/sidebar.php';
 
 <script>
 const API = '../shared/auth_actions.php';
-const SIGNIN = '../auth/signin.php';
 const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]').content;
 
 function showToast(message, type = 'success') {
@@ -282,6 +260,8 @@ document.getElementById('btnSaveProfile').addEventListener('click', async () => 
             const last  = form.querySelector('[name="last_name"]').value.trim();
             document.getElementById('displayName').textContent  = `${first} ${last}`;
             document.getElementById('avatarCircle').textContent = first.charAt(0).toUpperCase();
+            const identity = document.getElementById('topbarUserIdentity'); // keeps the menu's "Signed in as" current
+            identity.textContent = identity.title = form.querySelector('[name="email"]').value.trim();
             showToast(data.message, 'success');
         } else { showToast(data.message, 'error'); }
     } catch { showToast('Request failed.', 'error'); }
@@ -313,23 +293,6 @@ document.getElementById('btnSavePassword').addEventListener('click', async () =>
     } catch { showToast('Request failed.', 'error'); }
 });
 
-document.getElementById('btnSignOut').addEventListener('click', async () => {
-    const fd = new FormData(); fd.set('action', 'logout');
-    await postAction(fd).catch(() => {});
-    window.location.href = SIGNIN;
-});
-
-document.getElementById('btnDeleteAccount')?.addEventListener('click', async () => {
-    if (!confirm('Permanently delete your account? This cannot be undone.')) return;
-    const fd = new FormData(); fd.set('action', 'delete_account');
-    try {
-        const data = await postAction(fd);
-        if (data.success) {
-            showToast('Account deleted. Redirecting…', 'error');
-            setTimeout(() => { window.location.href = SIGNIN; }, 2000);
-        } else { showToast(data.message, 'error'); }
-    } catch { showToast('Request failed.', 'error'); }
-});
 </script>
 </body>
 </html>

@@ -21,12 +21,14 @@
   function close() { document.querySelectorAll('.archive-modal').forEach(m => m.hidden = true); document.body.classList.remove('archive-modal-open'); }
   document.querySelectorAll('[data-archive-close]').forEach(el => el.addEventListener('click', close));
   document.addEventListener('keydown', e => { if(e.key === 'Escape') close(); });
-  function renderSummary(counts) {
-    const entries = [['All', Object.values(counts).reduce((a,b) => a + b, 0)], ['Programs', counts.program], ['Curricula', counts.curriculum], ['Subjects', counts.subject], ['Other', counts.elective_group]];
-    $('archiveSummary').replaceChildren(...entries.map(([label, value]) => { const card = node('div','archive-summary-card'); card.append(node('span','',label),node('strong','',String(value || 0))); return card; }));
-    $('archiveChips').replaceChildren(...[['','All'],...Object.entries(labels).map(([key,value]) => [key,value])].map(([key,value]) => {
-      const button = node('button',filters.elements.module.value === key ? 'selected' : '',value);
-      button.type='button'; button.addEventListener('click',() => { filters.elements.module.value=key; page=1; load(); }); return button;
+  // One pill per module, with its count; "All" is the sum of the module counts.
+  function renderChips(counts) {
+    const total = Object.values(counts).reduce((a,b) => a + b, 0);
+    $('archiveChips').replaceChildren(...[['','All'],...Object.entries(labels)].map(([key,label]) => {
+      const selected = filters.elements.module.value === key;
+      const button = node('button',selected ? 'selected' : '',label + ' ');
+      button.append(node('span','archive-chip-count',String((key ? counts[key] : total) || 0)));
+      button.type='button'; button.setAttribute('aria-pressed',String(selected)); button.addEventListener('click',() => { filters.elements.module.value=key; page=1; load(); }); return button;
     }));
   }
   async function load() {
@@ -38,25 +40,26 @@
       const data = await call(params);
       if(sequence !== request) return;
       page = data.page; pages = data.pages;
-      renderSummary(data.counts);
+      renderChips(data.counts);
       const actorFilter=filters.elements.archived_by, old=actorFilter.value;
       actorFilter.replaceChildren(new Option('Anyone',''),new Option('Unknown','unknown'),...data.actors.map(a => new Option(a.name,a.id)));
       actorFilter.value=old;
       for (const record of data.records) {
         const tr=node('tr'); const identity=node('td','archive-identity');
-        identity.append(node('strong','',record.identifier),node('span','',record.title || ''));
+        const title=node('span','',record.title || ''); title.title=record.title || ''; // clamped to two lines; the tooltip has the full text
+        identity.append(node('strong','',record.identifier),title);
         const statusCell=node('td'); statusCell.append(node('span','archive-status','Archived'));
         tr.append(identity,node('td','',labels[record.module_key] || record.module_key),node('td','',record.context || '—'),
           node('td','',format(record.archived_at)),node('td','',record.actor_name || 'Unknown'),statusCell);
         const actions=node('td','archive-actions');
-        const view=node('button','','View'); view.type='button'; view.addEventListener('click',() => details(record.module_key,record.record_id)); actions.append(view);
-        if(canRestore) { const restore=node('button','','Restore'); restore.type='button'; restore.addEventListener('click',async() => { await details(record.module_key,record.record_id,true); }); actions.append(restore); }
+        const view=node('button','csms-link','View'); view.type='button'; view.addEventListener('click',() => details(record.module_key,record.record_id)); actions.append(view);
+        if(canRestore) { const restore=node('button','csms-link','Restore'); restore.type='button'; restore.addEventListener('click',async() => { await details(record.module_key,record.record_id,true); }); actions.append(restore); }
         tr.append(actions); rows.append(tr);
       }
       const empty=$('archiveEmpty'); empty.hidden=data.records.length !== 0;
       if(!empty.hidden) { empty.replaceChildren(node('strong','',data.total===0 && ![...new FormData(filters).values()].some(v => v && v !== 'all') ? 'No archived records.' : 'No archived records match your filters.'));
         if(data.total===0) { const p=node('p','', 'Archived records from CSMS modules will appear here.'); empty.append(p); }
-        const clear=node('button','','Clear Filters'); clear.type='button'; clear.addEventListener('click',() => {filters.reset();page=1;load();}); empty.append(clear);
+        const clear=node('button','','Clear Filters'); clear.type='button'; clear.addEventListener('click',() => {filters.reset();filters.elements.module.value='';page=1;load();}); empty.append(clear);
       }
       $('archivePageStatus').textContent = data.total + ' records · Page ' + page + ' of ' + pages;
       $('archivePrev').disabled=page<=1; $('archiveNext').disabled=page>=pages;

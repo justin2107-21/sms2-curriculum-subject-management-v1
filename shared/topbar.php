@@ -3,6 +3,10 @@
 // responsibility of the page that includes this presentation component.
 $topbarAppRoot = $APP_ROOT ?? '../';
 $topbarAvatarInitial = strtoupper(substr((string)($_SESSION['first_name'] ?? 'U'), 0, 1));
+// "Signed in as" in the account menu: the session's email address, or the username when there is none. No extra request or query.
+$topbarSignedInAs = trim((string)($_SESSION['email'] ?? '')) ?: trim((string)($_SESSION['username'] ?? ''));
+$topbarMenuPath = __DIR__ . '/../js/topbar-menu.js';
+$topbarMenuVersion = is_file($topbarMenuPath) ? (string)filemtime($topbarMenuPath) : '1';
 $topbarClockPath = __DIR__ . '/../js/topbar-clock.js';
 $topbarClockVersion = is_file($topbarClockPath) ? (string)filemtime($topbarClockPath) : '1';
 $topbarSessionTimeoutPath = __DIR__ . '/../js/session-timeout.js';
@@ -35,14 +39,29 @@ $topbarTokensVersion = is_file($topbarTokensPath) ? (string)filemtime($topbarTok
       <i class="fa-solid fa-clock" aria-hidden="true"></i>
       <time id="localTime">--:--:-- --</time>
     </div>
-    <a href="<?= htmlspecialchars($topbarAppRoot . 'dashboard/account.php', ENT_QUOTES, 'UTF-8') ?>"
-       class="avatar" title="Account Settings" aria-label="Open account settings">
-      <?= htmlspecialchars($topbarAvatarInitial, ENT_QUOTES, 'UTF-8') ?>
-    </a>
+    <button type="button" class="avatar" id="topbarUserButton" title="Account menu" aria-label="Open account menu"
+            aria-haspopup="menu" aria-expanded="false" aria-controls="topbarUserMenu"><?= htmlspecialchars($topbarAvatarInitial, ENT_QUOTES, 'UTF-8') ?></button>
   </div>
 </header>
+<?php // Outside the header on purpose: the sticky header is its own stacking layer, which would keep the menu under dialogs. ?>
+<div class="csms-usermenu" id="topbarUserPopup" hidden
+     data-logout-url="<?= htmlspecialchars($topbarAppRoot . 'shared/auth_actions.php', ENT_QUOTES, 'UTF-8') ?>"
+     data-signin-url="<?= htmlspecialchars($topbarAppRoot . 'auth/signin.php', ENT_QUOTES, 'UTF-8') ?>"
+     data-csrf-token="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+  <div class="csms-usermenu__who" id="topbarUserWho">
+    <span class="csms-usermenu__label">Signed in as</span>
+    <strong class="csms-usermenu__identity" id="topbarUserIdentity" title="<?= htmlspecialchars($topbarSignedInAs, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($topbarSignedInAs, ENT_QUOTES, 'UTF-8') ?></strong>
+  </div>
+  <div id="topbarUserMenu" role="menu" aria-label="Account" aria-describedby="topbarUserWho">
+    <div class="csms-usermenu__divider" role="separator"></div>
+    <a class="csms-usermenu__item" role="menuitem" tabindex="-1" href="<?= htmlspecialchars($topbarAppRoot . 'dashboard/account.php', ENT_QUOTES, 'UTF-8') ?>"><i class="fa-solid fa-user" aria-hidden="true"></i><span>Profile</span></a>
+    <div class="csms-usermenu__divider" role="separator"></div>
+    <button type="button" class="csms-usermenu__item" role="menuitem" tabindex="-1" id="topbarSignOut"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i><span>Sign out</span></button>
+  </div>
+</div>
 <?php require __DIR__ . '/cimf_panel.php'; ?>
 <script src="<?= htmlspecialchars($topbarAppRoot . 'js/topbar-clock.js?v=' . $topbarClockVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
+<script src="<?= htmlspecialchars($topbarAppRoot . 'js/topbar-menu.js?v=' . $topbarMenuVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
 <script src="<?= htmlspecialchars($topbarAppRoot . 'js/session-timeout.js?v=' . $topbarSessionTimeoutVersion, ENT_QUOTES, 'UTF-8') ?>"
         data-timeout-seconds="<?= $topbarIdleTimeoutSeconds ?>"
         data-warning-seconds="<?= CSMS_IDLE_WARNING_SECONDS ?>"

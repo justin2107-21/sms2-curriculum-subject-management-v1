@@ -346,34 +346,9 @@ try {
         }
 
         case 'delete_account': {
-            require_once __DIR__.'/../database/ProvisionalRoles.php';
-            $accountUser = require_authenticated_user(true);
-            if (array_intersect(get_user_roles((int)$accountUser['id']), array_keys(ProvisionalRoles::definitions()))) {
-                respond(false, 'Prototype accounts are retained. Contact an administrator for account deactivation.', [], 403);
-            }
-            require_permission('account.update', true);
-            $user = current_user();
-            $userId = $user['id'];
-            $stmt = $conn->prepare('DELETE FROM users WHERE id = ?');
-            $conn->begin_transaction();
-            try {
-                audit_log_required(
-                    'ACCOUNT_DELETE',
-                    'user',
-                    $userId,
-                    'Authenticated user deleted their account.',
-                    ['username' => $user['username']]
-                );
-                $stmt->bind_param('i', $userId);
-                $stmt->execute();
-                $stmt->close();
-                $conn->commit();
-            } catch (Throwable $error) {
-                $conn->rollback();
-                throw $error;
-            }
-            destroy_authenticated_session();
-            respond(true, 'Account deleted.');
+            // Policy: no account is permanently deleted. Administrators deactivate accounts from the Users page.
+            require_authenticated_user(true);
+            respond(false, 'You cannot delete your own account. Contact an administrator.', [], 403);
         }
     }
 } catch (Throwable $error) {

@@ -142,4 +142,22 @@ assert.match(components, /.csms-menu {/);assert.match(components, /.csms-chip--t
   assert.ok(/renderChain\(\{ reveal: true \}\)/.test(js) && /renderChain\(\{ focusSelected: true, reveal: true \}\)/.test(js) && /behavior: reduce \? 'auto' : 'smooth'/.test(chainJs), 'the selected card scrolls into view on open and after a re-centre, instantly with reduced motion');
   assert.ok(/else if\(b\.dataset\.chainNode\)recenter\(Number\(b\.dataset\.chainNode\)\);/.test(js) && !/class="pr-chain-node[^']*data-row=/.test(js), 'a node re-centres the chain (button: click, Enter and Space); it does not open the rule dialog');
   assert.ok(/aria-label="' \+ esc\(name \+ ', ' \+ term \+ ', ' \+ relationText\(relation, focusCode\)\)/.test(js) && /relation === 'selected' \? 'selected subject' : relation === 'before' \? 'prerequisite of ' \+ focusCode : focusCode \+ ' leads to it'/.test(js), 'every node has an aria-label with code, name, term and relation'); }
+// Top bar account menu: the avatar is a menu button with three rows (identity, Profile, Sign out); Sign out lives only here.
+{ const menuJs = read('js/topbar-menu.js'), account = read('dashboard/account.php');
+  assert.ok(topbar.includes('<button type="button" class="avatar" id="topbarUserButton"') && topbar.includes('aria-haspopup="menu" aria-expanded="false" aria-controls="topbarUserMenu">'), 'the avatar is a menu button');
+  assert.ok(topbar.indexOf('</header>') < topbar.indexOf('id="topbarUserPopup"') && /role="menu"/.test(topbar) && (topbar.match(/role="menuitem"/g) || []).length === 2 && topbar.includes('js/topbar-menu.js'), 'menu with two items, outside the header');
+  assert.ok(topbar.includes("trim((string)($_SESSION['email'] ?? '')) ?: trim((string)($_SESSION['username'] ?? ''))") && topbar.split("htmlspecialchars($topbarSignedInAs, ENT_QUOTES, 'UTF-8')").length === 3, 'Signed in as: escaped email, else username');
+  assert.ok(menuJs.includes("body.set('action', 'logout');") && menuJs.includes("body.set('_csrf_token', popup.dataset.csrfToken);") && menuJs.includes("method: 'POST'") && !menuJs.includes('confirm(') && topbar.includes("'shared/auth_actions.php'"), 'sign out: POST action=logout with the CSRF token, no confirmation');
+  assert.ok(!/danger[- ]?(zone|info)|btnSignOut|btnDeleteAccount/i.test(account + read('css/account.css') + read('css/csms-typography.css')) && !/btn-danger/.test(account + read('css/account.css')), 'no Danger Zone left on Account Settings'); }
+// Archives: counts live in the module pills; no duplicate heading, summary cards or module dropdown (the module value is still sent).
+{ const account = read('dashboard/account.php'), js = read('js/archives.js');
+  assert.ok(!/archives-heading|archiveSummary|archive-summary|<select[^>]*name="module"/.test(account + js + read('css/archives.css')), 'no heading, summary cards or module dropdown');
+  assert.ok(account.includes('<input type="hidden" name="module" value="">') && js.includes("filters.elements.module.value='';") && /archive-chip-count/.test(js), 'module is still a request field, Clear Filters empties it, pills show counts'); }
+// Policy: no self-service account deletion. The delete_account action stays listed and only refuses (admins deactivate from Users).
+{ const actions = read('shared/auth_actions.php'), start = actions.indexOf("case 'delete_account': {"), end = actions.indexOf("log_application_error('Authentication action failed'", start); // delete_account is the last case
+  assert.ok(start > 0 && end > start, 'the delete_account case is found');
+  const block = actions.slice(start, end);
+  assert.ok(!/DELETE\s+FROM\s+`?users/i.test(block) && !/ACCOUNT_DELETE|audit_log|\$conn->/.test(block), 'delete_account deletes, queries and logs nothing');
+  assert.ok(/require_authenticated_user\(true\);\s*respond\(false, 'You cannot delete your own account\. Contact an administrator\.', \[\], 403\);\s*\}/.test(block), 'signed-in check, then an immediate 403 refusal');
+  assert.ok(/\$databaseActions = \[[^\]]*'delete_account'[^\]]*\];/.test(actions) && actions.indexOf("require_http_method(['POST']);") < actions.indexOf('require_valid_csrf_token();') && actions.indexOf('require_valid_csrf_token();') < start, 'still a listed action behind POST and CSRF'); }
 console.log('PASS: Batch 5 wiring (shared header assets, h1 titles, reports on shared topbar, hidden year holder, context bar hooks, live-state helpers)');

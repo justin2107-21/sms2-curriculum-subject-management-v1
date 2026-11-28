@@ -377,8 +377,8 @@ body :is(.domain-card, .csms-card, .csms-stat, .info-card, .dashboard-card, .set
   .mapping-results-card, .mapping-filter-card, .mapping-review-card, .mapping-subject-card, .mapping-usage-card, .mapping-semester-panel, .mapping-workspace-panel, .mapping-context-bar:not(.has-context-picker),
   .curriculum-record-card, .semester-panel, .version-card, .nested-section, .export-format-card, .export-scope-card, .export-preview-shell, .export-report-section,
   .grade-weighting-context-card, .grade-weighting-subject-card, .grade-weighting-component-card, .assignment-review-card, .assignment-selector-card, .equivalency-selector-card, .equivalency-summary-card,
-  .history-summary-card, .archive-summary-card, .pr-panel, .notif-panel, .csms-picker__panel,
-  .system-admin-table-wrap, .audit-table-wrap, .activity-table-wrap, .archive-table-wrap,
+  .history-summary-card, .pr-panel, .notif-panel, .csms-picker__panel,
+  .system-admin-table-wrap, .audit-table-wrap, .activity-table-wrap,
   .pr-tabs, .export-tabs, .settings-tabs, .mapping-workspace-tabs, .mapping-year-tabs, .subject-year-tabs, .subject-category-tabs, .year-tabs,
   .modal-dialog, .archive-dialog) {
   border-radius: var(--csms-radius-surface, 12px);
@@ -769,3 +769,18 @@ body .csms-program-card:focus-visible { outline: 2px solid #2163c5 !important; o
 .csms-code-cell a, a.csms-code-cell { color: var(--csms-code-blue, #2163c5); font-weight: 700; text-decoration: none; }
 .csms-code-cell a:hover, a.csms-code-cell:hover { text-decoration: underline; }
 .csms-code-cell a:focus-visible, a.csms-code-cell:focus-visible { outline: 2px solid var(--csms-code-blue, #2163c5); outline-offset: 2px; border-radius: 2px; }
+
+/* ---- Top bar account menu (shared/topbar.php, js/topbar-menu.js). The layer is above dialogs (2200), toasts and the page loader (99999). ---- */
+button.avatar { margin: 0; padding: 0; border: 0; font-family: inherit; line-height: 1; }
+button.avatar[aria-expanded="true"] { background: var(--csms-navy, #1a3a8c); }
+.csms-usermenu { position: fixed; z-index: 100000; box-sizing: border-box; width: 260px; max-width: calc(100vw - 16px); padding: 4px 0; background: #fff; border: 1px solid var(--csms-border, #dfe4ee); border-radius: 8px; box-shadow: 0 12px 32px rgba(15, 23, 42, .18); font-family: var(--csms-font, "Segoe UI", sans-serif); text-align: left; }
+.csms-usermenu[hidden] { display: none; }
+.csms-usermenu__who { padding: 8px 16px 6px; }
+.csms-usermenu__label { display: block; font-size: 12px; line-height: 1.4; color: var(--csms-text-muted, #4b5563); }
+.csms-usermenu__identity { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; line-height: 1.5; color: var(--csms-text, #1f2937); }
+.csms-usermenu__divider { height: 1px; margin: 4px 0; background: var(--csms-border, #dfe4ee); }
+.csms-usermenu__item { display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: 44px; margin: 0; padding: 0 16px; background: transparent; border: 0; font: inherit; font-size: 14px; color: var(--csms-text, #1f2937); text-align: left; text-decoration: none; cursor: pointer; }
+.csms-usermenu__item > i { width: 20px; text-align: center; color: var(--csms-text-secondary, #374151); }
+.csms-usermenu__item:hover, .csms-usermenu__item:focus-visible { background: var(--csms-surface-muted, #f4f6fb); }
+.csms-usermenu__item:focus-visible { outline: 2px solid var(--csms-focus, #2563eb) !important; outline-offset: -2px; }
+@media print { .csms-usermenu { display: none !important; } }
