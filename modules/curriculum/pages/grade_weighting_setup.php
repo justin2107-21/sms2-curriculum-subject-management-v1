@@ -65,7 +65,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <?php endforeach; ?>
       </section>
 
-      <section class="mapping-workspace-panel csms-panel" aria-label="Subjects of the selected curriculum version">
+      <section class="mapping-workspace-panel csms-panel csms-follows-ctx" aria-label="Subjects of the selected curriculum version">
         <div class="csms-empty" id="weightingLoading" role="status"><i class="fa-solid fa-spinner" aria-hidden="true"></i><strong>Loading your working context…</strong></div>
         <div class="csms-empty" id="weightingNoPrograms" role="status" hidden><i class="fa-solid fa-folder-open" aria-hidden="true"></i><strong>No programs exist yet</strong><span>Add a Program / Strand in Academic Programs first.</span></div>
         <div class="csms-empty" id="weightingEmpty" role="status" hidden><i class="fa-solid fa-bullseye" aria-hidden="true"></i><strong>No curriculum version selected</strong><span>Use the context bar above to pick a curriculum version.</span></div>
@@ -157,7 +157,6 @@ require __DIR__ . '/../../../shared/sidebar.php';
 
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
 <script src="../assets/curriculum-common.js?v=<?= $v('../assets/curriculum-common.js') ?>"></script>
-<script src="../assets/reference-banner.js?v=<?= (int)filemtime(__DIR__ . '/../assets/reference-banner.js') ?>"></script>
 <script src="../../../js/csms-menu.js?v=<?= $v('../../../js/csms-menu.js') ?>"></script>
 <script src="../assets/grade-weighting.js?v=<?= $v('../assets/grade-weighting.js') ?>"></script>
 </body>

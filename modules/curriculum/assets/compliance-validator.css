@@ -17,7 +17,7 @@
 .csms-row-click { cursor: pointer; }
 #complianceContextBar[hidden], .compliance-content [hidden] { display: none !important; }
 @media (max-width: 720px) { .compliance-form-grid { grid-template-columns: 1fr; } }
-/* Filter row: one line from 1280px up, the same 12px to the table as Equivalency; wraps with the same spacing below that. */
+/* Filter row: one line from 1280px up, 20px to the table or empty state (as on Pre-requisite Configuration); wraps with the same spacing below that. */
 .compliance-content .csms-filter-row .csms-search { flex: 1 1 10rem; min-width: 7rem; max-width: 18rem; }
 .compliance-content .csms-filter-row { gap: 8px; }
 .compliance-content .csms-filter-row .csms-select { width: auto; flex: 0 0 auto; min-width: 0; padding: 0 30px 0 10px; text-overflow: ellipsis; }
@@ -26,7 +26,10 @@
 .compliance-content #ruleApplies, .compliance-content #sourceType { width: 9rem; }
 .compliance-content .csms-select[id$="PerPage"] { width: 6rem; }
 .compliance-content .csms-filter-row .csms-filter-row__summary { margin-left: auto; }
-.compliance-content [data-panel] .csms-filter-row ~ :is(.csms-page-table, .csms-empty, .compliance-counts, #resultsBody) { margin-top: 12px; }
+.compliance-content [data-panel] .csms-filter-row ~ :is(.csms-page-table, .csms-empty, .compliance-counts, #resultsBody) { margin-top: 20px; }
+/* Without the version bar (Rule library, Sources) the toolbar sits 20px under the tab line; the reference message takes the toolbar's place under the bar. */
+.compliance-content #complianceContextBar[hidden] + .csms-follows-ctx { padding-top: 20px; }
+.compliance-content #resultsReference { margin-top: 0; }
 @media (min-width: 1280px) { .compliance-content .csms-filter-row { flex-wrap: nowrap; } }
 /* The (i) next to the title must not make the header taller than the Electives Manager header. */
 .compliance-content .mapping-workspace-header .page-title .csms-info { vertical-align: middle; }

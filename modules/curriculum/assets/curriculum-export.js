@@ -94,6 +94,7 @@
             yearSelect.disabled = false;
             semesterSelect.disabled = false;
             ui.showToast(error.message, 'error');
+            window.CSMSContextLoading?.contentFailed();
         }
     }
 
@@ -145,8 +146,9 @@
             if (currentRequest !== requestId) return;
             clearPreview('The curriculum preview could not be generated.');
             ui.showToast(error.message, 'error');
+            window.CSMSContextLoading?.contentFailed();
         } finally {
-            if (currentRequest === requestId) setActionsEnabled(ready());
+            if (currentRequest === requestId) { setActionsEnabled(ready()); window.CSMSContextLoading?.contentLoaded(values[2].value); }
         }
     }
 
@@ -307,6 +309,7 @@
                 document.getElementById('exportPreviewSummary').textContent = '';
                 document.getElementById('exportPreviewScope').textContent = '';
                 document.getElementById('exportPreviewStatus').hidden = true;
+                window.CSMSContextLoading?.contentLoaded(id);
                 preview.innerHTML = '<div class="csms-reference-empty" role="status" id="exportReferenceNotice"><i class="fa-solid fa-ban" aria-hidden="true"></i><br/><strong>Not available for the CHED reference sample</strong><br/><span>The reference is read-only and is never exported. No file or snapshot is created for it.</span></div>';
             } else if (index === 2 && action === 'select') { showPanel(true); loadScopeOptions(true); } else showPanel(false);
         }

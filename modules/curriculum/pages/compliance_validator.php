@@ -75,7 +75,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <?php endforeach; ?>
       </section>
 
-      <section class="mapping-workspace-panel csms-panel" aria-label="Compliance Validator">
+      <section class="mapping-workspace-panel csms-panel csms-follows-ctx" aria-label="Compliance Validator">
         <!-- Results -->
         <div id="viewResults" data-panel="results" hidden>
           <div class="csms-empty" id="resultsLoading" role="status"><i class="fa-solid fa-spinner" aria-hidden="true"></i><strong>Loading your working context…</strong></div>
@@ -174,7 +174,6 @@ require __DIR__ . '/../../../shared/sidebar.php';
 
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
 <script src="../assets/curriculum-common.js?v=<?= $v('../assets/curriculum-common.js') ?>"></script>
-<script src="../assets/reference-banner.js?v=<?= (int)filemtime(__DIR__ . '/../assets/reference-banner.js') ?>"></script>
 <script src="../assets/compliance-validator.js?v=<?= $v('../assets/compliance-validator.js') ?>"></script>
 </body>
 </html>

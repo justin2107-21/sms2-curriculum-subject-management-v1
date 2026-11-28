@@ -7,9 +7,14 @@
 .export-content { padding-bottom: 36px; }
 
 /* Layout: context bar on the left, actions (toolbar, protect option) on the right; the actions drop below at 1024px and under. */
-.export-top { align-items: center; display: flex; flex-wrap: wrap; gap: var(--csms-space-3, 12px) var(--csms-space-4, 16px); margin: 14px 0; }
+/* Spacing as on Pre-requisite Configuration: 16px under the header and under the version bar, 20px from the toolbar to the preview. */
+.export-top { align-items: center; display: flex; flex-wrap: wrap; gap: var(--csms-space-4, 16px); margin: 0; }
+body .main .export-top > .csms-ctx-root { margin-bottom: 0; }
+.export-workspace > .mapping-workspace-panel.csms-follows-ctx { padding-top: 20px; }
 .export-top > .export-context-picker { flex: 1 1 34rem; margin: 0; min-width: 0; }
-.export-actions { align-items: flex-end; display: flex; flex: 0 1 auto; flex-direction: column; gap: var(--csms-space-2, 8px); max-width: 100%; }
+.export-actions { align-items: flex-end; display: flex; flex: 0 1 auto; flex-direction: column; max-width: 100%; }
+/* Space only above what is actually shown, so the empty option and status lines add nothing under the toolbar. */
+.export-protect-fields:not([hidden]), .export-action-status:not(:empty), .export-error:not([hidden]) { margin-top: var(--csms-space-2, 8px); }
 .export-actions .export-toolbar { flex-wrap: wrap; justify-content: flex-end; }
 .export-toolbar .export-protect-row { flex: none; }
 @media (max-width: 1280px) { .export-actions { align-items: stretch; flex: 1 1 100%; } .export-actions .export-toolbar { justify-content: flex-start; } .export-protect-fields { justify-content: start; } }

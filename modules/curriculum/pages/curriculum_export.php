@@ -85,7 +85,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <p class="export-action-status" id="exportActionStatus" role="status" aria-live="polite"></p>
     </div>
     </div>
-    <section class="mapping-workspace-panel csms-panel" aria-label="Curriculum export">
+    <section class="mapping-workspace-panel csms-panel csms-follows-ctx" aria-label="Curriculum export">
       <div class="csms-empty" id="exportEmpty" role="status"><i class="fa-solid fa-bullseye" aria-hidden="true"></i><strong>No curriculum version selected</strong><span>Use the context bar above to pick a curriculum version.</span></div>
       <div id="exportPanel" hidden>
         <div class="export-preview">
@@ -102,7 +102,6 @@ require __DIR__ . '/../../../shared/sidebar.php';
 </div>
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
 <script src="../assets/curriculum-common.js?v=<?= $commonJsVersion ?>"></script>
-<script src="../assets/reference-banner.js?v=<?= (int)filemtime(__DIR__ . '/../assets/reference-banner.js') ?>"></script>
 <script src="../assets/curriculum-export.js?v=<?= $exportJsVersion ?>"></script>
 </body>
 </html>

@@ -6,13 +6,15 @@
 .grade-weighting-content [hidden], #weightingDialog [hidden], #discardWeightingModal [hidden] { display: none !important; }
 
 .weighting-notice { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 12px; padding: 8px 12px; background: var(--csms-surface-muted, #f4f6fb); border: 1px solid var(--csms-border, #dfe4ee); border-radius: var(--csms-radius-md, 8px); color: var(--csms-text, #1f2937); font-size: 14px; }
+/* With no notice above it, the reference message starts the panel: no extra top margin under the version bar. */
+.weighting-notice[hidden] + .csms-reference-empty { margin-top: 0; }
 .weighting-notice i { margin-top: 2px; color: var(--csms-navy, #1a3a8c); }
 .weighting-chips { margin-top: 8px; }
 .weighting-chip { gap: 6px; border: 0; cursor: pointer; font-family: inherit; }
 .weighting-chip:hover { filter: brightness(.95); }
 .weighting-chip:focus-visible, .weighting-sort:focus-visible { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: 1px; }
-#weightingPanel .csms-page-table { margin-top: 12px; position: relative; }
-#weightingPanel .csms-empty { margin-top: 12px; }
+#weightingPanel .csms-page-table { margin-top: 20px; position: relative; }
+#weightingPanel .csms-empty { margin-top: 20px; }
 
 /* Sortable headers: a plain button that inherits the header text style; the sort state is an arrow icon only. */
 .weighting-sort { padding: 0; margin: 0; border: 0; background: none; font: inherit; color: inherit; text-align: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }

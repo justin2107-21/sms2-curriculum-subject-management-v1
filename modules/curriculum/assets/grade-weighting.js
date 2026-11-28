@@ -128,6 +128,7 @@
             if (reference) {
                 ['weightingChips', 'weightingTableWrap', 'weightingNoSubjects', 'weightingNoMatch', 'weightingError'].forEach(id => { if ($(id)) $(id).hidden = true; });
                 renderNotice();
+                window.CSMSContextLoading?.contentLoaded(version);
                 return;
             }
             renderNotice();
@@ -136,6 +137,7 @@
             if (ticket !== state.request) return;
             state.context = null; showPanel('empty');
             ui.showToast(error.message || 'The selected version could not be loaded.', 'error');
+            window.CSMSContextLoading?.contentFailed();
         }
     }
     function showListState(which, message) {
@@ -181,6 +183,9 @@
         } catch (error) {
             if (error.name === 'AbortError' || request !== state.request) return;
             showListState('error', error.message);
+            window.CSMSContextLoading?.contentFailed();
+        } finally {
+            if (request === state.request) window.CSMSContextLoading?.contentLoaded(context.version_id);
         }
     }
     function applyView(push) { syncControls(); renderChips(); writeUrl(push); loadRows(); }

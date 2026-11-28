@@ -24,7 +24,7 @@
     const CATEGORIES = { CHED: 'CHED', DEPED: 'DepEd', INSTITUTIONAL: 'Institutional', OTHER: 'Other' };
     const SUBJECTS = { document_identity: 'Document identity', declared_origin: 'Declared origin', applicability: 'Applicability' };
     const EVIDENCE_RESULT = { confirmed: ['Confirmed', 'csms-chip--approved'], not_confirmed: ['Not confirmed', 'csms-chip--returned'], not_assessed: ['Not assessed', 'csms-chip--draft'] };
-    const state = { view: root.dataset.view, run: null, version: null, contextTicket: 0, panelLocked: false, dialog: null, lists: {} };
+    const state = { view: root.dataset.view, run: null, version: null, contextTicket: 0, versionItem: null, panelLocked: false, dialog: null, lists: {} };
 
     // ---------- shared context bar ----------
     const cascade = ui.createCascadingAutocomplete({ levels: ['program', 'curriculum', 'version'].map((key, index) => ({
@@ -32,7 +32,12 @@
         placeholder: index === 0 ? 'Search program code or name' : 'Search ' + key, disabledPlaceholder: index === 1 ? 'Choose program first' : 'Choose curriculum first',
         search: async query => (await ui.fetchJson(api, { action: 'context_options', level: key, ...ctxIds(), search: query })).options,
         format: item => ({ label: [item.code, item.title].filter(Boolean).join(' — '), code: item.code, title: item.title || '' })
-    })), onChange: () => scheduleContext() });
+    })), onChange: (index, item, id, action) => {
+        // The selected version record, as in the Export Tool: record_source marks the CHED reference. A change above it clears it.
+        state.versionItem = index === 2 && action === 'select' ? item : null;
+        scheduleContext();
+    } });
+    const isReference = () => Boolean(state.versionItem?.record_source);
     function ctxIds() {
         const out = {};
         [['program_id', 0], ['curriculum_id', 1]].forEach(([key, i]) => { const id = cascade?.get(i)?.getSelectedId?.(); if (id) out[key] = id; });
@@ -244,7 +249,7 @@
         state.run = null;
         if (!version) { resultsStates('noVersion'); if ($('runValidation')) $('runValidation').disabled = true; return; }
         // The CHED reference is shown and selectable but never validated: no run, no stored result.
-        if (window.CSMSReference?.active()) { resultsStates('reference'); if ($('runValidation')) $('runValidation').disabled = true; return; }
+        if (isReference()) { resultsStates('reference'); if ($('runValidation')) $('runValidation').disabled = true; window.CSMSContextLoading?.contentLoaded(version); return; }
         resultsStates('loading');
         if ($('runValidation')) $('runValidation').disabled = false;
         try {
@@ -260,6 +265,9 @@
             if (ticket !== state.contextTicket) return;
             resultsStates('before');
             ui.showToast(error.message || 'The version could not be loaded.', 'error');
+            window.CSMSContextLoading?.contentFailed();
+        } finally {
+            if (ticket === state.contextTicket) window.CSMSContextLoading?.contentLoaded(version);
         }
     }
     $('runValidation')?.addEventListener('click', async () => {
@@ -277,7 +285,7 @@
             if (!payload.run) { state.run = null; $('resultsCaption').textContent = ''; resultsStates('norules'); }
             else showRun(payload.run, 'Run just now. ' + payload.message);
         } catch (error) { ui.showToast(error.message, 'error'); }
-        finally { button.disabled = !versionId() || Boolean(window.CSMSReference?.active()); }
+        finally { button.disabled = !versionId() || isReference(); }
     });
 
     // ---------- dialog shell (read-only details, and the create / edit forms) ----------
