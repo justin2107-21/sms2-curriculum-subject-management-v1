@@ -71,7 +71,8 @@
             $('workspaceStatus').textContent = '';
             if ($('addRequirementButton')) $('addRequirementButton').disabled = state.placements.length < 2 || !manage;
             render();
-        } catch (e) { if (request === state.request) $('workspaceStatus').textContent = e.message; }
+        } catch (e) { if (request === state.request) { $('workspaceStatus').textContent = e.message; window.CSMSContextLoading?.contentFailed(); } }
+        finally { if (request === state.request) window.CSMSContextLoading?.contentLoaded(version); }
     }
     function render() { renderRules(); renderChain(); renderReview(); }
     const groupView = window.CurriculumPlacementView;

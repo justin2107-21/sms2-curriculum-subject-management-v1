@@ -33,7 +33,8 @@
   .prerequisite-content > .pr-selectors { grid-template-columns:1fr; gap:12px; }
   .pr-context-separator { display:none; }
 }
-.pr-toolbar { margin-bottom:18px; }
+/* Rules tab: the same gaps above and below the toolbar as the Subject Mapping Curriculum Map (#mappingPanelMap). Change both together. */
+.prerequisite-content > #panel-rules { padding-top:20px; gap:20px; }
 .pr-rules { display:flex; flex-direction:column; gap:14px; }
 .pr-rule { background:#fff; border:1px solid var(--pr-border); border-radius:9px; cursor:pointer; overflow:hidden; }
 .pr-rule:hover,.pr-rule:focus-visible { border-color:#9bb0d7; box-shadow:0 2px 8px #173b7410; }

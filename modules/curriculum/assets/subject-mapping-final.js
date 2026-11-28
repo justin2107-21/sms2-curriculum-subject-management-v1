@@ -89,6 +89,8 @@
     function updateContextMessage() {
         const complete = Boolean(state.program && state.curriculum && state.version && versionIdInput.value);
         root.classList.toggle('has-mapping-context', complete);
+        const accessBar = el('mapAccessBar');
+        if (accessBar) accessBar.hidden = Boolean(state.matrix && state.matrix.sample);
         const builderLink = el('mappingBuilderLink');
         if (builderLink) { builderLink.hidden = !complete || Boolean(state.matrix && state.matrix.sample); if (complete) builderLink.href = contextUrl('curriculum_builder.php').replace(/&subject_id=$/, ''); }
     }
@@ -244,6 +246,9 @@
             if (request !== state.mapRequest) return;
             state.loaded = false; el('mappingCount').textContent='Not loaded'; updateContextMessage();
             ['mappingMap', 'mappingReviewCards', 'mappingReviewResults'].forEach(id => showPanelState(el(id), error.message || 'Selected context could not be loaded.', true));
+            window.CSMSContextLoading?.contentFailed();
+        } finally {
+            if (request === state.mapRequest) window.CSMSContextLoading?.contentLoaded(version);
         }
     }
 
@@ -533,8 +538,8 @@
         const note = el('mapAccessNote'), matrix = state.matrix;
         if (!note || !matrix || matrix.status !== 'ready') return;
         const legend = 'Check mark = this subject is linked to the outcome. ';
-        // The CHED sample: one line for the cell letters; the Reference chip beside Change already says what it is.
-        if (matrix.sample) { note.textContent = 'Cells show the CHED sample level as printed: I Introductory, E Enabling, D Demonstrative. * marks a level inferred from the scan.'; return; }
+        // The CHED sample has no note above the grid (updateContextMessage hides the bar); the legend under the table explains the letters.
+        if (matrix.sample) return;
         note.textContent = matrix.editable ? legend + 'Click a cell to add or remove a link.'
             : legend + (permission.manageOutcomes ? 'Read-only: this curriculum version cannot be edited.' : 'Read-only for your role.');
     }

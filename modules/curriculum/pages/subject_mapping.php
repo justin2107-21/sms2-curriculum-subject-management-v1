@@ -94,7 +94,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <button type="button" class="<?= $activeTab === 'course' ? 'is-active' : '' ?>" id="mappingTabCourse" role="tab" tabindex="<?= $activeTab === 'course' ? '0' : '-1' ?>" aria-selected="<?= $activeTab === 'course' ? 'true' : 'false' ?>" aria-controls="mappingPanelCourse">Course outcomes</button>
       </nav>
       <section id="mappingPanelMap" class="mapping-workspace-panel csms-panel" role="tabpanel" aria-labelledby="mappingTabMap" <?= $activeTab === 'map' ? '' : 'hidden' ?>>
-        <div class="csms-panel__bar">
+        <div class="csms-panel__bar" id="mapAccessBar">
           <p class="csms-panel__note" id="mapAccessNote">Which program outcomes each subject supports. Placements are edited in the Curriculum Builder.</p>
           <a class="secondary-action-button" id="mappingBuilderLink" href="curriculum_builder.php" hidden><i class="fa-solid fa-table-list" aria-hidden="true"></i> Edit placements in Builder</a>
         </div>

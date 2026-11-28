@@ -120,8 +120,9 @@ assert.match(components, /.csms-menu {/);assert.match(components, /.csms-chip--t
   assert.ok(/\.pr-modal-body \.pr-dialog-section__title \{[^}]*font-size:15px; font-weight:600;[^}]*text-transform:none; color:var\(--csms-text, #1f2937\);/.test(css), 'section titles: sentence case, 15px semibold, near-black');
   const tokens = read('css/csms-tokens.css'), shared = read('css/csms-components.css'), mapCss = read('modules/curriculum/assets/subject-mapping-final.css');
   assert.ok(/--csms-tabs-gap: 16px;/.test(tokens) && shared.includes('.csms-tabs ~ .csms-panel[role="tabpanel"] { padding-top: var(--csms-tabs-gap, 16px); }'), 'one shared gap between tabs and the panel toolbar');
-  assert.ok(mapCss.includes('#mappingPanelMap.csms-panel { padding-top: var(--csms-tabs-gap, 16px); }') && mapCss.includes('#mappingPanelOutcomes.csms-panel { padding-top: var(--csms-tabs-gap, 16px); }')
-    && read('modules/curriculum/assets/electives-manager.css').includes('.electives-content > .mapping-workspace-shell > .csms-panel { padding-top: var(--csms-tabs-gap, 16px); }'), 'Subject Mapping and Electives Manager use the same gap token'); }
+  assert.ok(mapCss.includes('#mappingPanelOutcomes.csms-panel { padding-top: var(--csms-tabs-gap, 16px); }')
+    && read('modules/curriculum/assets/electives-manager.css').includes('.electives-content > .mapping-workspace-shell > .csms-panel { padding-top: var(--csms-tabs-gap, 16px); }'), 'Subject Mapping and Electives Manager use the same gap token');
+  assert.ok(mapCss.includes('#mappingPanelMap.csms-panel { padding-top: 20px; gap: 20px; }'), 'Curriculum Map only: equal 20px above and below its toolbar'); }
 // Chain Viewer: one layered diagram in term bands, no horizontal scrolling, Prerequisites / Leads to / Full chain, trace on hover.
 { const page = read('modules/curriculum/pages/prerequisite_configuration.php'), js = read('modules/curriculum/assets/prerequisite-configuration.js'), css = read('modules/curriculum/assets/prerequisite-configuration.css');
   assert.ok(page.indexOf('<script src="../assets/prerequisite-chain.js') > 0 && page.indexOf('<script src="../assets/prerequisite-chain.js') < page.indexOf('<script src="../assets/prerequisite-configuration.js'), 'the layout module loads before the page script');
