@@ -50,3 +50,9 @@ docs/**/*.zip
 *.sql.gz
 /uploads/
 /storage/uploads/
+
+# Local config files, doc backups and database dumps
+csms-env.conf
+csms-otp-check.php
+docs/*.backup-*.md
+Managed_MySQL-*
