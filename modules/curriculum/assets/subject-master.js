@@ -152,13 +152,17 @@
     const ICON = { college: 'fa-graduation-cap', shs: 'fa-book-open-reader' };
     const STATUS_CHIPS = { active: ['Active', 'csms-chip--active'], draft: ['Draft', 'csms-chip--draft'], approved: ['Approved', 'csms-chip--approved'], in_review: ['In review', 'csms-chip--under_review'], returned: ['Returned', 'csms-chip--returned'], archived: ['Archived', 'csms-chip--archived'] };
     const plural = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'));
-    // One status chip per card: Active if any version is active, else Draft if any is a draft, else Archived. No chip when the reader can see no version.
+    // One status chip per card: the program's most relevant status among the versions the reader can see, in the order
+    // Approved > In review > Returned > Active > Draft. The server counts each version in one bucket only (an archived
+    // version is never also approved), so Archived shows only when every visible version is archived. No chip when the
+    // reader can see no version.
+    const CARD_CHIP_ORDER = ['approved', 'in_review', 'returned', 'active', 'draft'];
     function cardChip(statuses) {
         const s = statuses || {};
-        if (!Object.values(s).some(n => Number(n) > 0)) return null;
-        if (Number(s.active) > 0) return STATUS_CHIPS.active;
-        if (Number(s.draft) > 0) return STATUS_CHIPS.draft;
-        return STATUS_CHIPS.archived;
+        const live = CARD_CHIP_ORDER.find(key => Number(s[key]) > 0);
+        if (live) return STATUS_CHIPS[live];
+        const archivedOnly = Number(s.archived) > 0 && Object.keys(s).every(key => key === 'archived' || !(Number(s[key]) > 0));
+        return archivedOnly ? STATUS_CHIPS.archived : null;
     }
     function statusBreakdown(statuses) {
         return ['active', 'draft', 'approved', 'in_review', 'returned', 'archived'].filter(k => Number((statuses || {})[k]) > 0).map(k => statuses[k] + ' ' + STATUS_CHIPS[k][0]).join(', ');
