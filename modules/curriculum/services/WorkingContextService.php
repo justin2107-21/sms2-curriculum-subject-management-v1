@@ -175,7 +175,7 @@ class WorkingContextService
         return [
             'program' => ['id' => (string)$row['program_id'], 'code' => (string)$row['program_code'], 'name' => (string)$row['program_name']],
             'curriculum' => ['id' => (string)$row['curriculum_id'], 'code' => (string)$row['curriculum_code'], 'name' => (string)$row['curriculum_name']],
-            'version' => ['id' => (string)$row['version_id'], 'code' => (string)$row['version_label'], 'name' => '', 'status' => (string)$row['status'], 'year' => (string)($row['effective_academic_year'] ?? '')],
+            'version' => ['id' => (string)$row['version_id'], 'code' => (string)$row['version_label'], 'name' => '', 'status' => (string)$row['status'], 'review' => (string)($row['review_status'] ?? ''), 'year' => (string)($row['effective_academic_year'] ?? '')],
         ];
     }
 

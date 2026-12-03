@@ -50,9 +50,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
         data-user-id="<?= $userId ?>"
         data-can-submit="<?= $can('curriculum.review.submit') ? '1' : '0' ?>"
         data-can-decide="<?= $can('curriculum.review.decide') ? '1' : '0' ?>"
-        data-can-classify="<?= $can('curriculum.reference.classify') ? '1' : '0' ?>"
         data-can-attach="<?= $can('curriculum.reference.attach') ? '1' : '0' ?>"
-        data-can-clone="<?= $can('curriculum.version.clone') ? '1' : '0' ?>"
         data-can-edit-plan="<?= $can('curriculum.update') ? '1' : '0' ?>"
         data-can-create-curriculum="<?= $can('curriculum.create') ? '1' : '0' ?>"
         data-can-create-version="<?= $can('curriculum.version.create') ? '1' : '0' ?>"
@@ -67,8 +65,8 @@ require __DIR__ . '/../../../shared/sidebar.php';
       <span id="builderAccessBadge" hidden></span>
     </div>
     <section class="mapping-workspace-shell">
-      <div class="builder-context-row">
-      <section class="mapping-context-bar" aria-label="Curriculum context" data-ctx-chip="reference">
+      <div class="builder-context-row csms-ctx-row">
+      <section class="mapping-context-bar" aria-label="Curriculum context">
         <?php foreach (['program' => 'Program / Strand', 'curriculum' => 'Curriculum', 'version' => 'Curriculum Version'] as $key => $label): ?>
         <div class="mapping-context-field"><label for="<?= $key ?>Search"><?= $label ?></label><div class="record-autocomplete">
           <input type="search" id="<?= $key ?>Search" placeholder="<?= $key === 'program' ? 'Search program code or name' : ($key === 'curriculum' ? 'Choose program first' : 'Choose curriculum first') ?>" <?= $key !== 'program' ? 'disabled' : '' ?> autocomplete="off" role="combobox" aria-expanded="false" aria-controls="<?= $key ?>Options"/>
@@ -90,7 +88,6 @@ require __DIR__ . '/../../../shared/sidebar.php';
             <p class="builder-eyebrow">Version workspace</p>
             <h2 id="builderVersionTitle"></h2>
             <p class="builder-head__sub" id="builderVersionSub"></p>
-            <div class="builder-chips" id="builderVersionBadges"></div>
             <p class="builder-head__edit" id="builderLastEdit"></p>
           </div>
           <div class="builder-stats" role="group" aria-label="Version totals">
@@ -118,7 +115,13 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <section id="panelDetails" role="tabpanel" aria-labelledby="tabDetails" class="builder-panel" hidden>
           <section class="builder-card"><h3>Version details</h3><dl class="builder-dl" id="builderDetails"></dl></section>
           <section class="builder-card">
-            <div class="builder-panel__bar"><h3>Attached sources</h3><?php if ($can('curriculum.reference.attach')): ?><button type="button" class="secondary-action-button" id="builderAttachOpen" hidden><i class="fa-solid fa-paperclip" aria-hidden="true"></i> Attach source</button><?php endif; ?></div>
+            <div class="builder-panel__bar"><h3>Attached sources</h3><?php if ($can('curriculum.reference.attach')): ?><button type="button" class="secondary-action-button" id="builderAttachOpen" hidden><i class="fa-solid fa-paperclip" aria-hidden="true"></i> Attach supporting document (optional)</button><span class="builder-attach-locked" id="builderAttachLocked" hidden>Attachments are locked after submission.</span><?php endif; ?></div>
+            <div class="csms-filter-row" id="builderRefFilter" hidden>
+              <label class="csms-search"><span class="sr-only">Search attached sources by code or title</span><input type="search" id="builderRefSearch" placeholder="Search code or title" autocomplete="off" maxlength="100" aria-describedby="builderRefStatus"/></label>
+              <label class="sr-only" for="builderRefPurpose">Purpose</label>
+              <select class="csms-select" id="builderRefPurpose"><option value="">All purposes</option><option value="school_curriculum">Curriculum source</option><option value="regulatory">Regulatory context</option><option value="institutional_policy">Institutional policy</option><option value="other">Other</option></select>
+              <span class="csms-filter-row__summary" id="builderRefStatus" role="status"></span>
+            </div>
             <div class="table-scroll" id="builderReferencesTable"><table class="domain-table"><thead><tr><th>Attached source</th><th>Purpose</th><th>Origin and assessment</th><th>Attached by</th></tr></thead><tbody id="builderReferences"></tbody></table></div>
             <div class="builder-empty" id="builderReferencesEmpty" hidden><i class="fa-solid fa-paperclip" aria-hidden="true"></i><strong>No sources attached</strong><span>Documentary sources for this version appear here.</span></div>
           </section>
@@ -241,7 +244,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
 </div>
 <?php endif; ?>
 
-<!-- Review action: submit, approve or return -->
+<!-- Review action: Submit for review (optional comment), Approve or Return for changes (reason required) -->
 <div class="curriculum-modal" id="builderReviewModal" hidden aria-hidden="true">
   <div class="modal-backdrop" data-modal-close></div>
   <section class="modal-dialog modal-dialog-medium" role="dialog" aria-modal="true" aria-labelledby="builderReviewTitle">
@@ -258,58 +261,18 @@ require __DIR__ . '/../../../shared/sidebar.php';
 <div class="curriculum-modal" id="builderAttachModal" hidden aria-hidden="true">
   <div class="modal-backdrop" data-modal-close></div>
   <section class="modal-dialog modal-dialog-medium" role="dialog" aria-modal="true" aria-labelledby="builderAttachTitle">
-    <div class="modal-header"><div><h2 id="builderAttachTitle">Attach documentary source</h2></div><button type="button" class="modal-close-button" data-modal-close aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+    <div class="modal-header"><div><h2 id="builderAttachTitle">Attach supporting document</h2><p class="modal-context">Optional. Not needed to submit or approve this version.</p></div><button type="button" class="modal-close-button" data-modal-close aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
     <form id="builderAttachForm" class="domain-form">
       <input type="hidden" name="curriculum_version_id"/>
       <div class="form-error" role="alert" hidden></div>
       <div class="form-grid">
+        <p class="form-field-wide builder-attach-note" id="builderAttachEmpty" hidden>Ask a Super Admin to add the curriculum document (Compliance Validator → Sources → Add source, kind: Other document or Institutional curriculum)<?php if ($can('compliance.view')): ?> <a href="compliance_validator.php?view=sources">Open Sources</a><?php endif; ?></p>
         <label class="form-field form-field-wide"><span>Source record <strong>*</strong></span><select name="compliance_reference_id" required><option value="">Loading source records...</option></select></label>
-        <label class="form-field"><span>Purpose <strong>*</strong></span><select name="reference_purpose" required><option value="school_curriculum">Curriculum source</option><option value="regulatory">Regulatory context</option><option value="institutional_policy">Institutional policy</option><option value="other">Other</option></select></label>
+        <label class="form-field form-field-wide"><span>Purpose <strong>*</strong></span><select name="reference_purpose" required aria-describedby="builderAttachPurposeHelp builderAttachPurposeLock"><option value="school_curriculum">Curriculum source</option><option value="regulatory">Regulatory context</option><option value="institutional_policy">Institutional policy</option><option value="other">Other</option></select>
+          <small id="builderAttachPurposeHelp"></small><small class="builder-attach-lock" id="builderAttachPurposeLock" hidden></small></label>
+        <?php if ($can('compliance.view')): ?><p class="form-field-wide builder-attach-more" id="builderAttachMore"><a href="compliance_validator.php?view=sources">Need a document that isn't listed? A Super Admin adds it in Compliance Validator → Sources.</a></p><?php endif; ?>
       </div>
-      <div class="modal-actions"><button type="button" class="button-muted" data-modal-close>Cancel</button><button class="button-primary" type="submit">Attach source</button></div>
-    </form>
-  </section>
-</div>
-<?php endif; ?>
-
-<?php if ($can('curriculum.reference.classify')): ?>
-<div class="curriculum-modal" id="builderClassifyModal" hidden aria-hidden="true">
-  <div class="modal-backdrop" data-modal-close></div>
-  <section class="modal-dialog modal-dialog-medium" role="dialog" aria-modal="true" aria-labelledby="builderClassifyTitle">
-    <div class="modal-header"><div><h2 id="builderClassifyTitle">Classify as protected reference</h2></div><button type="button" class="modal-close-button" data-modal-close aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
-    <form id="builderClassifyForm" class="domain-form">
-      <input type="hidden" name="curriculum_version_id"/>
-      <div class="form-error" role="alert" hidden></div>
-      <div class="form-grid">
-        <label class="form-field form-field-wide" id="builderClassifySource"><span>Primary curriculum source <strong>*</strong></span><select name="compliance_reference_id" required></select></label>
-        <?php if ($can('curriculum.reference.attach')): ?><div class="form-field-wide builder-classify-attach" id="builderClassifyAttach" hidden><button type="button" class="secondary-action-button" id="builderClassifyAttachOpen"><i class="fa-solid fa-paperclip" aria-hidden="true"></i> Attach a source</button></div><?php endif; ?>
-        <label class="form-field"><span>Classification basis <strong>*</strong></span><select name="classification_basis" required><option value="ched_sample">CHED sample / demonstration</option><option value="institutional_source">Institution-provided curriculum source</option><option value="other_document">Other documented source</option></select></label>
-        <label class="form-field form-field-wide"><span><input type="checkbox" name="confirm_reference_protection" value="1" required/> I confirm that this action makes the version an immutable reference and does not indicate BCP adoption or approval.</span></label>
-      </div>
-      <p class="curriculum-notice">Identity, origin, and applicability assessments remain separate. Institutional adoption/approval not verified.</p>
-      <p class="builder-disabled-reason" id="builderClassifyReason" hidden></p>
-      <div class="modal-actions"><button type="button" class="button-muted" data-modal-close>Cancel</button><button class="button-primary" type="submit">Capture evidence and classify</button></div>
-    </form>
-  </section>
-</div>
-<?php endif; ?>
-
-<?php if ($can('curriculum.version.clone')): ?>
-<div class="curriculum-modal" id="builderCloneModal" hidden aria-hidden="true">
-  <div class="modal-backdrop" data-modal-close></div>
-  <section class="modal-dialog modal-dialog-medium" role="dialog" aria-modal="true" aria-labelledby="builderCloneTitle">
-    <div class="modal-header"><div><h2 id="builderCloneTitle">Create revision from this reference</h2></div><button type="button" class="modal-close-button" data-modal-close aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
-    <form id="builderCloneForm" class="domain-form">
-      <input type="hidden" name="source_version_id"/><input type="hidden" name="curriculum_id"/>
-      <p id="builderCloneScope" class="curriculum-notice">Checking the protected reference and copy scope…</p>
-      <div class="form-error" role="alert" hidden></div>
-      <div class="form-grid">
-        <label class="form-field"><span>Revision label <strong>*</strong></span><input name="version_label" maxlength="100" required/></label>
-        <label class="form-field"><span>Effective academic year (optional)</span><input name="effective_academic_year" maxlength="50"/></label>
-        <label class="form-field form-field-wide"><span>Description (optional)</span><textarea name="description" maxlength="60000" rows="3"></textarea></label>
-        <label class="form-field form-field-wide"><span><input type="checkbox" name="confirm_reference_unchanged" value="1" required/> Create an independent editable revision; preserve the reference and its historical evidence unchanged.</span></label>
-      </div>
-      <div class="modal-actions"><button type="button" class="button-muted" data-modal-close>Cancel</button><button class="button-primary" type="submit" disabled>Create revision</button></div>
+      <div class="modal-actions"><button type="button" class="button-muted" data-modal-close>Cancel</button><button class="button-primary" type="submit">Attach</button></div>
     </form>
   </section>
 </div>

@@ -8,6 +8,7 @@
     const ui = window.CurriculumUI;
     const view = window.CurriculumPlacementView;
     if (!root || !ui || !view) return;
+    const sourceLabels = ui.sources;   // one documentary-source label set with the Compliance Validator (curriculum-common.js)
 
     const $ = id => document.getElementById(id);
     const esc = ui.escapeHtml;
@@ -18,8 +19,7 @@
     };
     const flag = key => root.dataset[key] === '1';
     const can = {
-        submit: flag('canSubmit'), decide: flag('canDecide'), classify: flag('canClassify'), attach: flag('canAttach'),
-        clone: flag('canClone'), editPlan: flag('canEditPlan'), pickSubject: flag('canPickSubject'), createCurriculum: flag('canCreateCurriculum'), createVersion: flag('canCreateVersion'), prerequisites: flag('canViewPrerequisites'),
+        submit: flag('canSubmit'), decide: flag('canDecide'), attach: flag('canAttach'), editPlan: flag('canEditPlan'), pickSubject: flag('canPickSubject'), createCurriculum: flag('canCreateCurriculum'), createVersion: flag('canCreateVersion'), prerequisites: flag('canViewPrerequisites'),
         exportVersion: flag('canExport'), exportDraft: flag('canExportDraft'), exportOfficial: flag('canExportOfficial'), history: flag('canHistory')
     };
     const me = Number(root.dataset.userId) || 0;
@@ -179,10 +179,6 @@
     }
     // ---- Rendering ----------------------------------------------------------------------------------------------
     const ROLE_LABEL = { unclassified: 'Unclassified', proposed: 'Proposed revision', reference: 'Reference' };
-    const REVIEW_LABEL = { not_started: 'Not started', draft: 'Not started', under_review: 'In review', returned: 'Returned', approved: 'Approved' };
-    const STATUS_NAME = { draft: 'Draft', active: 'Active', archived: 'Archived' };
-
-    function chip(kind, label) { return '<span class="csms-chip csms-chip--' + esc(kind) + '">' + esc(label) + '</span>'; }
 
     function lastEdit() {
         const edit = state.summary.last_edit;
@@ -195,6 +191,17 @@
             text = today ? 'Today, ' + time : when.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + ', ' + time;
         }
         return 'Last edited' + (edit.by ? ' by ' + edit.by : '') + (text ? ' · ' + text : '');
+    }
+
+    // From the review history (newest first): who approved it and when. Anything not approved says so plainly.
+    function approvalText() {
+        const review = state.review || {};
+        if (review.review_status !== 'approved') return 'Not yet approved';
+        const event = (review.events || []).find(item => item.action === 'approve');
+        if (!event) return 'Approved';
+        const when = new Date(String(event.created_at).replace(' ', 'T'));
+        const date = isNaN(when) ? '' : when.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+        return 'Approved' + (event.actor_name ? ' by ' + event.actor_name : '') + (date ? ' on ' + date : '');
     }
 
     function facts() {
@@ -216,32 +223,26 @@
         return '<button type="button" class="' + (primary ? 'primary-action-button' : 'secondary-action-button') + '" data-builder-action="' + kind + '">' + esc(label) + '</button>';
     }
 
+    // Direct approval: one clear action per state, only for users with the permission. Draft / Returned: Submit for review
+    // (Staff). In review: Approve and Return for changes (Acad Office, not the submitter). Approved: nothing (the status chip says it).
+    // The server decides every step (CurriculumReviewService::submitBlocker(), the submitter-cannot-decide rule).
     function actions() {
         const ws = state.ws, review = state.review;
         const buttons = [];
         let next = '';
         const lastSubmitter = (review.events.find(event => event.action === 'submit') || {}).actor_user_id;
         const ownSubmission = lastSubmitter !== undefined && Number(lastSubmitter) === me;
-        if (can.submit && review.can_submit) buttons.push(button('submit', 'Submit for review', true));
-        if (can.decide && review.can_decide) {
-            if (ownSubmission) next = 'You submitted this version, so someone else must decide it.';
-            else buttons.push(button('approve', 'Approve', true), button('return', 'Return', false));
-        }
-        if (!buttons.length && !next) {
-            const worker = can.submit || can.decide || can.classify || can.clone || can.attach || can.editPlan;
-            const unclassified = ws.version_role === 'unclassified' && ws.review_status === 'not_started' && !ws.baseline_version_id;
-            if (unclassified) {
-                if (can.classify) buttons.push(button('classify', 'Classify as reference', true));
-                else if (can.attach) { buttons.push(button('attach', 'Attach documentary source', false)); next = 'To send this for review, a reviewer classifies it as a protected reference, then a revision is created from it.'; }
-                else if (worker) next = 'This version is not a proposed revision, so it cannot be submitted. A reviewer classifies a reference, then a revision is created from it.';
-            } else if (ws.version_role === 'reference') {
-                if (can.clone && !ws.record_source) buttons.push(button('clone', 'Create revision from this reference', true));
-                else if (worker && !ws.record_source) next = 'This is a protected reference. Staff create an editable revision from it.'; // not for the CHED sample: its Reference chip and the Read Only pill already say it
-            } else if (ws.review_status === 'under_review') {
-                if (worker) next = 'Waiting for a decision from Acad Office.';
-            } else if (ws.review_status === 'approved') {
-                if (worker) next = 'Approved and protected. Changes start from a new revision.';
-            }
+        const status = review.review_status;
+        if (ws.status === 'archived' || ws.record_source || ws.version_role === 'reference') {
+            // History, the CHED sample or a protected reference: no review action (the status chip and Read Only say why).
+        } else if (status === 'approved') {
+            // Approved: no button and no note; the green Approved chip in the context bar is the whole message.
+        } else if (status === 'under_review') {
+            if (can.decide && review.can_decide && !ownSubmission) buttons.push(button('approve', 'Approve', true), button('return', 'Return for changes', false));
+            else next = 'Waiting for Acad Office to review.';
+        } else if (can.submit) {
+            if (review.can_submit) buttons.push(button('submit', 'Submit for review', true));
+            else if (review.submit_blocker) next = review.submit_blocker;   // e.g. no subject placed yet
         }
         $('builderActions').innerHTML = buttons.join('');
         const note = $('builderNext');
@@ -364,10 +365,7 @@
         }
     });
 
-    function sourceKind(kind) {
-        return ({ regulatory_document: 'Regulatory document', ched_sample_curriculum: 'CHED sample curriculum', institutional_curriculum: 'Institution-provided curriculum',
-            institutional_policy: 'Institutional policy', supporting_document: 'Supporting document', other_document: 'Other documented source' })[kind] || 'Unknown source kind';
-    }
+    const sourceKind = sourceLabels.kindLabel;
 
     function assessment(item) {
         if (!item) return 'not assessed';
@@ -382,28 +380,35 @@
         const fields = [
             ['Program', ws.program_code + ' — ' + ws.program_name],
             ['Curriculum / version', ws.curriculum_code + ' — ' + ws.curriculum_name + ' / ' + ws.version_label],
-            ['Version role', ui.statusBadge(ws.version_role), true],
-            ['Review workflow', ui.statusBadge(ws.review_status) + '<span class="compliance-subtext">Workflow state; not proof of adoption.</span>', true],
-            ['Reference basis', primary ? sourceKind(primary.source_kind_snapshot) : 'Unknown / no curriculum source attached'],
-            ['Baseline', ws.baseline_version_id ? ws.baseline_version_label + ' (' + ui.statusLabel(ws.baseline_version_role) + ')' : 'None'],
-            ['Snapshot capture', summary.complete_snapshots + '/' + summary.placements + ' complete' + (summary.last_capture ? '; captured ' + summary.last_capture : '')],
-            ['Institutional adoption', 'Institutional adoption/approval not verified']
+            // Plain record fields, not status pills: the one version status is the chip beside "Change" in the context bar.
+            ['Review workflow', esc(ui.statusLabel(ws.review_status)) + '<span class="compliance-subtext">Workflow state; not proof of adoption.</span>', true]
         ];
+        // Reference and revision facts only on the records that have them (a reference, the CHED sample, an older revision).
+        if (ws.version_role !== 'unclassified') fields.push(['Version role', esc(ROLE_LABEL[ws.version_role] || ui.statusLabel(ws.version_role)), true]);
+        if (ws.version_role === 'reference' && primary) fields.push(['Reference basis', sourceKind(primary.source_kind_snapshot)]);
+        if (ws.baseline_version_id) fields.push(['Baseline', ws.baseline_version_label + ' (' + ui.statusLabel(ws.baseline_version_role) + ')']);
+        if (ws.version_role !== 'unclassified') fields.push(['Snapshot capture', summary.complete_snapshots + '/' + summary.placements + ' complete' + (summary.last_capture ? '; captured ' + summary.last_capture : '')]);
+        fields.push(['Institutional adoption', approvalText()]);
         $('builderDetails').innerHTML = fields.map(([label, value, html]) => '<div><dt>' + esc(label) + '</dt><dd>' + (html ? value : esc(value)) + '</dd></div>').join('');
         const PURPOSE_ORDER = { school_curriculum: 0, regulatory: 1, institutional_policy: 2, other: 3 };
         $('builderReferences').innerHTML = ws.references.length ? ws.references.slice().sort((x, y) => (PURPOSE_ORDER[x.reference_purpose] ?? 9) - (PURPOSE_ORDER[y.reference_purpose] ?? 9)).map(function (item) {
             const name = item.reference_code_snapshot || item.reference_title_snapshot || ('Source #' + item.compliance_reference_id);
             const assess = ['document_identity', 'declared_origin', 'applicability'].map(key => key.replaceAll('_', ' ') + ': ' + assessment(item.current_assessments && item.current_assessments[key])).join(' · ');
             const warning = (item.attachment_matches_current_source ? '' : ' · CURRENT SOURCE CHANGED SINCE ATTACHMENT') + (item.verification_status === 'inactive' ? ' · CURRENT SOURCE INACTIVE/WITHDRAWN' : '');
-            return '<tr><td><strong>' + esc(name) + '</strong><span class="compliance-subtext">' + esc(item.reference_title_snapshot || '') + ' · ' + esc(item.issuing_body_snapshot || 'Issuer unavailable') + '</span>' +
+            return '<tr data-purpose="' + esc(item.reference_purpose) + '" data-search="' + esc((name + ' ' + (item.reference_title_snapshot || '')).toLowerCase()) + '"><td><strong>' + esc(name) + '</strong><span class="compliance-subtext">' + esc(item.reference_title_snapshot || '') + ' · ' + esc(item.issuing_body_snapshot || 'Issuer unavailable') + '</span>' +
                 (item.current_notes ? '<span class="compliance-subtext builder-source-locator">' + esc(item.current_notes) + '</span>' : '<span class="compliance-subtext builder-source-locator">No locator on file.</span>') + '</td>' +
-                '<td>' + esc(({ school_curriculum: 'Curriculum source', regulatory: 'Governing standard', institutional_policy: 'Institutional policy', other: 'Supporting reference' })[item.reference_purpose] || ui.statusLabel(item.reference_purpose)) + '</td><td>' + esc(sourceKind(item.source_kind_snapshot)) + '<span class="compliance-subtext">' + esc(assess + warning) + '</span></td>' +
+                '<td>' + esc(sourceLabels.purposeLabel(item.reference_purpose)) + '</td><td>' + esc(sourceKind(item.source_kind_snapshot)) + '<span class="compliance-subtext">' + esc(assess + warning) + '</span></td>' +
                 '<td>' + esc(item.linked_by_username || 'Unknown user') + '<span class="compliance-subtext">' + esc(item.linked_at) + '</span></td></tr>';
         }).join('') : '';
         $('builderReferencesTable').hidden = !ws.references.length;
         $('builderReferencesEmpty').hidden = Boolean(ws.references.length);
+        $('builderRefFilter').hidden = !ws.references.length;
+        filterReferences();
         const attach = $('builderAttachOpen');
-        if (attach) attach.hidden = !(ws.version_role === 'unclassified' && ws.review_status === 'not_started' && !ws.baseline_version_id);
+        // Direct approval: attach while the version is editable (Draft or Returned; the server's edit rule). After submission: a hint, no button.
+        if (attach) attach.hidden = !ws.editable;
+        const locked = $('builderAttachLocked');
+        if (locked) locked.hidden = ws.editable || ws.status === 'archived' || !['under_review', 'approved'].includes(ws.review_status);
     }
 
     function history() {
@@ -414,6 +419,22 @@
         $('builderHistoryEmpty').hidden = Boolean(events.length);
     }
 
+    // Attached sources: search by code or title and filter by purpose (each row carries data-search and data-purpose).
+    function filterReferences() {
+        const query = $('builderRefSearch').value.trim().toLowerCase();
+        const purpose = $('builderRefPurpose').value;
+        const rows = Array.from($('builderReferences').querySelectorAll('tr'));
+        let shown = 0;
+        rows.forEach(function (row) {
+            const on = (!query || row.dataset.search.includes(query)) && (!purpose || row.dataset.purpose === purpose);
+            row.hidden = !on;
+            if (on) shown += 1;
+        });
+        $('builderRefStatus').textContent = query || purpose ? (shown ? shown + ' of ' + rows.length + ' shown' : 'No attached source matches.') : '';
+    }
+    $('builderRefSearch').addEventListener('input', filterReferences);
+    $('builderRefPurpose').addEventListener('change', filterReferences);
+
     function render() {
         const ws = state.ws;
         $('builderState').hidden = true;
@@ -421,16 +442,17 @@
         // Title = the version name (one line, full text in the tooltip); Program / Curriculum below it, muted.
         $('builderVersionTitle').textContent = ws.version_label;
         $('builderVersionTitle').title = ws.version_label;
-        // The program's stored full name (academic_programs.program_name); the code stands in if it is blank.
-        const programName = String(ws.program_name || '').trim() || ws.program_code;
-        $('builderVersionSub').innerHTML = [programName ? '<strong>' + esc(programName) + '</strong>' : '', esc(ws.curriculum_code || '')].filter(Boolean).join(' · ');
-        const reviewKind = state.review.review_status === 'draft' ? 'not_started' : state.review.review_status;
-        const reviewDup = ws.status === 'draft' && reviewKind === 'not_started'; // "Draft" + "Not started" say the same thing
-        // The CHED sample shows no chips here: its "Reference - CHED sample" chip is beside "Change" in the context bar.
-        $('builderVersionBadges').innerHTML = ws.record_source ? '' : chip(ws.status, STATUS_NAME[ws.status] || ws.status) + (reviewDup ? '' : ' ' + chip(reviewKind, REVIEW_LABEL[state.review.review_status] || ui.statusLabel(state.review.review_status)));
-        $('builderVersionBadges').hidden = !$('builderVersionBadges').innerHTML;
-        $('builderLastEdit').textContent = ws.record_source ? 'CHED CMO 25 s.2015 sample - not BCP data'
-            : [(ROLE_LABEL[ws.version_role] || ui.statusLabel(ws.version_role)) + ' · ' + (ws.baseline_version_id ? 'based on ' + ws.baseline_version_label : 'no baseline'), lastEdit()].join(' · ');
+        // Only the program / strand's stored full name (academic_programs.program_name); the code stands in if it is blank.
+        // The curriculum is not repeated here: the context bar above already shows it.
+        const programName = String(ws.program_name || '').trim() || String(ws.program_code || '');
+        $('builderVersionSub').innerHTML = programName ? '<strong>' + esc(programName) + '</strong>' : '';
+        // One metadata line: what an older record is (revision or protected reference), then the last edit. The status is not
+        // in this card: the shared context bar shows the one derived status beside "Change" (js/csms-context-bar.js); it is
+        // told the live values here, so a submit / approve / return on this page updates it without reselecting the version.
+        const kind = ws.version_role === 'proposed' ? 'Revision of ' + (ws.baseline_version_label || 'another version')
+            : ws.version_role === 'reference' && !ws.record_source ? 'Protected reference' : '';
+        $('builderLastEdit').textContent = [kind, lastEdit()].filter(Boolean).join(' · ');
+        document.dispatchEvent(new CustomEvent('csms:context-version-status', { detail: { id: String(state.versionId), status: ws.status, review_status: state.review.review_status, version_role: ws.version_role, record_source: ws.record_source || null } }));
         const access = $('builderAccessBadge');
         access.innerHTML = ws.editable && can.editPlan ? ui.statusBadge('editable') : ui.statusBadge('read_only');
         access.hidden = false;
@@ -461,24 +483,30 @@
 
     // ---- Dialogs ------------------------------------------------------------------------------------------------
     const dialogs = {};
-    ['Review', 'Attach', 'Classify', 'Clone', 'Conflict', 'Add', 'Edit', 'Remove', 'Curriculum', 'Version'].forEach(function (name) {
+    ['Review', 'Attach', 'Conflict', 'Add', 'Edit', 'Remove', 'Curriculum', 'Version'].forEach(function (name) {
         const element = $('builder' + name + 'Modal');
         if (element) dialogs[name.toLowerCase()] = ui.createModal(element);
     });
 
     async function reload() { await loadVersion(state.versionId); }
 
-    // Review: submit, approve, return.
+    // Review: Submit for review (optional comment), Approve or Return for changes (reason required; also checked by the server).
+    const REVIEW_TEXT = {
+        submit: { title: 'Submit for review', label: 'Comment (optional)', button: 'Submit for review' },
+        approve: { title: 'Approve', label: 'Reason (required)', button: 'Approve' },
+        return: { title: 'Return for changes', label: 'Reason (required)', button: 'Return for changes' }
+    };
     let reviewKind = '';
     function openReview(kind) {
         reviewKind = kind;
         const form = $('builderReviewForm');
         form.reset(); ui.clearFormError(form);
-        const decide = kind !== 'submit';
-        $('builderReviewTitle').textContent = kind === 'submit' ? 'Submit for review' : kind === 'approve' ? 'Approve this version' : 'Return this version';
+        const text = REVIEW_TEXT[kind];
+        $('builderReviewTitle').textContent = text.title;
         $('builderReviewContext').textContent = state.ws.curriculum_code + ' / ' + state.ws.version_label;
-        $('builderReviewLabel').textContent = decide ? 'Reason (required)' : 'Comment for the reviewer (optional)';
-        $('builderReviewSubmit').textContent = kind === 'submit' ? 'Submit' : kind === 'approve' ? 'Approve' : 'Return';
+        $('builderReviewLabel').textContent = text.label;
+        form.elements.reason.required = kind !== 'submit';
+        $('builderReviewSubmit').textContent = text.button;
         dialogs.review.open();
     }
     $('builderReviewForm').addEventListener('submit', async function (event) {
@@ -500,22 +528,55 @@
         finally { ui.setFormSubmitting(form, false); }
     });
 
-    // Attach a documentary source.
+    // Attach a supporting document (optional; not needed to submit or approve). Sources are grouped by kind (curriculum documents first); a source already attached for the
+    // chosen purpose is disabled; each purpose has a help line; a regulation or policy is locked to its own purpose.
+    let attachSources = [];
+    function paintAttach() {
+        const form = $('builderAttachForm');
+        const select = form.elements.compliance_reference_id;
+        const chosen = select.value;
+        const groups = sourceLabels.attachGroups(attachSources, state.ws.references, form.elements.reference_purpose.value);
+        const total = groups.reduce((count, group) => count + group.options.length, 0);
+        select.innerHTML = total ? '<option value="">Select a source</option>' + groups.filter(group => group.options.length).map(group =>
+            '<optgroup label="' + esc(group.label) + '">' + group.options.map(option => '<option value="' + esc(option.id) + '" data-kind="' + esc(option.kind) + '"' +
+                (option.disabled ? ' disabled' : option.id === chosen ? ' selected' : '') + '>' + esc(option.text) + '</option>').join('') + '</optgroup>').join('')
+            : '<option value="">No available source records</option>';
+        $('builderAttachEmpty').hidden = groups.find(group => group.key === 'curriculum').options.length > 0;
+    }
+    function syncAttachPurpose(fromSource) {
+        const form = $('builderAttachForm');
+        const purpose = form.elements.reference_purpose;
+        const option = form.elements.compliance_reference_id.selectedOptions[0];
+        const locked = option && option.dataset.kind ? sourceLabels.KIND_PURPOSE[option.dataset.kind] : undefined;
+        if (fromSource && locked && purpose.value !== locked) { purpose.value = locked; paintAttach(); }
+        purpose.querySelector('option[value="school_curriculum"]').disabled = Boolean(locked);
+        $('builderAttachPurposeLock').textContent = locked ? sourceLabels.LOCKED_NOTE : '';
+        $('builderAttachPurposeLock').hidden = !locked;
+        $('builderAttachPurposeHelp').textContent = (sourceLabels.PURPOSES.find(item => item.value === purpose.value) || {}).help || '';
+    }
     async function openAttach() {
         if (!dialogs.attach) return;
         const form = $('builderAttachForm');
         form.reset(); ui.clearFormError(form);
         form.elements.curriculum_version_id.value = state.versionId;
-        const select = form.elements.compliance_reference_id;
+        attachSources = [];
+        form.elements.compliance_reference_id.innerHTML = '<option value="">Loading source records...</option>';
+        $('builderAttachEmpty').hidden = true;
+        syncAttachPurpose(false);
         dialogs.attach.open();
         try {
-            const payload = await ui.fetchJson(api.compliance, { action: 'reference_list', page: 1, per_page: 50, search: '' });
-            const available = payload.references.filter(item => item.verification_status !== 'inactive');
-            select.innerHTML = available.length ? '<option value="">Select a source</option>' + available.map(item =>
-                '<option value="' + Number(item.id) + '">' + esc((item.reference_code || item.title || 'Reference') + ' — ' + sourceKind(item.source_kind) + ' — ' + item.issuing_body) + '</option>').join('')
-                : '<option value="">No available source records</option>';
-        } catch (error) { select.innerHTML = '<option value="">Source records unavailable</option>'; }
+            // Every source (regulations included), page by page; inactive ones are left out by sources.attachGroups().
+            for (let page = 1, pages = 1; page <= pages && page <= 20; page += 1) {
+                const result = await ui.fetchJson(api.compliance, { action: 'reference_list', page: page, per_page: 50, search: '' });
+                attachSources = attachSources.concat(result.references || []);
+                pages = (result.pagination && result.pagination.total_pages) || 1;
+            }
+            paintAttach();
+            syncAttachPurpose(false);
+        } catch (error) { form.elements.compliance_reference_id.innerHTML = '<option value="">Source records unavailable</option>'; }
     }
+    $('builderAttachForm')?.elements.compliance_reference_id.addEventListener('change', () => syncAttachPurpose(true));
+    $('builderAttachForm')?.elements.reference_purpose.addEventListener('change', function () { paintAttach(); syncAttachPurpose(false); });
     $('builderAttachForm')?.addEventListener('submit', async function (event) {
         event.preventDefault();
         const form = event.currentTarget;
@@ -527,81 +588,8 @@
             dialogs.attach.close();
             ui.showToast(result.message, 'success');
             await reload();
-        } catch (error) { ui.showFormError(form, error.message); }
+        } catch (error) { ui.showFormError(form, error.message || 'The document could not be attached.'); }
         finally { ui.setFormSubmitting(form, false); }
-    });
-
-    // Classify as a protected reference.
-    function openClassify() {
-        if (!dialogs.classify) return;
-        const form = $('builderClassifyForm');
-        form.reset(); ui.clearFormError(form);
-        form.elements.curriculum_version_id.value = state.versionId;
-        const choices = state.ws.references.filter(item => item.reference_purpose === 'school_curriculum');
-        const select = form.elements.compliance_reference_id;
-        select.innerHTML = choices.map(item => '<option value="' + Number(item.compliance_reference_id) + '">' +
-            esc((item.reference_code_snapshot || item.reference_title_snapshot || 'Source') + ' — ' + sourceKind(item.source_kind_snapshot)) + '</option>').join('');
-        select.disabled = !choices.length;
-        $('builderClassifySource').hidden = !choices.length;
-        form.querySelector('button[type="submit"]').disabled = !choices.length;
-        const attachBox = $('builderClassifyAttach');
-        if (attachBox) attachBox.hidden = Boolean(choices.length);
-        const reason = $('builderClassifyReason');
-        reason.hidden = Boolean(choices.length);
-        reason.textContent = choices.length ? '' : attachBox
-            ? 'Classify is unavailable until a curriculum source is attached.'
-            : 'Classify is unavailable: no curriculum source is attached. Staff attach one first in Details and references.';
-        dialogs.classify.open();
-    }
-    $('builderClassifyForm')?.addEventListener('submit', async function (event) {
-        event.preventDefault();
-        const form = event.currentTarget;
-        if (!form.reportValidity()) return;
-        const data = new FormData(form); data.set('action', 'classify_reference');
-        ui.setFormSubmitting(form, true, 'Capturing and protecting…');
-        try {
-            const result = await ui.postForm(api.references, data);
-            dialogs.classify.close();
-            ui.showToast(result.message, 'success');
-            await reload();
-        } catch (error) { ui.showFormError(form, error.message); }
-        finally { ui.setFormSubmitting(form, false); }
-    });
-
-    // Create a revision from a reference.
-    async function openClone(source) {
-        if (!dialogs.clone) return;
-        const src = source || { id: state.ws.id, curriculum_id: state.ws.curriculum_id, label: state.ws.version_label };
-        const form = $('builderCloneForm');
-        form.reset(); ui.clearFormError(form);
-        form.elements.source_version_id.value = src.id;
-        form.elements.curriculum_id.value = src.curriculum_id;
-        form.querySelector('button[type="submit"]').disabled = true;
-        const scope = $('builderCloneScope');
-        scope.textContent = 'Checking the protected reference and copy scope…';
-        dialogs.clone.open();
-        const ticket = state.ticket;
-        try {
-            const result = await ui.fetchJson(api.versions, { action: 'clone_preview', source_version_id: src.id, curriculum_id: src.curriculum_id });
-            if (ticket !== state.ticket) return;
-            scope.textContent = (state.ws ? state.ws.program_code + ' / ' : '') + src.label + '. Copy: ' +
-                Object.entries(result.preview.counts).map(([key, value]) => value + ' ' + key).join(', ') + '. ' + result.preview.notice;
-            form.querySelector('button[type="submit"]').disabled = false;
-        } catch (error) { scope.textContent = 'Cannot create a revision: ' + error.message; }
-    }
-    $('builderCloneForm')?.addEventListener('submit', async function (event) {
-        event.preventDefault();
-        const form = event.currentTarget;
-        if (!form.reportValidity()) return;
-        const data = new FormData(form); data.set('action', 'clone_reference');
-        ui.setFormSubmitting(form, true, 'Creating revision…');
-        try {
-            const result = await ui.postForm(api.versions, data);
-            ui.showToast(result.message, 'success');
-            // Open the new revision: the address carries the context.
-            flash(result.message);
-            window.location.search = new URLSearchParams({ program_id: programId(), curriculum_id: $('builderCloneForm').elements.curriculum_id.value, version_id: result.version.id }).toString();
-        } catch (error) { ui.showFormError(form, error.message || 'Revision creation failed.'); ui.setFormSubmitting(form, false); }
     });
 
     // ---- Plan editing -------------------------------------------------------------------------------------------
@@ -747,9 +735,7 @@
     try { const pending = sessionStorage.getItem(FLASH); if (pending) { sessionStorage.removeItem(FLASH); setTimeout(() => ui.showToast(pending, 'success'), 600); } } catch (error) { /* ignore */ }
     const programId = () => $('programId').value || (state.ws && state.ws.academic_program_id) || '';
     const go = (program, curriculum, version) => { window.location.search = new URLSearchParams(Object.assign({ program_id: program, curriculum_id: curriculum }, version ? { version_id: version } : {})).toString(); };
-    const versionEditable = v => v.version_role === 'unclassified' ? v.review_status === 'not_started' && !v.baseline_version_id
-        : v.version_role === 'proposed' && Boolean(v.baseline_version_id) && ['not_started', 'draft', 'returned'].includes(v.review_status);
-    // ---- More menu (version header): rename version, rename curriculum, compare, create revision ----
+    // ---- More menu (version header): rename version, rename curriculum, compare ----
     // Items appear only when the role and the version state allow them; the server still decides every action.
     const moreMenu = $('builderMoreMenu');
     function moreItems() {
@@ -920,16 +906,10 @@
         if (remove) openRemove(remove.dataset.remove);
     });
 
-    // Header buttons.
+    // Header buttons: Submit for review, Approve, Return for changes.
     $('builderActions').addEventListener('click', function (event) {
         const target = event.target.closest('[data-builder-action]');
-        if (!target) return;
-        const kind = target.dataset.builderAction;
-        if (kind === 'submit' || kind === 'approve' || kind === 'return') openReview(kind);
-        else if (kind === 'classify') openClassify();
-        else if (kind === 'clone') openClone();
-        else if (kind === 'attach') openAttach();
+        if (target) openReview(target.dataset.builderAction);
     });
     $('builderAttachOpen')?.addEventListener('click', openAttach);
-    $('builderClassifyAttachOpen')?.addEventListener('click', function () { dialogs.classify.close(); openAttach(); });
 }());

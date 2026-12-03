@@ -48,9 +48,8 @@
 .subject-drill { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; margin: 12px 0 0; }
 .subject-drill > .subject-back-row, .subject-drill > .mapping-context-bar { margin: 0; }
 .subject-drill > .subject-back-row { grid-column: 1; grid-row: 1; position: relative; top: -20px; } /* "All programs" sits 20px higher, nearer the page header; nothing else moves */
-.subject-drill > .mapping-context-bar { grid-column: 1 / -1; grid-row: 2; justify-self: start; width: min(100%, 760px); min-width: 0; position: relative; top: -20px; } /* 20px higher, directly under "All programs"; the rows below stay put */
-/* The read-only summary (PROGRAM / CURRICULUM / VERSION, Change, status chip) takes the full row like every other page, so the chip stays beside "Change"; it still wraps below 1024px. */
-.subject-drill > .mapping-context-bar:has(.csms-ctx.is-summary) { width: 100%; }
+.subject-drill > .mapping-context-bar { grid-column: 1 / -1; grid-row: 2; min-width: 0; position: relative; top: -20px; } /* 20px higher, directly under "All programs"; the rows below stay put */
+/* The bar takes the full row in view and in edit mode alike (no width that depends on the mode), as on every other page. */
 /* Opened program: the filters and tables start 23px higher (the bar was lifted 20px, which left an empty band). */
 #subjectWorkspace[data-view="program"] .subject-drill { margin-bottom: -23px; }
 .subject-drill__export { grid-column: 2; grid-row: 1; white-space: nowrap; position: relative; z-index: 1; } /* above the lifted context bar, so its box never covers Export */

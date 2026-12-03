@@ -72,6 +72,9 @@
   --csms-ctx-label-size: .8125rem;
   --csms-ctx-label-weight: 600;
   --csms-ctx-sep-size: 1.25rem;
+  --csms-ctx-label-line: 16px;          /* label line of a field and of a summary item */
+  --csms-ctx-bar-height: 60px;          /* label line + field gap + control height: the bar in view and in edit mode */
+  --csms-ctx-row-bar-basis: 36rem;      /* beside page buttons: below this the buttons go to the next line */
   --csms-radius-surface: 12px; /* every card, table container, tab bar, panel and modal */
   --csms-shadow-sm: 0 1px 3px rgba(15, 23, 42, .06);
   --csms-shadow-md: 0 4px 14px rgba(15, 23, 42, .10);

@@ -84,7 +84,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <div class="csms-empty" id="compareLoading" role="status"><i class="fa-solid fa-spinner" aria-hidden="true"></i><strong>Loading your working context…</strong></div>
         <div class="csms-empty" id="compareNoPrograms" role="status" hidden><i class="fa-solid fa-folder-open" aria-hidden="true"></i><strong>No programs exist yet</strong><span>Add a Program / Strand in Academic Programs first.</span></div>
         <div class="csms-empty" id="compareNoVersion" role="status" hidden><i class="fa-solid fa-bullseye" aria-hidden="true"></i><strong>No curriculum version selected</strong><span>Use the context bar above to pick the revised version.</span></div>
-        <div class="csms-empty" id="compareNoOriginal" role="status" hidden><i class="fa-solid fa-code-branch" aria-hidden="true"></i><strong>No recorded original</strong><span>This version was not created as a revision of another version, so there is nothing to compare it with. Pick a revised version in the context bar.</span></div>
+        <div class="csms-empty" id="compareNoOriginal" role="status" hidden><i class="fa-solid fa-code-branch" aria-hidden="true"></i><strong>No baseline to compare</strong><span>This version was not created from another version, so there is nothing to compare it with.</span></div>
         <div class="csms-empty" id="compareError" role="alert" hidden><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><strong>Comparison unavailable</strong><span id="compareErrorText"></span></div>
         <div id="compareResult" hidden>
           <div class="csms-plan">

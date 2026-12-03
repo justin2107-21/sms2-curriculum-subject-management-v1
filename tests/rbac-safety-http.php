@@ -189,6 +189,62 @@ try {
     $locked = $staff->post($amapi, ['action' => 'assign', 'curriculum_version_id' => $proposed, 'subject_id' => $subject, 'year_level' => '1st Year', 'semester' => '1st Semester']);
     $truth($locked[0] >= 400, 'Approved version refuses placement edits, got ' . $locked[0]);
 
+    // Direct approval (client answer Q1b): an unclassified BCP draft is submitted and decided without a reference, baseline,
+    // source, evidence or classification. Same permissions, CSRF, submitter rule, reasons and locking as above.
+    $plain = static function (string $label, string $status = 'draft', ?string $source = null, string $role = 'unclassified') use ($db, $curriculum): int {
+        $src = $source === null ? 'NULL' : "'$source'";
+        $db->query("INSERT INTO curriculum_versions(curriculum_id,version_label,status,version_role,review_status,record_source) VALUES($curriculum,'$label','$status','$role','not_started',$src)");
+        return (int)$db->insert_id;
+    };
+    $place = static function (int $version) use ($db): int {
+        $subject = (int)$db->query('SELECT id FROM subjects ORDER BY id LIMIT 1')->fetch_row()[0];
+        $db->query("INSERT INTO curriculum_version_subjects(curriculum_version_id,subject_id,year_level,semester,is_required) VALUES($version,$subject,'1st Year','1st Semester',1)");
+        return (int)$db->insert_id;
+    };
+    $reviewOf = static fn(int $v): string => (string)$db->query("SELECT review_status FROM curriculum_versions WHERE id=$v")->fetch_row()[0];
+    $direct = $plain("direct$suffix");
+    $directPlacement = $place($direct);
+    $expect(403, $faculty->post($api, ['action' => 'submit', 'curriculum_version_id' => $direct]), 'Direct: Faculty cannot submit');
+    $expect(403, $admin->post($api, ['action' => 'submit', 'curriculum_version_id' => $direct]), 'Direct: Admin cannot submit');
+    $expect(200, $staff->post($api, ['action' => 'submit', 'curriculum_version_id' => $direct, 'comment' => 'ready']), 'Direct: Staff submits an unclassified draft');
+    $truth($reviewOf($direct) === 'under_review', 'Direct: under review');
+    $expect(403, $faculty->post($api, ['action' => 'decide', 'decision' => 'approve', 'reason' => 'x', 'curriculum_version_id' => $direct]), 'Direct: Faculty cannot decide');
+    $expect(403, $admin->post($api, ['action' => 'decide', 'decision' => 'approve', 'reason' => 'x', 'curriculum_version_id' => $direct]), 'Direct: Admin cannot decide');
+    $expect(200, $office->post($api, ['action' => 'decide', 'decision' => 'return', 'reason' => 'fix the PE units', 'curriculum_version_id' => $direct]), 'Direct: Acad Office returns for changes');
+    $truth($reviewOf($direct) === 'returned', 'Direct: returned');
+    $expect(200, $staff->post($amapi, ['action' => 'update_mapping', 'id' => $directPlacement, 'year_level' => '2nd Year', 'semester' => '1st Semester', 'is_required' => '1']), 'Direct: Staff edits the returned version');
+    $expect(200, $sa->post($api, ['action' => 'submit', 'curriculum_version_id' => $direct]), 'Direct: resubmitted (by Super Admin)');
+    $own = $sa->post($api, ['action' => 'decide', 'decision' => 'approve', 'reason' => 'x', 'curriculum_version_id' => $direct]);
+    $truth($own[0] === 409 && ($own[2]['message'] ?? '') === 'You submitted this version, so another reviewer must decide it.', 'Direct: the submitter cannot decide (409, existing message), got ' . $own[0]);
+    $expect(403, $faculty->req("$vapi?action=get&id=$direct"), 'Direct: Faculty cannot read it while under review');
+    $expect(200, $office->post($api, ['action' => 'decide', 'decision' => 'approve', 'reason' => 'meets CMO 25', 'curriculum_version_id' => $direct]), 'Direct: Acad Office approves');
+    $truth($reviewOf($direct) === 'approved', 'Direct: approved');
+    $truth($staff->post($amapi, ['action' => 'update_mapping', 'id' => $directPlacement, 'year_level' => '3rd Year', 'semester' => '1st Semester', 'is_required' => '1'])[0] === 409, 'Direct: approved version is locked');
+    $expect(409, $staff->post($api, ['action' => 'submit', 'curriculum_version_id' => $direct]), 'Direct: approved cannot be resubmitted');
+    $expect(200, $faculty->req("$vapi?action=get&id=$direct"), 'Direct: Faculty reads the approved version');
+    $truth($preview($office, $direct)[0] !== 403 && $preview($admin, $direct)[0] !== 403, 'Direct: official export of the approved version');
+    $expect(403, $preview($staff, $direct), 'Direct: draft exporters cannot export it once approved');
+    $hist = $staff->req("$api?action=history&curriculum_version_id=$direct");
+    $truth(($hist[2]['version_role'] ?? '') === 'unclassified' && count($hist[2]['events'] ?? []) === 4, 'Direct: role untouched, four review events');
+    // What cannot be submitted (409 with the reason), whatever the permission.
+    $sample = $plain("sample$suffix", 'active', 'cmo25_import', 'reference'); $place($sample);
+    $archived = $plain("archived$suffix", 'archived'); $place($archived);
+    $empty = $plain("empty$suffix");
+    $refusal = static fn(int $v): array => $staff->post($api, ['action' => 'submit', 'curriculum_version_id' => $v]);
+    foreach (['the CHED sample' => [$sample, 'The CHED sample is a reference, not BCP data, so it cannot be submitted for review.'],
+              'an archived version' => [$archived, 'An archived version cannot be submitted for review.'],
+              'a reference' => [$reference, 'A protected reference cannot be submitted for review.'],
+              'a version with no placements' => [$empty, 'Add at least one subject before submitting for review.']] as $what => [$v, $message]) {
+        $r = $refusal($v);
+        $truth($r[0] === 409 && ($r[2]['message'] ?? '') === $message, "Direct: $what cannot be submitted (409), got " . $r[0]);
+    }
+    $truth($reviewOf($empty) === 'not_started' && $reviewOf($archived) === 'not_started', 'Direct: refused submits change nothing');
+    // These three hand-made states (a CHED-sample copy, an archived and an empty version) are removed again so later tests
+    // that read "the newest active version" or Subject Master usage counts see only realistic rows. Nothing else refers to them.
+    $db->query("DELETE FROM curriculum_version_subjects WHERE curriculum_version_id IN ($sample, $archived, $empty)");
+    $db->query("DELETE FROM curriculum_versions WHERE id IN ($sample, $archived, $empty)");
+    $truth((int)$db->query("SELECT COUNT(*) FROM curriculum_versions WHERE id IN ($sample, $archived, $empty)")->fetch_row()[0] === 0, 'Direct: refusal fixtures removed');
+
     // Students: nothing rendered even for Super Admin.
     $truth(!str_contains($sa->req('reports_tab/reports.php')[1], 'Total Students'), 'no student totals on reports');
     $expect(403, $staff->req('shared/student_actions.php?action=get&id=1'), 'student.* refused for Staff');

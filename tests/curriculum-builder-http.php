@@ -53,18 +53,20 @@ try {
         $who[$key] = $c;
     }
     $flags = [
-        'superadmin' => ['submit' => 1, 'decide' => 1, 'classify' => 1, 'attach' => 1, 'clone' => 1, 'edit-plan' => 1],
-        'admin' => ['submit' => 0, 'decide' => 0, 'classify' => 0, 'attach' => 0, 'clone' => 0, 'edit-plan' => 1],
-        'staff' => ['submit' => 1, 'decide' => 0, 'classify' => 0, 'attach' => 1, 'clone' => 1, 'edit-plan' => 1],
-        'acadoffice' => ['submit' => 0, 'decide' => 1, 'classify' => 1, 'attach' => 0, 'clone' => 0, 'edit-plan' => 0],
-        'acadfaculty' => ['submit' => 0, 'decide' => 0, 'classify' => 0, 'attach' => 0, 'clone' => 0, 'edit-plan' => 0],
+        'superadmin' => ['submit' => 1, 'decide' => 1, 'attach' => 1, 'edit-plan' => 1],
+        'admin' => ['submit' => 0, 'decide' => 0, 'attach' => 0, 'edit-plan' => 1],
+        'staff' => ['submit' => 1, 'decide' => 0, 'attach' => 1, 'edit-plan' => 1],
+        'acadoffice' => ['submit' => 0, 'decide' => 1, 'attach' => 0, 'edit-plan' => 0],
+        'acadfaculty' => ['submit' => 0, 'decide' => 0, 'attach' => 0, 'edit-plan' => 0],
     ];
     foreach ($who as $key => $c) {
         [$status, $body] = $c->req($page);
         $check($status === 200 && str_contains($body, 'id="builderRoot"') && !str_contains($body, 'id="versionWorkspace"'), "$key opens the Builder page without a redirect");
         $check($c->req("$page?program_id=1&curriculum_id=1&version_id=$rev")[0] === 200, "$key opens the Builder with context in the address");
         foreach ($flags[$key] as $name => $expected) $check(str_contains($body, 'data-can-' . $name . '="' . $expected . '"'), "$key flag $name = $expected");
-        $check(str_contains($body, 'id="builderClassifyModal"') === (bool)$flags[$key]['classify'] && str_contains($body, 'id="builderCloneModal"') === (bool)$flags[$key]['clone'], "$key only gets the dialogs it may use");
+        // Direct approval: no classify / revision dialog, flag or Path to approval panel for anyone (the endpoints stay, unused).
+        $check(!str_contains($body, 'id="builderClassifyModal"') && !str_contains($body, 'id="builderCloneModal"') && !str_contains($body, 'id="builderPath"') && !str_contains($body, 'data-can-classify') && !str_contains($body, 'data-can-clone'), "$key gets no classify / revision UI");
+        $check(str_contains($body, 'id="builderAttachModal"') === (bool)$flags[$key]['attach'], "$key gets the optional Attach dialog only with the permission");
     }
     // Slice 5: the Curricula list is retired; every old address redirects with its context.
     $redirect = static function (BuilderClient $c, string $path): array { $status = $c->req($path)[0]; return [$status, $c->location]; };
@@ -134,6 +136,12 @@ try {
     $check($hist[0] === 200 && $hist[2]['can_decide'] === true && ($hist[2]['events'][0]['action'] ?? '') === 'submit', 'an under-review version can be decided, with its submit event');
     $ws = $who['staff']->req("modules/curriculum/http/version_actions.php?action=get&id=$plain");
     $check($ws[0] === 200, 'Staff reads the unclassified version');
+    // Direct approval: an unclassified draft can be submitted as soon as it has a subject placed.
+    $plainPlaced = (int)$one("SELECT COUNT(*) FROM curriculum_version_subjects WHERE curriculum_version_id=$plain");
+    $hist = $who['staff']->req("modules/curriculum/http/review_actions.php?action=history&curriculum_version_id=$plain");
+    $check($hist[0] === 200 && $hist[2]['can_submit'] === ($plainPlaced > 0) && ($hist[2]['submit_blocker'] === null) === ($plainPlaced > 0), 'an unclassified draft with a subject can be submitted (no classification needed)');
+    $hist = $who['staff']->req("modules/curriculum/http/review_actions.php?action=history&curriculum_version_id=$ref");
+    $check($hist[0] === 200 && $hist[2]['can_submit'] === false && $hist[2]['submit_blocker'] === 'A protected reference cannot be submitted for review.', 'a reference says why it cannot be submitted');
     $refWs = $who['staff']->req("modules/curriculum/http/version_reference_actions.php?action=workspace&curriculum_version_id=$ref");
     $check($refWs[0] === 200 && isset($refWs[2]['workspace']['academic_program_id']) && $refWs[2]['workspace']['version_role'] === 'reference' && $refWs[2]['workspace']['editable'] === false, 'the workspace carries the program id and says a reference is protected');
     $graph = $who['staff']->req("modules/curriculum/http/requirement_actions.php?action=workspace&curriculum_version_id=$rev");
@@ -144,6 +152,44 @@ try {
     $check($who['staff']->post('modules/curriculum/http/review_actions.php', ['action' => 'submit', 'curriculum_version_id' => $ref])[0] === 409, 'a reference cannot be submitted');
     $check($who['acadoffice']->post('modules/curriculum/http/review_actions.php', ['action' => 'decide', 'decision' => 'approve', 'reason' => '', 'curriculum_version_id' => $review])[0] === 422, 'approving needs a reason');
     $check($who['acadfaculty']->post('modules/curriculum/http/review_actions.php', ['action' => 'submit', 'curriculum_version_id' => $rev])[0] === 403, 'Faculty cannot submit');
+
+    // Attach a supporting document: same rule as editing (Draft or Returned). In review / Approved: 409 with one plain message.
+    // UITEST-B's review state is set here and put back; the link rows made here are removed again.
+    $rapi = 'modules/curriculum/http/version_reference_actions.php';
+    $srcId = (int)$one("SELECT id FROM compliance_references WHERE reference_code='UITEST-SRC'");
+    $attachTo = static fn(string $role, int $version, string $purpose = 'institutional_policy') => $GLOBALS['who'][$role]->post($GLOBALS['rapi'], ['action' => 'attach', 'curriculum_version_id' => $version, 'compliance_reference_id' => $GLOBALS['srcId'], 'reference_purpose' => $purpose]);
+    $linked = static fn(int $version): int => (int)$one("SELECT COUNT(*) FROM curriculum_version_references WHERE curriculum_version_id=$version");
+    $lockedMessage = 'Supporting documents can only be attached while the version is a draft or returned for changes.';
+    try {
+        foreach (['admin', 'acadoffice', 'acadfaculty'] as $role) {
+            $check($attachTo($role, $plain)[0] === 403 && $linked($plain) === 0, "$role (no curriculum.reference.attach) gets 403 and nothing is attached");
+        }
+        $r = $attachTo('staff', $plain);
+        $check($r[0] === 201 && $linked($plain) === 1, 'Staff attaches to a Draft');
+        $check(in_array($srcId, array_map('intval', array_column($r[2]['workspace']['references'] ?? [], 'compliance_reference_id')), true), 'the attachment is in the returned workspace');
+        $check($attachTo('staff', $plain)[0] === 409, 'the same source for the same purpose twice is refused');
+        $db->query("UPDATE curriculum_versions SET review_status='returned' WHERE id=$plain");
+        $check($attachTo('superadmin', $plain, 'other')[0] === 201 && $linked($plain) === 2, 'Super Admin attaches to a Returned version');
+        foreach (['under_review' => 'In review', 'approved' => 'Approved'] as $state => $label) {
+            $db->query("UPDATE curriculum_versions SET review_status='$state' WHERE id=$plain");
+            foreach (['staff', 'superadmin'] as $role) {
+                $r = $attachTo($role, $plain, 'regulatory');
+                $check($r[0] === 409 && ($r[2]['message'] ?? '') === $lockedMessage && $linked($plain) === 2, "$role gets 409 \"$lockedMessage\" on $label");
+            }
+            $ws = $who['staff']->req("$rapi?action=workspace&curriculum_version_id=$plain");
+            $check($ws[0] === 200 && $ws[2]['workspace']['editable'] === false, "the workspace says $label is not editable (no Attach button)");
+        }
+        $check($attachTo('staff', $review)[0] === 409 && $linked($review) === 0, 'a proposed version In review is refused too');
+        $r = $attachTo('staff', $ref);
+        $check($r[0] === 409 && ($r[2]['message'] ?? '') !== $lockedMessage && $linked($ref) === 0, 'a protected reference keeps its own refusal');
+        // A draft proposed revision of a reference: its own attachment shows after the inherited ones.
+        $r = $attachTo('staff', $rev);
+        $own = array_values(array_filter($r[2]['workspace']['references'] ?? [], static fn($x) => empty($x['inherited'])));
+        $check($r[0] === 201 && $linked($rev) === 1 && count($own) === 1 && (int)$own[0]['compliance_reference_id'] === $srcId, 'a draft proposed revision takes an attachment and shows it');
+    } finally {
+        $db->query("UPDATE curriculum_versions SET review_status='not_started' WHERE id=$plain");
+        $db->query("DELETE FROM curriculum_version_references WHERE curriculum_version_id IN ($plain, $rev, $review, $ref) AND compliance_reference_id=$srcId");
+    }
 
     // Slice 3: plan editing goes through the same endpoints and rules as Subject Mapping.
     $aapi = 'modules/curriculum/http/assignment_actions.php';

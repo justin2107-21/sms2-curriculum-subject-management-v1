@@ -3,15 +3,10 @@
 .program-assignment-content{min-width:0}
 .program-assignment-content [hidden]{display:none!important}
 .assignment-page-actions{align-items:center;display:flex;flex-wrap:wrap;gap:10px;margin-left:auto;flex-shrink:0}
-/* Context bar row, with CIMF Review and "Assign placed subjects" at its right edge. The row, the right-aligned group, its 8px gap, the
-   wrapping and the full-width buttons on phones are copied from Curriculum Builder (.builder-context-row / .builder-header__actions /
-   .builder-actions in builder-workspace.css, which this page does not load). Unlike there, the bar's own 16px bottom margin is removed, so
-   the buttons sit level with the version values and the 20px to the toolbar (.assignment-panel below) is measured from the bar. */
-.assignment-context-row{align-items:flex-end;display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between}
-body .main .assignment-context-row>.mapping-context-bar{margin:0}
-.assignment-context-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-left:auto}
-/* No padding under the collapsed summary: the bar ends at the version values, so the buttons end level with them and with "Change". */
-body .main .assignment-context-row .csms-ctx-summary{padding-bottom:0}
+/* Context bar row, with CIMF Review and "Assign placed subjects" at its right edge: the shared .csms-ctx-row (css/csms-components.css),
+   as on Curriculum Builder. The bar has no bottom margin there, so the buttons end level with the version values and with "Change",
+   and the 20px to the toolbar (.assignment-panel below) is measured from the bar. Only the group's own layout is set here. */
+.assignment-context-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 /* The (i) belongs to its button: it follows it closely and never wraps away from it. */
 .assignment-reconcile{align-items:center;display:flex;gap:2px}
 /* Toolbar and table sit on the page background: 20px under the context bar, 20px between toolbar and table. */

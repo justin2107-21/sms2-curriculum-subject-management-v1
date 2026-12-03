@@ -208,7 +208,7 @@ final class DashboardAnalyticsService
             }
         }
         $lists = [
-            'returned_list' => $this->meta('Returned for revision', 'list', self::CURRICULA, '', $this->listOf(array_map(fn($v) => [
+            'returned_list' => $this->meta('Returned for changes', 'list', self::CURRICULA, '', $this->listOf(array_map(fn($v) => [
                 'primary' => $this->versionName($v), 'secondary' => 'Reason: ' . ($v['last_reason'] ?: 'none recorded'), 'meta' => $v['updated_at'],
             ], array_slice($returned, 0, 5)), 'Nothing returned.')),
             'my_drafts' => $this->meta('My drafts', 'list', self::CURRICULA, '', $this->listOf(array_map(fn($v) => [

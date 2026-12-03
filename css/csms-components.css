@@ -193,25 +193,35 @@ body .main .content > .csms-ctx-root {
   margin-left: var(--csms-page-gutter, 24px);
   margin-right: var(--csms-page-gutter, 24px);
 }
+/* One footprint in both modes. The read-only summary (view) and the three fields (edit, after "Change") are built from the
+   same boxes: a 16px label line, a 4px gap and a 40px row (field, value, "Change" / Reset / Done), so the bar is
+   --csms-ctx-bar-height (60px) tall either way. Above 600px it is one row that never wraps: the fields shrink
+   (ellipsis inside) instead of growing the bar, so clicking "Change" moves nothing outside it. */
 body .main .csms-ctx {
   align-items: flex-end;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: var(--csms-ctx-row-gap, 8px 10px);
+  min-height: var(--csms-ctx-bar-height, 60px);
+  min-width: 0;
 }
 body .main .csms-ctx-field {
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
   gap: var(--csms-ctx-field-gap, 4px);
-  max-width: 100%;
+  max-width: var(--csms-ctx-field-width, 240px);
+  min-width: 0;
   position: relative;
-  width: var(--csms-ctx-field-width, 240px);
 }
 body .main .csms-ctx-label {
   color: var(--csms-text, #1f2937);
   font-size: var(--csms-ctx-label-size, .8125rem);
   font-weight: var(--csms-ctx-label-weight, 600);
-  line-height: 1.2;
+  line-height: var(--csms-ctx-label-line, 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 body .main .csms-ctx-trigger {
   align-items: center;
@@ -240,6 +250,7 @@ body .main .csms-ctx-sep {
   align-items: center;
   color: var(--csms-text-muted, #4b5563);
   display: inline-flex;
+  flex: none;
   font-size: var(--csms-ctx-sep-size, 1.25rem);
   height: var(--csms-ctx-control-height, 40px);
 }
@@ -257,15 +268,26 @@ body .main .csms-ctx-link {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-body .main .csms-ctx-reset { align-self: flex-end; height: 40px; }
+body .main .csms-ctx-reset { align-self: flex-end; flex: none; height: var(--csms-ctx-control-height, 40px); }
 body .main .csms-ctx-reset:hover, body .main .csms-ctx-link:hover { background: var(--csms-navy-50, #e4eafa); }
 body .main .csms-ctx-reset[hidden], body .main .csms-ctx-hint[hidden] { display: none; }
 body .main .csms-ctx-hint {
   align-self: flex-end;
   color: var(--csms-text-muted, #4b5563);
+  flex: 0 1 auto;
   font-size: .8125rem;
-  line-height: 40px;
+  line-height: var(--csms-ctx-control-height, 40px);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+/* The bar beside a page's own buttons (Builder, Academic Strand/Course Assignment, Export): the bar takes what the row has left
+   (its flex basis is fixed, never its content), the buttons keep their natural size at the right. Whether the buttons sit beside
+   the bar or on the next line depends only on the row width and the buttons, so it is the same in both modes. */
+body .main .csms-ctx-row { align-items: flex-end; display: flex; flex-wrap: wrap; gap: 12px 24px; }
+body .main .csms-ctx-row > :is(.mapping-context-bar, .csms-ctx-root) { flex: 1 1 var(--csms-ctx-row-bar-basis, 36rem); margin: 0; min-width: 0; }
+body .main .csms-ctx-row > :where(:not(.mapping-context-bar, .csms-ctx-root)) { flex: 0 0 auto; margin-left: auto; max-width: 100%; }
 /* Search panel */
 body .main .csms-ctx-panel {
   background: #fff;
@@ -273,12 +295,16 @@ body .main .csms-ctx-panel {
   border-radius: var(--csms-radius-md, 8px);
   box-shadow: 0 12px 28px rgba(15, 23, 42, .16);
   left: 0;
-  max-width: calc(100vw - 24px);
-  min-width: 100%;
+  /* Sized by its content: at least the field (and 280px), at most 34rem and never wider than the window.
+     No horizontal scrolling: long names wrap inside their row (js/csms-context-bar.js also keeps it on screen). */
+  box-sizing: border-box;
+  max-width: min(34rem, calc(100vw - 24px));
+  min-width: min(max(100%, 280px), calc(100vw - 24px));
+  overflow-x: hidden;
   padding: 8px;
   position: absolute;
   top: calc(100% + 4px);
-  width: 340px;
+  width: max-content;
   z-index: 60;
 }
 body .main .csms-ctx-panel[hidden] { display: none; }
@@ -291,7 +317,7 @@ body .main .csms-ctx-search {
   width: 100%;
 }
 body .main .csms-ctx-count { color: var(--csms-text-muted, #4b5563); font-size: var(--csms-text-xs, .75rem); margin: 6px 2px 4px; }
-body .main .csms-ctx-options { max-height: 280px; overflow-y: auto; }
+body .main .csms-ctx-options { max-height: 280px; min-width: 0; overflow-x: hidden; overflow-y: auto; }
 body .main .csms-ctx-group {
   background: var(--csms-table-head, #eef1f7);
   color: var(--csms-text-secondary, #374151);
@@ -306,20 +332,17 @@ body .main .csms-ctx-option {
   border-radius: var(--csms-radius-sm, 6px);
   cursor: pointer;
   display: flex;
+  flex-wrap: wrap;
   font-size: var(--csms-text-sm, .875rem);
-  gap: 8px;
+  gap: 2px 8px;
+  min-width: 0;
   padding: 8px 10px;
 }
-body .main .csms-ctx-option strong { flex: 0 0 auto; font-weight: 700; }
-body .main .csms-ctx-option span { color: var(--csms-text-muted, #4b5563); flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+/* Both parts may shrink and wrap; the name drops under the code when the row is narrow. */
+body .main .csms-ctx-option strong { flex: 0 1 auto; font-weight: 700; max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
+body .main .csms-ctx-option span { color: var(--csms-text-muted, #4b5563); flex: 1 1 10rem; max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
 body .main .csms-ctx-option:hover, body .main .csms-ctx-option.active { background: var(--csms-navy-50, #e4eafa); }
 body .main .csms-ctx-state { color: var(--csms-text-muted, #4b5563); font-size: var(--csms-text-sm, .875rem); margin: 0; padding: 10px; }
-@media (max-width: 900px) {
-  body .main .csms-ctx-field { width: 100%; }
-  body .main .csms-ctx-sep { display: none; }
-  body .main .csms-ctx-panel { width: 100%; }
-  body .main .csms-ctx-hint { line-height: 1.3; }
-}
 
 /* Phones and tablets: header actions wrap under the title block, aligned with it. */
 @media (max-width: 900px) {
@@ -464,22 +487,39 @@ body .main :is(.export-tab, .pr-tabs button, .mapping-workspace-tabs button, .ma
 
 /* ---- Context picker, phase 2: read-only summary (UI_Decisions D2) and status chips ---- */
 body .main .csms-ctx.is-summary > :is(.csms-ctx-field, .csms-ctx-sep, .csms-ctx-reset, .csms-ctx-hint) { display: none; }
-body .main .csms-ctx-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-height: 40px; padding: 4px 0; }
+/* The summary uses the field geometry (16px label line + 4px + 40px value row), so view and edit are the same height. */
+body .main .csms-ctx-summary { align-items: flex-end; display: flex; flex: 1 1 auto; flex-wrap: nowrap; gap: 8px 14px; min-height: var(--csms-ctx-bar-height, 60px); min-width: 0; padding: 0; }
 body .main .csms-ctx-summary[hidden], body .main .csms-ctx-done[hidden] { display: none; }
-body .main .csms-ctx-sum-item { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 22rem; }
-body .main .csms-ctx-sum-label { font-size: 12px; font-weight: 600; letter-spacing: .06em; color: var(--csms-text-secondary, #374151); }
-body .main .csms-ctx-sum-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 700; color: var(--csms-text, #1f2937); }
-body .main .csms-ctx-sum-sep { align-self: flex-end; padding-bottom: 2px; font-size: 20px; font-weight: 300; color: var(--csms-border-strong, #cbd5e1); }
-body .main .csms-ctx-change { align-self: flex-end; }
-body .main .csms-ctx-done { align-self: flex-end; height: 40px; }
+/* An item shrinks down to its label (PROGRAM / CURRICULUM / VERSION is never cut); only the value is cut, with an ellipsis.
+   The value is a grid with a minmax(0, max-content) track, so it asks for its full width but can give it all up. */
+body .main .csms-ctx-sum-item { display: flex; flex: 0 1 auto; flex-direction: column; gap: var(--csms-ctx-field-gap, 4px); min-width: min-content; max-width: 22rem; }
+body .main .csms-ctx-sum-label { white-space: nowrap; font-size: 12px; font-weight: 600; letter-spacing: .06em; line-height: var(--csms-ctx-label-line, 16px); color: var(--csms-text-secondary, #374151); }
+body .main .csms-ctx-sum-value { display: grid; grid-template-columns: minmax(0, max-content); font-size: 15px; font-weight: 700; line-height: var(--csms-ctx-control-height, 40px); color: var(--csms-text, #1f2937); }
+body .main .csms-ctx-sum-value > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body .main .csms-ctx-sum-sep { align-items: center; align-self: flex-end; display: inline-flex; flex: none; height: var(--csms-ctx-control-height, 40px); font-size: 20px; font-weight: 300; color: var(--csms-border-strong, #cbd5e1); }
+body .main .csms-ctx-change { align-self: center; flex: none; }
+/* "Change" and the version status chips: one 40px group after the Version value (the slot Reset / Done use in edit mode).
+   It never wraps and never shrinks: a chip always shows its whole text; the values give way instead. */
+body .main .csms-ctx-sum-end { align-items: center; align-self: flex-end; display: inline-flex; flex: none; flex-wrap: nowrap; gap: 8px; height: var(--csms-ctx-control-height, 40px); }
+body .main .csms-ctx-status { align-items: center; display: inline-flex; flex: none; flex-wrap: nowrap; gap: 6px; }
+body .main .csms-ctx-done { align-self: flex-end; flex: none; height: var(--csms-ctx-control-height, 40px); }
+/* Phones: both modes stack the same way (three 60px rows, then one 40px row for "Change" or Reset / Done), so toggling
+   changes nothing in height here either. After the rules above so it wins over them. */
+@media (max-width: 600px) {
+  body .main :is(.csms-ctx, .csms-ctx-summary) { flex-wrap: wrap; }
+  body .main :is(.csms-ctx-field, .csms-ctx-sum-item) { flex: 1 1 100%; max-width: 100%; }
+  body .main :is(.csms-ctx-sep, .csms-ctx-sum-sep) { display: none; }
+  body .main .csms-ctx-panel { max-width: calc(100vw - 24px); width: 100%; }
+}
 .csms-chip { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 1.6; white-space: nowrap; }
 .csms-chip--draft, .csms-chip--not_started { background: #e5e7eb; color: #374151; }
-.csms-chip--active, .csms-chip--approved { background: #d9f2e6; color: #14532d; }
+.csms-chip--approved { background: #d9f2e6; color: #14532d; }
+/* Active is green (UI_Decisions D3) but outlined, so it never looks like Approved (filled success green). Inset ring: same chip size. */
+.csms-chip--active { background: #ffffff; color: #14532d; box-shadow: inset 0 0 0 1px #2f855a; }
 .csms-chip--archived { background: #fde0e0; color: #8a1c1c; }
 .csms-chip--reference { background: #e0e7ff; color: #1e3a8a; }
 .csms-chip--under_review { background: #fdf0c8; color: #7a4a00; }
 .csms-chip--returned { background: #f7e1ec; color: #7a1f4d; }
-@media (max-width: 600px) { body .main .csms-ctx-sum-item { max-width: 100%; } body .main .csms-ctx-sum-sep { display: none; } }
 /* Optional footer action at the foot of a picker list ("+ New version"). */
 body .main .csms-ctx-footer { margin: 6px -2px -2px; padding: 6px 2px 2px; border-top: 1px solid var(--csms-border, #dfe4ee); }
 body .main .csms-ctx-footer[hidden] { display: none; }

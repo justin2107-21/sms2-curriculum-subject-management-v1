@@ -308,7 +308,7 @@ class GradeWeightingRepository
         $stmt = $this->db->prepare(
             "SELECT 1 FROM curriculum_versions AS versions
              WHERE versions.status <> 'archived'
-               AND ((versions.version_role = 'unclassified' AND versions.review_status = 'not_started' AND versions.baseline_version_id IS NULL)
+               AND ((versions.version_role = 'unclassified' AND versions.review_status IN ('not_started', 'draft', 'returned') AND versions.baseline_version_id IS NULL)
                  OR (versions.version_role = 'proposed' AND versions.baseline_version_id IS NOT NULL AND versions.review_status IN ('not_started', 'draft', 'returned')))"
             . ($scopeSql !== '' ? ' AND ' . $scopeSql : '') . ' LIMIT 1'
         );

@@ -34,7 +34,7 @@ $cimfStatus = CIMFConfig::status(CIMFConfig::load());
 <span class="csms-info" id="assignReason"><button type="button" class="csms-info__btn" aria-label="Why Assign is unavailable" aria-describedby="assignReasonTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="assignReasonTip"></span></span><?php endif; ?>
 </div></div>
 <section class="mapping-workspace-shell">
-<div class="assignment-context-row">
+<div class="assignment-context-row csms-ctx-row">
 <section class="mapping-context-bar" aria-label="Curriculum context">
 <?php foreach (['program'=>'Program / Strand','curriculum'=>'Curriculum','version'=>'Curriculum Version'] as $key=>$label): ?>
 <div class="mapping-context-field"><label for="<?= $key ?>Search"><?= $label ?></label><div class="record-autocomplete">

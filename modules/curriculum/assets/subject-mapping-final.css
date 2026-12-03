@@ -47,13 +47,6 @@
 .mapping-year-tabs button { background: #fff; border: 1px solid #dbe3ee; border-radius: 8px; padding: 10px 16px; font: inherit; font-size: .8rem; font-weight: 600; color: #52647f; cursor: pointer; }
 .mapping-year-tabs button.is-active, .mapping-review-card.is-active, #mappingHighlightPrerequisites[aria-pressed="true"] { border-color: #9fc3fa; background: #edf4ff; color: #1d5fc7; }
 .mapping-year-tabs button:focus-visible { outline: 2px solid #2563c5; outline-offset: 2px; }
-  height: 44px;
-  border: 1px solid #dbe3ee;
-  border-radius: 8px;
-  background: #fff;
-  font-weight: 400;
-}
-.mapping-year-sections { gap: 30px; }
 .mapping-year-header { align-items: end; margin-bottom: 14px; }
 .mapping-year-header h2 { color: #526b8e; font-size: .875rem; font-weight: 500; letter-spacing: .065em; }
 .mapping-year-header > div { display: grid; gap: 5px; }

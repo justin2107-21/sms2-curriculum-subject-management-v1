@@ -40,7 +40,12 @@ final class CurriculumVersionReferenceService
         $version['references_inherited_from_version_id'] = null;
         if ($version['version_role'] === 'proposed' && $version['baseline_version_role'] === 'reference'
             && $version['baseline_version_id'] !== null) {
+            $own = $version['references'];
             $version['references'] = $this->references->listForVersion((int)$version['baseline_version_id']);
+            foreach ($version['references'] as &$inherited) $inherited['inherited'] = true;
+            unset($inherited);
+            // The proposal's own attachments (attached while it is a draft) follow the inherited ones.
+            $version['references'] = array_merge($version['references'], $own);
             $version['references_inherited_from_version_id'] = (int)$version['baseline_version_id'];
         }
         foreach ($version['references'] as &$reference) {
@@ -79,8 +84,8 @@ final class CurriculumVersionReferenceService
             // Source ownership first, then Task 2.1 parent/version ownership locks.
             $source = $this->sources->findByIdForUpdate($data['compliance_reference_id']);
             if (!$source) throw new DomainNotFoundException('Compliance reference not found.');
-            $version = (new CurriculumVersionEditPolicy($this->db))->assertEditable($data['curriculum_version_id']);
-            $this->requireUnclassified($version);
+            // Direct approval: attach while the version is editable (Draft or Returned), as for any other edit.
+            (new CurriculumVersionEditPolicy($this->db))->assertAttachable($data['curriculum_version_id']);
             if ($source['verification_status'] === 'inactive') {
                 throw new DomainConflictException('Inactive documentary references cannot be attached.');
             }
@@ -91,7 +96,7 @@ final class CurriculumVersionReferenceService
             $this->references->link($data['curriculum_version_id'], $source,
                 $data['reference_purpose'], $actorId);
             audit_log_required('CURRICULUM_VERSION_REFERENCE_ATTACH', 'curriculum_version',
-                $data['curriculum_version_id'], 'Documentary reference attached to an unclassified version.', [
+                $data['curriculum_version_id'], 'Documentary reference attached to an editable version.', [
                     'compliance_reference_id' => $data['compliance_reference_id'],
                     'reference_purpose' => $data['reference_purpose'],
                     'source_kind' => $source['source_kind'],

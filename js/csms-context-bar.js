@@ -11,8 +11,21 @@
   const LEVELS = 3;
   const NAMES = ['Program / Strand', 'Curriculum', 'Version'];
   const PLACEHOLDERS = ['Choose program or strand', 'Choose curriculum', 'Choose version'];
-  // Same test as the rest of the application: the program's own type, never a code.
-  const STATUS_LABEL = { draft: 'Draft', active: 'Active', archived: 'Archived', reference: 'Reference - CHED sample' };
+  // Version status: ONE chip beside "Change" in the summary (never inside the picker's lists or fields).
+  // Derived from curriculum_versions.status + review_status with the Subject Master's precedence
+  // (SubjectRepository::bucketSql(), DashboardShaper::pipelineBucket()): archived > approved > in review > returned > active > draft.
+  // References come first: the imported CHED sample (record_source set) and a team version classified as reference (version_role).
+  // [label, chip class]: the classes and labels of the Subject Master's STATUS_CHIPS (legacy profile; no page with this bar is Bootstrap).
+  const VERSION_CHIP = {
+    ched_reference: ['Reference - CHED sample', 'csms-chip--reference'],
+    reference: ['Reference', 'csms-chip--reference'],
+    archived: ['Archived', 'csms-chip--archived'],
+    approved: ['Approved', 'csms-chip--approved'],
+    in_review: ['In review', 'csms-chip--under_review'],
+    returned: ['Returned', 'csms-chip--returned'],
+    active: ['Active', 'csms-chip--active'],
+    draft: ['Draft', 'csms-chip--draft']
+  };
   const STATUS_ORDER = { active: 0, draft: 1 };
   const HINT = 'Choose a curriculum version to begin';
   let uid = 0;
@@ -44,6 +57,49 @@
   const parts = function (index, item) {
     return window.CSMSWorkingContext && window.CSMSWorkingContext.parts ? window.CSMSWorkingContext.parts(index, item) : { code: '', name: '', status: '', year: '' };
   };
+  const esc = function (text) { return String(text).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); };
+
+  // The one status of a version (a VERSION_CHIP key), from the record's own fields only: nothing about the viewer, the page,
+  // the program or the version id is read, so every role and every page shows the same status for the same version.
+  function versionStatus(record) {
+    const lower = function (key) { return String((record && record[key]) || '').toLowerCase(); };
+    if (lower('record_source')) return 'ched_reference';
+    if (lower('version_role') === 'reference') return 'reference';
+    const status = lower('status');
+    const review = lower('review_status');
+    if (status === 'archived') return 'archived';
+    if (review === 'approved') return 'approved';
+    if (review === 'under_review') return 'in_review';
+    if (review === 'returned') return 'returned';
+    if (status === 'active') return 'active';
+    return 'draft';
+  }
+
+  // The status chip for one version, from data only (no page, program or version is treated specially). A page that changes
+  // a version's status (submit, approve, return) reports the new values with 'csms:context-version-status' so the chip
+  // follows without a reload: detail { id, status, review_status, version_role, record_source }.
+  const fresh = {};
+  const repaints = [];
+  document.addEventListener('csms:context-version-status', function (event) {
+    const detail = event.detail || {};
+    if (detail.id === undefined || detail.id === null || String(detail.id) === '') return;
+    fresh[String(detail.id)] = detail;
+    repaints.forEach(function (repaint) { repaint(); });
+  });
+  function versionChips(item) {
+    if (!item) return '';
+    const id = String(item.id);
+    const record = Object.assign({}, item, fresh[id] || {});
+    if (!['status', 'review_status', 'version_role', 'record_source'].some(function (key) { return record[key]; })) {
+      // Selected silently with no record fields: the saved context keeps the status it read (parts(): 'reference' = CHED sample).
+      const known = window.CSMSWorkingContext && window.CSMSWorkingContext.current().version;
+      if (!known || known.id !== id || !known.status) return '';
+      // The saved review state too, so a directly approved version still reads Approved (not Draft / Active) here.
+      if (known.status === 'reference') record.record_source = 'saved'; else { record.status = known.status; record.review_status = known.review || ''; }
+    }
+    const chip = VERSION_CHIP[versionStatus(record)];
+    return '<span class="csms-chip ' + chip[1] + '">' + esc(chip[0]) + '</span>';
+  }
 
   function build(detail) {
     const levels = detail.levels.slice(0, LEVELS);
@@ -124,6 +180,7 @@
     summary.hidden = true;
     ui.appendChild(summary);
     let editing = false;
+    let summaryHtml = '';
     root.insertBefore(ui, root.firstChild);
 
     // ---- state shown in the fields ----
@@ -131,11 +188,7 @@
       const item = items[index];
       if (item) {
         const p = parts(index, item);
-        if (index === 2 && !p.status && window.CSMSWorkingContext) {
-          const known = window.CSMSWorkingContext.current().version;
-          if (known && known.id === String(item.id)) p.status = known.status || '';
-        }
-        const label = index < 2 ? [p.code, p.name].filter(Boolean).join(' · ') : [p.code, STATUS_LABEL[p.status] || ''].filter(Boolean).join(' · ');
+        const label = index < 2 ? [p.code, p.name].filter(Boolean).join(' · ') : p.code;
         if (label) return label;
         const shown = levels[index].format ? levels[index].format(item) : null;
         if (shown && (shown.label || typeof shown === 'string')) return String(shown.label || shown);
@@ -165,21 +218,18 @@
       done.hidden = !(complete && editing);
       summary.hidden = !collapsed;
       if (collapsed) {
-        const esc = function (text) { return String(text).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); };
         // Bold value is the record's code; the full name is the tooltip.
-        const cell = function (name, index) { const full = selectedLabel(index); const code = items[index] ? parts(index, items[index]).code : ''; const value = code || full.split(' · ')[0]; return '<div class="csms-ctx-sum-item"><span class="csms-ctx-sum-label">' + name + '</span><strong class="csms-ctx-sum-value" title="' + esc(full) + '">' + esc(value) + '</strong></div>'; };
-        const p = items[2] ? parts(2, items[2]) : { code: '', status: '' };
-        let status = p.status;
-        if (!status && window.CSMSWorkingContext) {
-          const known = window.CSMSWorkingContext.current().version;
-          if (known && items[2] && known.id === String(items[2].id)) status = known.status || '';
-        }
-        summary.innerHTML = cell(firstLabel().toUpperCase(), 0) + '<span class="csms-ctx-sum-sep" aria-hidden="true">/</span>' + cell('CURRICULUM', 1) +
+        const cell = function (name, index) { const full = selectedLabel(index); const code = items[index] ? parts(index, items[index]).code : ''; const value = code || full.split(' · ')[0]; return '<div class="csms-ctx-sum-item"><span class="csms-ctx-sum-label">' + name + '</span><strong class="csms-ctx-sum-value" title="' + esc(full) + '"><span>' + esc(value) + '</span></strong></div>'; };
+        // The same summary on every page and for every version: the status chips sit right after "Change" (one path, data only).
+        const chips = versionChips(items[2]);
+        const html = cell(firstLabel().toUpperCase(), 0) + '<span class="csms-ctx-sum-sep" aria-hidden="true">/</span>' + cell('CURRICULUM', 1) +
           '<span class="csms-ctx-sum-sep" aria-hidden="true">/</span>' + cell('VERSION', 2) +
-          '<button type="button" class="csms-ctx-link csms-ctx-change">Change</button>' +
-          (status && root.dataset.ctxChip !== 'off' && (root.dataset.ctxChip !== 'reference' || status === 'reference') ? '<span class="csms-chip csms-chip--' + esc(status) + '">' + esc(STATUS_LABEL[status] || status) + '</span>' : '');
+          '<span class="csms-ctx-sum-end"><button type="button" class="csms-ctx-link csms-ctx-change">Change</button>' +
+          (chips ? '<span class="csms-ctx-status" role="group" aria-label="Version status">' + chips + '</span>' : '') + '</span>';
+        if (html !== summaryHtml) { summary.innerHTML = html; summaryHtml = html; }   // unchanged: keep the nodes (and focus)
       }
-    }    function onSelection(change) {
+    }
+    function onSelection(change) {
       const index = Number(change.index);
       if (!(index >= 0 && index < LEVELS)) return;
       if (change.action === 'clear' || !change.item) {
@@ -194,6 +244,7 @@
     listeners.push(onSelection);
     log.forEach(onSelection);
     document.addEventListener('csms:context-changed', render);   // also reflects silent changes made by a page
+    repaints.push(render);                                       // a page reported a version's live status
 
     // ---- options ----
     function optionRows(index, list, query) {
@@ -209,8 +260,7 @@
         if (recent.length) {
           rows.push({ heading: 'Recent' });
           recent.forEach(function (context) {
-            rows.push({ kind: 'recent', context: context, code: [context.program.code, context.curriculum.code, context.version.code].filter(Boolean).join(' / '),
-              meta: STATUS_LABEL[String(context.version.status || '').toLowerCase()] || '' });
+            rows.push({ kind: 'recent', context: context, code: [context.program.code, context.curriculum.code, context.version.code].filter(Boolean).join(' / ') });
           });
         }
       }
@@ -229,7 +279,7 @@
         entries.forEach(function (item) {
           const p = parts(2, item);
           const f = format(item);
-          rows.push({ kind: 'item', item: item, code: [p.code || f.code || f.label || '', STATUS_LABEL[p.status] || ''].filter(Boolean).join(' · '), name: p.year });
+          rows.push({ kind: 'item', item: item, code: p.code || f.code || f.label || '', name: p.year });
         });
       }
       return rows;
@@ -274,8 +324,7 @@
         const code = document.createElement('strong');
         code.textContent = row.code;
         el.appendChild(code);
-        const extra = row.kind === 'recent' ? row.meta : row.name;
-        if (extra) { const span = document.createElement('span'); span.textContent = extra; el.appendChild(span); }
+        if (row.name) { const span = document.createElement('span'); span.textContent = row.name; el.appendChild(span); }
         entry.list.appendChild(el);
         entry.shown.push(row);
         if (row.kind === 'item') found += 1;
@@ -298,9 +347,23 @@
       catch (error) { if (seq === entry.seq) paint(index, [], query, true); return; }
       if (seq !== entry.seq) return;
       paint(index, optionRows(index, list, query), query, false);
+      fit(entry);
     }
 
     // ---- open / close ----
+    // The panel sizes to its content (CSS); this only slides it left when it would pass the right edge of the window.
+    function fit(entry) {
+      entry.panel.style.left = '';
+      if (entry.panel.hidden) return;
+      const margin = 12;
+      const view = document.documentElement.clientWidth || window.innerWidth;
+      const rect = entry.panel.getBoundingClientRect();
+      let shift = 0;
+      if (rect.right > view - margin) shift = view - margin - rect.right;
+      if (rect.left + shift < margin) shift = margin - rect.left;
+      if (shift) entry.panel.style.left = Math.round(shift) + 'px';
+    }
+    window.addEventListener('resize', function () { if (openIndex >= 0) fit(fields[openIndex]); });
     function setActive(index, i) {
       const entry = fields[index];
       if (entry.active >= 0) {
@@ -337,6 +400,7 @@
       const footer = levels[index].footer;
       entry.footer.hidden = !(footer && footer.label);
       if (footer && footer.label) entry.footerButton.textContent = footer.label;
+      fit(entry);
       load(index, '', preloaded).then(function () { if (entry.shown.length) setActive(index, 0); });
       entry.search.focus();
     }

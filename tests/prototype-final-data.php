@@ -41,7 +41,7 @@ ok((int)$one("SELECT COUNT(*) FROM audit_logs WHERE action = 'CURRICULUM_VERSION
 // The page shows the locator
 $js = file_get_contents(__DIR__ . '/../modules/curriculum/assets/builder-workspace.js');
 $repo = file_get_contents(__DIR__ . '/../modules/curriculum/repositories/CurriculumVersionReferenceRepository.php');
-ok(str_contains($repo, 'cr.notes AS current_notes') && str_contains($js, 'item.current_notes') && str_contains($js, 'No locator on file.') && str_contains($js, 'Institutional adoption/approval not verified'), 'the Builder source list shows the locator, says "No locator on file." when empty, and keeps the adoption text');
+ok(str_contains($repo, 'cr.notes AS current_notes') && str_contains($js, 'item.current_notes') && str_contains($js, 'No locator on file.') && str_contains($js, "'Not yet approved'") && str_contains($js, "'Approved' + (event.actor_name ? ' by '"), 'the Builder source list shows the locator, says "No locator on file." when empty, and states approval from the review history');
 
 // Idempotent: a second run plans nothing
 foreach (['prototype-decisions-apply.php', 'prototype-sources-apply.php'] as $script) {

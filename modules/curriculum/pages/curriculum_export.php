@@ -48,7 +48,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
     </div>
 
     <section class="mapping-workspace-shell export-workspace">
-    <div class="export-top">
+    <div class="export-top csms-ctx-row">
     <section class="mapping-context-bar export-context-picker" id="exportContextPicker" aria-label="Select curriculum context">
       <label class="mapping-context-field"><span>Program / Strand</span><div class="record-autocomplete">
         <input type="search" id="exportProgramSearch" placeholder="Search code or program name"/><input type="hidden" id="exportProgram"/>

@@ -96,7 +96,7 @@ Kapag Acad - Faculty ang user, ang nakikita lang na curriculum versions ay ang a
 - **Audit log:** talaan ng mga mahalagang galaw (sino, ano, kailan).
 - **Migration:** SQL file na nag-a-update ng structure ng database, sunud-sunod ang numero (001 hanggang 032, walang 028 at 030).
 - **API / endpoint:** isang URL na sumasagot ng data, hindi ng buong page. Halimbawa: `subject_actions.php`.
-- **Draft / protected / reference:** ang draft ay pwedeng i-edit. Ang approved o reference na version ay protektado at hindi na ine-edit; gagawa ka ng bagong revision.
+- **Draft / protected / reference:** ang draft (at ang returned) ay pwedeng i-edit. Ang approved o reference na version ay protektado at hindi na ine-edit; kapag may babaguhin, gagawa ng bagong curriculum (hal. BSIT 2027).
 - **CIMF:** ang assistant na nasa kanang bahagi ng page. Nagpapaliwanag lang ito at hindi nagbabago ng data.
 
 ## 3. Page-by-page guide
@@ -217,15 +217,16 @@ Bawat page ay may parehong template. Ang "Hindi ko ma-verify sa code" ay ginagam
   - **Pencil (Edit placement):** palitan ang Type (Required o Optional), Year at Semester.
   - **X:** tanggalin ang subject sa version.
   - **+ New curriculum** at **+ New version**; sa "More" menu: Rename version, Rename curriculum, Compare versions.
-  - **Submit for review** (Staff), **Approve** o **Return** (Acad - Office, hindi pwede sa sarili mong submission).
-  - **Attach documentary source**, **Classify as reference**, **Create revision from this reference** (para sa protektadong version).
+  - Direct approval: **Submit for review** (Staff, sa Draft o Returned na may kahit isang subject), tapos **Approve** o **Return for changes** (Acad - Office, may reason, hindi pwede sa sarili mong submission). Walang classify o revision na kailangan.
+  - Kapag Approved: naka-lock na; walang button at walang note sa version card, ang green na **Approved** chip lang sa context bar. Para magbago, gumawa ng bagong curriculum (hal. BSIT 2027).
+  - Sa tab na Details and references: **Attach supporting document (optional)**; hindi ito kailangan para mag-submit o ma-approve.
   - **Export** at **Graduate outcomes** (link papunta sa ibang modules).
   - Ang warning icon sa isang subject ay nagbubukas ng "Prerequisite conflict" dialog.
 - **Saan galing ang data:** Table na `curricula`, `curriculum_versions`, `curriculum_version_subjects`, `curriculum_version_review_events`, `curriculum_version_references`, `curriculum_subject_requirements`. API: `program_actions.php`, `curriculum_actions.php`, `version_actions.php`, `assignment_actions.php`, `requirement_actions.php`, `review_actions.php`, `version_reference_actions.php`. May audit log ang bawat pagbabago.
 - **Mga files:** `modules/curriculum/pages/curriculum_builder.php`, `builder_workspace.php`, `assets/builder-workspace.js`, `builder-workspace.css`, `placement-groups.js`, `CurriculumVersionSubjectService.php`.
 - **Konektado sa:** Subjects (placements), Prerequisites (conflicts), Subject Mapping, Compliance Validator (target units), Export, Compare Curriculum Versions.
 - **Posibleng itanong ng panel:**
-  - *Bakit hindi ko ma-edit ang version?* Draft lang ang pwedeng i-edit. Ang under review, approved, o reference ay protektado. Ang server ang nagde-decide, hindi lang ang button.
+  - *Bakit hindi ko ma-edit ang version?* Draft at Returned lang ang pwedeng i-edit. Ang under review, approved, o reference ay protektado. Ang server ang nagde-decide, hindi lang ang button.
   - *Ano ang mangyayari kung ilipat ko ang prerequisite sa mas huling term?* Tatanggihan ng server at ipapakita ang conflict.
   - *Bakit hindi pwedeng i-approve ang sarili kong submission?* Rule ito: ibang tao ang magde-decide.
 - **Limitations / Hindi pa tapos:**

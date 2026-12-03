@@ -93,7 +93,7 @@
     };
     if (index === 0) return { code: pick('program_code', 'code'), name: pick('program_name', 'title', 'name') };
     if (index === 1) return { code: pick('curriculum_code', 'code'), name: pick('curriculum_name', 'title', 'name') };
-    return { code: pick('version_label', 'code', 'label'), name: '', status: pick('record_source') !== '' ? 'reference' : pick('status', 'version_status').toLowerCase(), year: pick('effective_academic_year', 'year') };
+    return { code: pick('version_label', 'code', 'label'), name: '', status: pick('record_source') !== '' ? 'reference' : pick('status', 'version_status').toLowerCase(), review: pick('review_status', 'review').toLowerCase(), year: pick('effective_academic_year', 'year') };
   }
 
   // What is kept about each level: the id, the code (used to find it again with a search) and what the UI shows.
@@ -141,7 +141,7 @@
       if (!level) return;
       const before = state.current[KEYS[index]];
       if (before && before.id === level.id) {
-        ['name', 'status', 'year'].forEach(function (field) { if (!level[field] && before[field]) level[field] = before[field]; });
+        ['name', 'status', 'review', 'year'].forEach(function (field) { if (!level[field] && before[field]) level[field] = before[field]; });
       }
       state.current[KEYS[index]] = level;
       for (let i = index + 1; i < KEYS.length; i += 1) state.current[KEYS[i]] = null;

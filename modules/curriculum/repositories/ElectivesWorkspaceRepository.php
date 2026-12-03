@@ -34,7 +34,8 @@ class ElectivesWorkspaceRepository
         } elseif ($level === 'curriculum') {
             $fields = ['curriculum_code','curriculum_name']; $from = 'curricula'; $id = 'id'; $scope = 'academic_program_id=? AND '; $types = 'i'; $params = [$program]; $extra = '';
         } else {
-            $extra = ', v.status AS status, v.record_source AS record_source'; $fields = ['v.version_label','v.effective_academic_year']; $from = 'curriculum_versions v JOIN curricula c ON c.id=v.curriculum_id'; $id = 'v.id'; $scope = 'c.academic_program_id=? AND c.id=? AND '; $types = 'ii'; $params = [$program,$curriculum];
+            // review_status and version_role too: the context bar derives the one version status from them (same fields as version_actions list).
+            $extra = ', v.status AS status, v.review_status AS review_status, v.version_role AS version_role, v.record_source AS record_source'; $fields = ['v.version_label','v.effective_academic_year']; $from = 'curriculum_versions v JOIN curricula c ON c.id=v.curriculum_id'; $id = 'v.id'; $scope = 'c.academic_program_id=? AND c.id=? AND '; $types = 'ii'; $params = [$program,$curriculum];
         }
         // The version picker of every module that uses this lookup also offers the labelled, read-only CHED sample (no new permission); BCP versions sort first.
         $sampleLast = '';

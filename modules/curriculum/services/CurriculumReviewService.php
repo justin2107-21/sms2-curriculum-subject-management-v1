@@ -4,8 +4,9 @@ require_once __DIR__ . '/../validators/DomainExceptions.php';
 require_once __DIR__ . '/../../../shared/audit.php';
 
 /**
- * Submit / approve / return for proposed curriculum revisions. Writes the review_status column and the
- * review-events table from migration 021. Technical status, baseline and references are not touched.
+ * Submit / approve / return for BCP curriculum versions (direct approval: no reference, baseline, source or evidence is
+ * needed, see submitBlocker()). Writes the review_status column and the review-events table from migration 021.
+ * Technical status, version role, baseline and references are not touched.
  * A version under review or approved is already protected by CurriculumVersionEditPolicy.
  */
 final class CurriculumReviewService
@@ -17,6 +18,7 @@ final class CurriculumReviewService
     public function history(int $versionId): array
     {
         $version = $this->version($versionId, false);
+        $blocker = self::submitBlocker($version, $this->placementCount($versionId));
         $stmt = $this->db->prepare(
             "SELECT e.action, e.previous_status, e.new_status, e.comments, e.created_at,
                     TRIM(CONCAT(u.first_name, ' ', u.last_name)) AS actor_name, e.actor_user_id
@@ -27,15 +29,17 @@ final class CurriculumReviewService
         $events = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
         return ['version_id' => $versionId, 'review_status' => $version['review_status'], 'version_role' => $version['version_role'],
-            'can_submit' => self::submittable($version), 'can_decide' => $version['review_status'] === 'under_review', 'events' => $events];
+            'can_submit' => $blocker === null, 'submit_blocker' => $blocker,
+            'can_decide' => $version['review_status'] === 'under_review', 'events' => $events];
     }
 
     public function submit(int $versionId, string $comment, int $actor): string
     {
-        return $this->transition($versionId, $actor, 'submit', 'under_review', $comment, static function (array $version): void {
-            if (!self::submittable($version)) {
-                throw new DomainConflictException('Only a proposed revision that is not already under review or approved can be submitted.');
-            }
+        // The version row is locked first (transition), then its placements are counted, so a concurrent edit cannot
+        // empty the plan between the check and the status change (edits take the same version locks).
+        return $this->transition($versionId, $actor, 'submit', 'under_review', $comment, function (array $version) use ($versionId): void {
+            $blocker = self::submitBlocker($version, $this->placementCount($versionId));
+            if ($blocker !== null) throw new DomainConflictException($blocker);
         });
     }
 
@@ -58,9 +62,32 @@ final class CurriculumReviewService
         });
     }
 
-    private static function submittable(array $version): bool
+    /**
+     * Why this version cannot be submitted, or null when it can. Direct approval (client answer Q1b: a changed curriculum
+     * becomes a new curriculum, not a revision): any BCP version that is not the CHED sample, not archived, not a protected
+     * reference, in Draft or Returned, and with at least one subject placed. No baseline, source, evidence or classification.
+     * Existing proposed revisions follow the same rule.
+     */
+    public static function submitBlocker(array $version, int $placements): ?string
     {
-        return $version['version_role'] === 'proposed' && in_array($version['review_status'], ['not_started', 'draft', 'returned'], true);
+        if (($version['record_source'] ?? null) !== null) return 'The CHED sample is a reference, not BCP data, so it cannot be submitted for review.';
+        if (($version['status'] ?? null) === 'archived') return 'An archived version cannot be submitted for review.';
+        if (($version['version_role'] ?? null) === 'reference') return 'A protected reference cannot be submitted for review.';
+        if (!in_array($version['review_status'] ?? null, ['not_started', 'draft', 'returned'], true)) {
+            return 'Only a draft or returned version can be submitted for review.';
+        }
+        if ($placements < 1) return 'Add at least one subject before submitting for review.';
+        return null;
+    }
+
+    private function placementCount(int $versionId): int
+    {
+        $stmt = $this->db->prepare('SELECT COUNT(*) FROM curriculum_version_subjects WHERE curriculum_version_id = ?');
+        $stmt->bind_param('i', $versionId);
+        $stmt->execute();
+        $count = (int)$stmt->get_result()->fetch_row()[0];
+        $stmt->close();
+        return $count;
     }
 
     private function transition(int $versionId, int $actor, string $action, string $target, string $comment, callable $guard): string
@@ -95,7 +122,7 @@ final class CurriculumReviewService
 
     private function version(int $versionId, bool $lock): array
     {
-        $stmt = $this->db->prepare('SELECT id, version_role, review_status, status FROM curriculum_versions WHERE id = ?' . ($lock ? ' FOR UPDATE' : ''));
+        $stmt = $this->db->prepare('SELECT id, version_role, review_status, status, record_source FROM curriculum_versions WHERE id = ?' . ($lock ? ' FOR UPDATE' : ''));
         $stmt->bind_param('i', $versionId);
         $stmt->execute();
         $row = $stmt->get_result()->fetch_assoc();

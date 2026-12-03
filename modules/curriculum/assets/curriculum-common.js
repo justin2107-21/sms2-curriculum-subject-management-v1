@@ -733,7 +733,60 @@
             .sort((a, b) => a.rank - b.rank || searchRank([a.values[0]], query) - searchRank([b.values[0]], query) || a.values.reduce((result, value, index) => result || compare(value, b.values[index]), 0) || compare(String(a.item.id ?? a.item.subject_id ?? ''), String(b.item.id ?? b.item.subject_id ?? '')))
             .map(row => row.item);
     }
+    // ONE label set for documentary sources, used by the Compliance Validator (Add source, Record evidence) and the
+    // Curriculum Builder (Attach supporting document, attached sources). Presentation only; every rule is the server's.
+    const SOURCE_KIND_LABELS = {
+        institutional_curriculum: 'Institutional curriculum', other_document: 'Other document', supporting_document: 'Supporting document',
+        ched_sample_curriculum: 'CHED sample curriculum', regulatory_document: 'Regulatory document', institutional_policy: 'Institutional policy',
+        unknown: 'Unknown / not classified'
+    };
+    const SOURCE_KIND_GROUPS = [
+        { key: 'curriculum', label: 'Curriculum documents', kinds: ['institutional_curriculum', 'other_document', 'supporting_document', 'ched_sample_curriculum'] },
+        { key: 'context', label: 'Regulations and policies', kinds: ['regulatory_document', 'institutional_policy'] },
+        { key: 'unknown', label: 'Not classified yet', kinds: ['unknown'] }   // only listed when such a source exists
+    ];
+    // Purpose of an attachment (curriculum_version_references.reference_purpose), in this order everywhere.
+    const SOURCE_PURPOSES = [
+        { value: 'school_curriculum', label: 'Curriculum source', help: 'The curriculum document this version follows.' },
+        { value: 'regulatory', label: 'Regulatory context', help: 'A CHED/DepEd rule this version must follow (e.g. CMO 25).' },
+        { value: 'institutional_policy', label: 'Institutional policy', help: 'A BCP policy that applies.' },
+        { value: 'other', label: 'Other', help: 'Any other supporting document.' }
+    ];
+    const sourceKindLabel = kind => SOURCE_KIND_LABELS[kind] || SOURCE_KIND_LABELS.unknown;
+    const sources = {
+        KIND_LABELS: SOURCE_KIND_LABELS,
+        KIND_GROUPS: SOURCE_KIND_GROUPS,
+        KIND_HELP: 'Curriculum documents are curricula (CHED sample, BCP-provided or other). Regulations and policies, such as CMO 25, are context.',
+        PURPOSES: SOURCE_PURPOSES,
+        // A context-only kind has one fitting purpose; it can never be the curriculum source.
+        KIND_PURPOSE: { regulatory_document: 'regulatory', institutional_policy: 'institutional_policy' },
+        LOCKED_NOTE: "Regulations can't be the curriculum source.",
+        EVIDENCE_SUBJECTS: [
+            { value: 'document_identity', label: 'Document identity', help: 'Confirms this is the real document. Needs a file name or link.' },
+            { value: 'declared_origin', label: 'Declared origin', help: 'Confirms where it came from (for a BCP-provided curriculum).' },
+            { value: 'applicability', label: 'Applicability', help: 'Optional.' }
+        ],
+        kindLabel: sourceKindLabel,
+        purposeLabel: purpose => (SOURCE_PURPOSES.find(item => item.value === purpose) || {}).label || String(purpose || 'Other').replace(/_/g, ' '),
+        // Attach window: active sources grouped by kind (curriculum documents first); a source already attached for the
+        // chosen purpose is listed but disabled. sources: compliance reference_list rows; attached: the version's references.
+        attachGroups: function (list, attached, purpose) {
+            const taken = new Set((attached || []).filter(ref => !ref.inherited).map(ref => String(ref.compliance_reference_id) + '|' + ref.reference_purpose));
+            const groups = SOURCE_KIND_GROUPS.map(group => ({ key: group.key, label: group.label, options: [] }));
+            (list || []).filter(source => source.verification_status !== 'inactive').forEach(function (source) {
+                const kind = SOURCE_KIND_LABELS[source.source_kind] ? source.source_kind : 'unknown';
+                const already = taken.has(String(source.id) + '|' + purpose);
+                groups.find(group => SOURCE_KIND_GROUPS.find(g => g.key === group.key).kinds.includes(kind)).options.push({
+                    id: String(source.id), kind: kind, disabled: already,
+                    text: [source.reference_code || source.title || 'Reference', sourceKindLabel(source.source_kind), source.issuing_body].filter(Boolean).join(' — ') + (already ? ' (already attached)' : '')
+                });
+            });
+            return groups.filter(group => group.options.length || group.key !== 'unknown');
+        }
+    };
+
     window.CurriculumUI = {
+        sources,
         normalizeSearch, searchRank, searchRecords, statusLabel,
         escapeHtml,
         fetchJson,

@@ -54,9 +54,23 @@ final class CurriculumVersionEditPolicy
         $role = $version['version_role'] ?? null;
         $review = $version['review_status'] ?? null;
         $baseline = $version['baseline_version_id'] ?? null;
-        if ($role === 'unclassified') return $review === 'not_started' && $baseline === null;
+        // Direct approval: a returned version is edited and submitted again (CurriculumReviewService::submitBlocker()).
+        if ($role === 'unclassified') return in_array($review, ['not_started', 'draft', 'returned'], true) && $baseline === null;
         return $role === 'proposed' && $baseline !== null
             && in_array($review, ['not_started', 'draft', 'returned'], true);
+    }
+
+    /** Same rule as editing: Draft or Returned. A submitted (In review) or Approved version gets this one plain refusal. */
+    public const ATTACH_LOCKED_MESSAGE = 'Supporting documents can only be attached while the version is a draft or returned for changes.';
+
+    public function assertAttachable(int $id): array
+    {
+        $version = $this->loadVersion($id);
+        if (($version['status'] ?? null) !== 'archived' && in_array($version['review_status'] ?? null, ['under_review', 'approved'], true)) {
+            throw new DomainConflictException(self::ATTACH_LOCKED_MESSAGE);
+        }
+        // Archived, a protected reference (the CHED sample is always one) or a broken lifecycle: the edit refusals.
+        return $this->assertEditable($id);
     }
 
     private function assertState(array $version): void

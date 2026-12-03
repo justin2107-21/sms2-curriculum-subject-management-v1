@@ -20,7 +20,9 @@
     const MODE_LABEL = { evaluate: 'Checked in runs', display_only: 'Shown for reference', pending_bcp: 'Pending BCP confirmation' };
     const RULE_TYPES = { MIN_TOTAL_UNITS: 'Minimum total units', MAX_TOTAL_UNITS: 'Maximum total units', REQUIRED_SUBJECT: 'Required subject', MIN_SUBJECT_UNITS: 'Minimum subject units', MAX_SUBJECT_UNITS: 'Maximum subject units', COMPONENT_UNITS: 'Units by component', GE_UNITS: 'General education units', PE_UNITS: 'Physical education', NSTP_REQUIREMENT: 'NSTP requirement', NSTP_PREREQUISITE: 'NSTP prerequisite', NSTP_COMPONENTS: 'NSTP components', SHS_HOURS: 'Senior High hours', GRADING_WEIGHTS: 'Grading weights' };
     const SOURCE_STATUS = { draft: ['Draft', 'csms-chip--draft'], verified: ['Source confirmed', 'csms-chip--approved'], inactive: ['Inactive', 'csms-chip--archived'] };
-    const SOURCE_KINDS = { unknown: 'Unknown / not classified', regulatory_document: 'Regulatory document', ched_sample_curriculum: 'CHED sample curriculum', institutional_curriculum: 'Institutional curriculum', institutional_policy: 'Institutional policy', supporting_document: 'Supporting document', other_document: 'Other document' };
+    // One kind label set with the Curriculum Builder, and the kind groups / evidence help lines (curriculum-common.js).
+    const sourceLabels = ui.sources;
+    const SOURCE_KINDS = sourceLabels.KIND_LABELS;
     const CATEGORIES = { CHED: 'CHED', DEPED: 'DepEd', INSTITUTIONAL: 'Institutional', OTHER: 'Other' };
     const SUBJECTS = { document_identity: 'Document identity', declared_origin: 'Declared origin', applicability: 'Applicability' };
     const EVIDENCE_RESULT = { confirmed: ['Confirmed', 'csms-chip--approved'], not_confirmed: ['Not confirmed', 'csms-chip--returned'], not_assessed: ['Not assessed', 'csms-chip--draft'] };
@@ -318,6 +320,9 @@
     const evidenceHead = (id, label) => '<div class="compliance-section-row"><h3 class="compliance-section">' + label + '</h3><span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About evidence" aria-describedby="' + id + '"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="' + id + '">' + esc(EVIDENCE_TEXT) + '</span></span></div>';
     const detail = rows => '<dl class="csms-detail-list compliance-detail">' + rows.filter(Boolean).map(([label, value]) => '<dt>' + esc(label) + '</dt><dd>' + value + '</dd>').join('') + '</dl>';
     const field = (label, control, hint) => '<label class="form-field"><span>' + esc(label) + '</span>' + control + (hint ? '<small>' + esc(hint) + '</small>' : '') + '</label>';
+    // Document kind, grouped: curriculum documents (can become the reference in the Builder), then regulations and policies.
+    const kindSelect = current => '<select class="csms-select" name="source_kind" aria-describedby="sourceKindHelp">' + sourceLabels.KIND_GROUPS.map(group => '<optgroup label="' + esc(group.label) + '">' +
+        group.kinds.map(kind => '<option value="' + esc(kind) + '"' + (current === kind ? ' selected' : '') + '>' + esc(SOURCE_KINDS[kind]) + '</option>').join('') + '</optgroup>').join('') + '</select>';
     const select = (name, options, current) => '<select class="csms-select" name="' + name + '">' + Object.entries(options).map(([value, label]) => '<option value="' + esc(value) + '"' + (String(current) === value ? ' selected' : '') + '>' + esc(label) + '</option>').join('') + '</select>';
     const picker = (id, label, placeholder, hint) => '<div class="form-field"><label for="' + id + 'Search"><span>' + esc(label) + '</span></label><span class="record-autocomplete"><input type="search" id="' + id + 'Search" placeholder="' + esc(placeholder) + '" autocomplete="off"/><input type="hidden" name="' + id + '" id="' + id + 'Id"/><button type="button" class="record-autocomplete-clear" data-autocomplete-clear aria-label="Clear ' + esc(label) + '" hidden><i class="fa-solid fa-xmark" aria-hidden="true"></i></button><span class="record-autocomplete-options" id="' + id + 'Options" role="listbox" aria-label="' + esc(label) + ' suggestions" hidden></span></span>' + (hint ? '<small>' + esc(hint) + '</small>' : '') + '</div>';
     function makePicker(id, action, key, format, extra) {
@@ -446,7 +451,7 @@
         const statuses = edit ? { draft: 'Draft', verified: 'Source confirmed', inactive: 'Inactive' } : { draft: 'Draft', inactive: 'Inactive' };
         state.dialog = { kind: 'sourceForm', reference: ref, submit: () => submitForm(edit ? 'reference_update' : 'reference_create', edit ? { id: ref.id, supersedes_reference_id: ref.supersedes_reference_id || '' } : {}) };
         setDialog(edit ? 'Edit source' : 'Add source', '', errorBox + evidenceHead('evidenceTipForm', 'About evidence') + '<p class="compliance-evidence-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> A new source starts as Draft. "Source confirmed" is reached by recording a confirmed document-identity evidence assessment.</p>' +
-            '<div class="compliance-form-grid">' + field('Category', select('reference_type', CATEGORIES, ref?.reference_type || 'CHED')) + field('Document kind', select('source_kind', SOURCE_KINDS, ref?.source_kind || 'regulatory_document')) +
+            '<div class="compliance-form-grid">' + field('Category', select('reference_type', CATEGORIES, ref?.reference_type || 'CHED')) + '<label class="form-field"><span>Document kind</span>' + kindSelect(ref?.source_kind || 'regulatory_document') + '<small id="sourceKindHelp">' + esc(sourceLabels.KIND_HELP) + '</small></label>' +
             field('Code (for example CMO 25 s.2015)', '<input type="text" name="reference_code" maxlength="120" value="' + esc(ref?.reference_code || '') + '"/>') + field('Title', '<input type="text" name="title" maxlength="255" value="' + esc(ref?.title || '') + '"/>') +
             field('Issuing body', '<input type="text" name="issuing_body" maxlength="180" value="' + esc(ref?.issuing_body || '') + '"/>') + field('Effective date (optional)', '<input type="date" name="effective_date" value="' + esc(ref?.effective_date || '') + '"/>') +
             field('Link (optional, http or https)', '<input type="url" name="source_url" maxlength="1000" value="' + esc(ref?.source_url || '') + '"/>') + field('Source status', select('verification_status', statuses, ref?.verification_status || 'draft')) +
@@ -458,10 +463,16 @@
     function openEvidenceForm(ref) {
         state.dialog = { kind: 'evidence', reference: ref, submit: () => submitForm('reference_evidence', { id: ref.id }) };
         setDialog('Record evidence', esc(ref.reference_code || ref.title), errorBox + '<p class="compliance-evidence-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Evidence is a locator and fingerprint recorded by a person. It is not a stored document. Nothing is uploaded.</p>' +
-            '<div class="compliance-form-grid">' + field('About', select('verification_subject', SUBJECTS, 'document_identity')) + field('Result', select('result', { confirmed: 'Confirmed', not_confirmed: 'Not confirmed', not_assessed: 'Not assessed' }, 'confirmed')) +
+            '<div class="compliance-form-grid">' + '<label class="form-field"><span>About</span>' + select('verification_subject', SUBJECTS, 'document_identity') + '<small id="evidenceAboutHelp" aria-live="polite"></small></label>' + field('Result', select('result', { confirmed: 'Confirmed', not_confirmed: 'Not confirmed', not_assessed: 'Not assessed' }, 'confirmed')) +
             '<div class="form-field-wide">' + field('Locator (file name, address or page)', '<input type="text" name="evidence_locator" maxlength="1000"/>') + '</div>' + '<div class="form-field-wide">' + field('SHA-256 fingerprint (64 hexadecimal characters, optional)', '<input type="text" name="evidence_sha256" maxlength="64" autocomplete="off"/>') + '</div>' +
             '<div class="form-field-wide">' + field('Rationale', '<textarea name="rationale" rows="3" maxlength="2000"></textarea>') + '</div></div>',
             [{ html: 'Cancel', click: () => openSource(ref.id) }, { html: 'Record assessment', cls: 'primary-action-button', submit: true }], true);
+        // One help line that follows the chosen "About".
+        const about = form.elements.verification_subject;
+        const aboutHelp = () => { $('evidenceAboutHelp').textContent = (sourceLabels.EVIDENCE_SUBJECTS.find(item => item.value === about.value) || {}).help || ''; };
+        about.setAttribute('aria-describedby', 'evidenceAboutHelp');
+        about.addEventListener('change', aboutHelp);
+        aboutHelp();
         dialog.open();
     }
 

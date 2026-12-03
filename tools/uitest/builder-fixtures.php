@@ -1,10 +1,10 @@
 <?php
 // Curriculum Builder scenario rows for logged-in checks and tests. sms_db_uitest only; rebuild the database afterwards.
-//   UITEST-REF     reference (copy of UITEST-A's placements)        -> "Create revision" for Staff / Super Admin
+//   UITEST-REF     reference (copy of UITEST-A's placements)        -> read-only, no review action
 //   UITEST-REV     proposed revision of UITEST-REF, not started     -> "Submit for review"; has one prerequisite conflict
 //   UITEST-REVIEW  proposed revision, under review (submitted by uitest.staff) -> Approve / Return for Acad Office
 //   MIN_TOTAL_UNITS rule of 20 units on UITEST-PA                    -> a target in the header
-// UITEST-B stays unclassified (no source attached).
+// UITEST-B stays unclassified (no source attached)                  -> "Submit for review" when it has a subject (direct approval)
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 if (getenv('DB_NAME') !== 'sms_db_uitest') { fwrite(STDERR, "Refusing: set DB_NAME=sms_db_uitest\n"); exit(1); }
 require_once __DIR__ . '/../../shared/database_config.php';
