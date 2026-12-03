@@ -85,7 +85,7 @@ try {
 
     $builder=$editor->request('modules/curriculum/pages/curriculum_builder.php',['program_id'=>$program,'curriculum_id'=>$curriculum,'version_id'=>$version]);
     task3HttpStatus($builder,200,'Curriculum Builder page');
-    task3HttpCheck(str_contains($builder['body'],'id="builderRoot"') && str_contains(file_get_contents(__DIR__.'/../modules/curriculum/assets/builder-workspace.js'),'Not yet approved'),'Builder shows provenance and honest adoption label (approved by and date from the review history, otherwise Not yet approved)');
+    task3HttpCheck(str_contains($builder['body'],'id="builderRoot"') && str_contains(file_get_contents(__DIR__.'/../modules/curriculum/assets/builder-workspace.js'),'Not yet submitted'),'Builder shows provenance and one honest Approval line (approved, submitted or returned by and date from the review history, otherwise Not yet submitted)');
     $builderScript=file_get_contents(__DIR__.'/../modules/curriculum/assets/builder-workspace.js');
     task3HttpCheck(str_contains($builderScript,'current_assessments') && str_contains($builderScript,'STALE (previous result: '),'Builder distinguishes stale current assessments from immutable attachment-time evidence');
     $dom=new DOMDocument();@$dom->loadHTML($builder['body']);$ids=[];foreach((new DOMXPath($dom))->query('//*[@id]') as $node)$ids[]=$node->getAttribute('id');

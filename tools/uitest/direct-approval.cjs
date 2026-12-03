@@ -11,6 +11,9 @@
 //   APPROVAL_SHOTS=<folder> node tools/uitest/direct-approval.cjs   also saves screenshots (Draft / In review / Returned / Approved
 //                                                                    for Staff, Acad Office and Acad Faculty, and the dialogs)
 //
+// Details and references: one "Approval" line from the review history; one row per attached document (purposes as chips,
+// one identity chip, the locator behind "Show details"). Review history: a timeline, newest first, or the empty state.
+//
 // Exit code 1 when: a script error occurs, a role gets other buttons or notes than expected, any classify / revision /
 // Path to approval control or text is on the page, a dialog has the wrong wording, or the page scrolls horizontally.
 const fs = require('node:fs');
@@ -74,6 +77,18 @@ const draft = { id: 31, curriculum_id: 5, version_label: 'BSIT 2026', status: 'd
 const submitBy = actor => ({ action: 'submit', actor_user_id: actor, actor_name: actor === 7 ? 'Staff One' : 'Super Admin', created_at: '2026-12-01 10:00:00', new_status: 'under_review', comments: '' });
 const returnEvent = { action: 'return', actor_user_id: 9, actor_name: 'Acad Office', created_at: '2026-12-02 11:00:00', new_status: 'returned', comments: 'Fix the PE units.' };
 const approveEvent = { action: 'approve', actor_user_id: 9, actor_name: 'Acad Office', created_at: '2026-12-02 11:00:00', new_status: 'approved', comments: 'Meets CMO 25.' };
+// Returned, fixed and approved: newest first, as the server orders them.
+const cycle = [
+    { action: 'approve', actor_user_id: 9, actor_name: 'Acad Office', created_at: '2026-12-03 18:00:00', new_status: 'approved', comments: 'PE units fixed; meets CMO 25.' },
+    { action: 'submit', actor_user_id: 7, actor_name: 'Staff One', created_at: '2026-12-03 09:15:00', new_status: 'under_review', comments: 'Moved PE2 to the second semester.' },
+    { action: 'return', actor_user_id: 9, actor_name: 'Acad Office', created_at: '2026-12-02 11:00:00', new_status: 'returned', comments: 'Fix the PE units.' },
+    { action: 'submit', actor_user_id: 7, actor_name: 'Staff One', created_at: '2026-12-01 10:00:00', new_status: 'under_review', comments: '' }
+];
+// One document attached for three purposes (identity confirmed, a long locator) next to a second document never assessed.
+const confirmed = { document_identity: { status: 'confirmed', historical_result: 'confirmed', matches_current_source: true, recorded_at: '2026-11-10 08:00:00' } };
+const longNote = 'Sec. 6.3, table C, printed pp. 8-9 (IT01-IT10 on p. 8, IT11-IT13 on p. 9). Sec. 6.4 of the same document points to CMO 46 s.2012. Checked on the local file on 2026-11-13; the fingerprint is recorded with the source.';
+const threePurposes = ['school_curriculum', 'regulatory', 'institutional_policy'].map((purpose, i) => Object.assign({}, cmo25, { reference_purpose: purpose, current_assessments: confirmed, current_notes: longNote, linked_at: '2026-11-1' + (3 + i) + ' 10:00:00' }));
+const policy = Object.assign({}, cmo25, { compliance_reference_id: 21, reference_purpose: 'other', reference_code_snapshot: 'SRC-PAGE-2', reference_title_snapshot: 'BCP grading policy', issuing_body_snapshot: 'BCP', source_kind_snapshot: 'institutional_policy', current_notes: null, linked_at: '2026-11-20 14:30:00' });
 const v = over => Object.assign({}, draft, over);
 const h = (status, over) => Object.assign({ review_status: status, can_submit: false, submit_blocker: null, can_decide: status === 'under_review', events: [] }, over);
 const STATES = {
@@ -86,19 +101,32 @@ const STATES = {
     'old-revision-draft': { ws: v({ id: 32, version_label: 'BSIT 2026 rev 1', version_role: 'proposed', baseline_version_id: 30, baseline_version_label: 'BSIT 2026 reference', baseline_version_role: 'reference' }), review: h('not_started', { can_submit: true }) },
     'reference': { ws: v({ version_role: 'reference', status: 'active', editable: false }), review: h('not_started', { submit_blocker: 'A protected reference cannot be submitted for review.' }) },
     'ched-sample': { ws: v({ version_role: 'reference', record_source: 'cmo25_sample', status: 'active', editable: false, version_label: 'CMO No. 25, s. 2015' }), review: h('not_started', { submit_blocker: 'The CHED sample is a reference, not BCP data, so it cannot be submitted for review.' }) },
-    'archived': { ws: v({ status: 'archived', review_status: 'approved', editable: false }), review: h('approved', { events: [approveEvent, submitBy(7)] }) }
+    'archived': { ws: v({ status: 'archived', review_status: 'approved', editable: false }), review: h('approved', { events: [approveEvent, submitBy(7)] }) },
+    'returned-then-approved': { ws: v({ review_status: 'approved', editable: false }), review: h('approved', { events: cycle }) },
+    'three-purposes': { ws: v({ references: threePurposes.concat([policy]) }), review: h('not_started', { can_submit: true }) },
+    'no-attachments-no-history': { ws: v({ references: [] }), review: h('not_started', { can_submit: true }) }
 };
+// Details > Approval per state (dates as "Mon D, YYYY").
+const APPROVAL = {
+    'in-review': 'Submitted by Staff One on Dec 1, 2026. Waiting for Acad Office',
+    'in-review-submitted-by-super-admin': 'Submitted by Super Admin on Dec 1, 2026. Waiting for Acad Office',
+    'returned': 'Returned by Acad Office on Dec 2, 2026',
+    'approved': 'Approved by Acad Office on Dec 2, 2026',
+    'archived': 'Approved by Acad Office on Dec 2, 2026',
+    'returned-then-approved': 'Approved by Acad Office on Dec 3, 2026'
+};
+const approvalFor = state => APPROVAL[state] || 'Not yet submitted';
 const SUBMIT = ['Submit for review'], DECIDE = ['Approve', 'Return for changes'];
 const WAIT = 'Waiting for Acad Office to review.', APPROVED = '' /* Approved: no note at all; the green chip says it */, EMPTY = 'Add at least one subject before submitting for review.';
 // Expected header buttons and note per state and role (from the role's permissions in ProvisionalRoles.php).
 function expected(state, roleKey) {
     const p = ROLES[roleKey].permissions, submit = p.includes('curriculum.review.submit'), decide = p.includes('curriculum.review.decide');
     switch (state) {
-        case 'draft': case 'returned': case 'old-revision-draft': return { buttons: submit ? SUBMIT : [], note: '' };
+        case 'draft': case 'returned': case 'old-revision-draft': case 'three-purposes': case 'no-attachments-no-history': return { buttons: submit ? SUBMIT : [], note: '' };
         case 'draft-no-subjects': return { buttons: [], note: submit ? EMPTY : '' };
         case 'in-review': return decide && USER_ID[roleKey] !== 7 ? { buttons: DECIDE, note: '' } : { buttons: [], note: WAIT };
         case 'in-review-submitted-by-super-admin': return decide && USER_ID[roleKey] !== 1 ? { buttons: DECIDE, note: '' } : { buttons: [], note: WAIT };
-        case 'approved': return { buttons: [], note: APPROVED };
+        case 'approved': case 'returned-then-approved': return { buttons: [], note: APPROVED };
         default: return { buttons: [], note: '' };   // reference, CHED sample, archived
     }
 }
@@ -147,6 +175,7 @@ document.addEventListener('csms:curriculum-context-cascade-ready', function (eve
   setTimeout(function () { s[0].setSelected(RESPONSES['program_actions.php|list'].programs[0]); s[1].setSelected(RESPONSES['curriculum_actions.php|list'].curricula[0]); s[2].setSelected(RESPONSES['version_actions.php|list'].versions[0]); }, 0);
 });`;
     const open = options.open === 'attach' ? "document.getElementById('tabDetails').click(); const b = document.getElementById('builderAttachOpen'); if (b && !b.hidden) b.click(); else window.__errors.push('no attach button');" + (options.purpose ? " setTimeout(function () { const f = document.getElementById('builderAttachForm'); f.elements.reference_purpose.value = '" + options.purpose + "'; f.elements.reference_purpose.dispatchEvent(new Event('change')); }, 200);" : '')
+        : options.tab ? "document.getElementById('tab" + options.tab + "').click();" + (options.purposeFilter ? " const f = document.getElementById('builderRefPurpose'); f.value = '" + options.purposeFilter + "'; f.dispatchEvent(new Event('change'));" : '') + (options.expand ? " const t = document.querySelector('.builder-source__toggle'); if (t) t.click();" : '')
         : options.open ? "const b = document.querySelector('[data-builder-action=\"" + options.open + "\"]'); if (b) b.click(); else window.__errors.push('no " + options.open + " button');" : '';
     const measure = `
 setTimeout(function () {
@@ -171,7 +200,20 @@ setTimeout(function () {
       moreSpot: (m => { if (!m || m.hidden) return null; const b = document.getElementById('builderMoreBtn').getBoundingClientRect(), s = document.querySelector('.builder-stats').getBoundingClientRect(), hd = document.querySelector('.builder-header'), h = hd.getBoundingClientRect(), pad = parseFloat(getComputedStyle(hd).paddingRight) + parseFloat(getComputedStyle(hd).borderRightWidth);
         return { dy: Math.round(((b.top + b.bottom) / 2 - (s.top + s.bottom) / 2) * 10) / 10, gapRight: Math.round((h.right - pad - b.right) * 10) / 10, top: Math.round(b.top), left: Math.round(b.left), inCard: Math.round(b.top - h.top), cardTop: Math.round(h.top), cardH: Math.round(h.height) }; })(document.getElementById('builderMore')),
       details: [...document.querySelectorAll('#builderDetails > div')].map(d => d.querySelector('dt').textContent),
-      adoption: ([...document.querySelectorAll('#builderDetails > div')].find(d => d.querySelector('dt').textContent === 'Institutional adoption') || { querySelector: () => ({ textContent: '' }) }).querySelector('dd').textContent,
+      approval: ([...document.querySelectorAll('#builderDetails > div')].find(d => d.querySelector('dt').textContent === 'Approval') || { querySelector: () => ({ textContent: '' }) }).querySelector('dd').textContent,
+      emptyRows: [...document.querySelectorAll('#builderDetails dd')].filter(d => !d.textContent.trim()).length,
+      sources: [...document.querySelectorAll('#builderReferences li.builder-source')].map(li => { const t = li.querySelector('.builder-source__toggle'), d = document.getElementById(t.getAttribute('aria-controls'));
+        return { code: li.querySelector('.builder-source__code').textContent, title: li.querySelector('.builder-source__title').textContent, shown: !li.hidden,
+          chips: [...li.querySelectorAll('.builder-source__chips .csms-chip')].map(c => c.textContent), by: li.querySelector('.builder-source__by').textContent,
+          toggle: t.textContent, expanded: t.getAttribute('aria-expanded'), detailsShown: !d.hidden && d.getClientRects().length > 0, details: d.textContent,
+          overlap: (a => { const b = t.getBoundingClientRect(); return shown(t) && a.right > b.left + 0.5 && a.left < b.right && a.bottom > b.top && a.top < b.bottom; })(li.querySelector('.builder-source__main').getBoundingClientRect()) }; }),
+      refStatus: document.getElementById('builderRefStatus').textContent,
+      sourcesEmpty: shown(document.getElementById('builderReferencesEmpty')),
+      timeline: [...document.querySelectorAll('#builderHistory li.builder-event')].map(li => ({ chip: li.querySelector('.csms-chip').textContent, chipClass: li.querySelector('.csms-chip').className,
+        when: (li.querySelector('time') || {}).textContent, who: li.querySelector('.builder-event__who').textContent, note: (li.querySelector('.builder-event__note') || {}).textContent || '',
+        overlap: (c => { const w = li.querySelector('time'); if (!w || !shown(w)) return false; const a = c.getBoundingClientRect(), b = w.getBoundingClientRect(); return a.right > b.left + 0.5 && a.left < b.right && a.bottom > b.top + 0.5 && a.top < b.bottom - 0.5; })(li.querySelector('.csms-chip')) })),
+      historyEmpty: shown(document.getElementById('builderHistoryEmpty')) ? [...document.getElementById('builderHistoryEmpty').children].filter(c => c.tagName !== 'I').map(c => c.textContent.trim()).join(' ') : '',
+      historyTable: !!document.querySelector('#panelReview table'),
       dialog: review && !review.hidden ? { title: document.getElementById('builderReviewTitle').textContent, label: document.getElementById('builderReviewLabel').textContent,
         button: document.getElementById('builderReviewSubmit').textContent, required: document.querySelector('#builderReviewForm textarea').required } : null,
       attachDialog: (m => m && !m.hidden ? { title: document.getElementById('builderAttachTitle').textContent, help: document.getElementById('builderAttachPurposeHelp').textContent,
@@ -192,7 +234,7 @@ setTimeout(function () {
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'csms-approval-'));
 function render(state, roleKey, width, options) {
-    const file = path.join(tmp, [state, roleKey, width, options.open || '', options.purpose || ''].join('-') + '.html');
+    const file = path.join(tmp, [state, roleKey, width, options.open || '', options.purpose || '', options.tab || '', options.purposeFilter || '', options.expand ? 'x' : ''].join('-') + '.html');
     fs.writeFileSync(file, fixture(state, roleKey, options));
     const args = ['--headless=new', '--disable-gpu', '--no-first-run', '--allow-file-access-from-files', '--hide-scrollbars', '--window-size=' + width + ',' + (options.height || 1000), '--virtual-time-budget=4000'];
     if (options.shot) {
@@ -223,17 +265,18 @@ for (const state of Object.keys(STATES)) {
         if (r.attachButton && r.attachButton !== 'Attach supporting document (optional)') problems.push(state + ' ' + roleKey + ': attach label "' + r.attachButton + '"');
         // Attach follows the edit rule: the button on Draft / Returned, a one-line hint on In review / Approved, nothing otherwise.
         const mayAttach = ROLES[roleKey].permissions.includes('curriculum.reference.attach');
-        const wantAttach = mayAttach && ['draft', 'draft-no-subjects', 'returned', 'old-revision-draft'].includes(state);
-        const wantLocked = mayAttach && ['in-review', 'in-review-submitted-by-super-admin', 'approved'].includes(state) ? 'Attachments are locked after submission.' : '';
+        const wantAttach = mayAttach && ['draft', 'draft-no-subjects', 'returned', 'old-revision-draft', 'three-purposes', 'no-attachments-no-history'].includes(state);
+        const wantLocked = mayAttach && ['in-review', 'in-review-submitted-by-super-admin', 'approved', 'returned-then-approved'].includes(state) ? 'Attachments are locked after submission.' : '';
         if (Boolean(r.attachButton) !== wantAttach) problems.push(state + ' ' + roleKey + ': attach button ' + (r.attachButton ? 'shown' : 'hidden') + ', expected ' + (wantAttach ? 'shown' : 'hidden'));
         if (r.attachLocked !== wantLocked) problems.push(state + ' ' + roleKey + ': attach hint "' + r.attachLocked + '", expected "' + wantLocked + '"');
         if (r.overflow > 0) problems.push(state + ' ' + roleKey + ': horizontal scroll ' + r.overflow + 'px');
         if (r.oldNote) problems.push(state + ' ' + roleKey + ': the old "create a new curriculum" note is on the page');
         if (r.sub !== 'Bachelor of Science in Information Technology') problems.push(state + ' ' + roleKey + ': subtitle "' + r.sub + '", expected the program name only');
-        // Details: who approved it and when, from the review history; anything else is plainly not approved.
-        const wantAdoption = STATES[state].review.review_status === 'approved' ? /^Approved by Acad Office on (Dec 2, 2026|2 Dec 2026)$/ : /^Not yet approved$/;
-        if (!wantAdoption.test(r.adoption)) problems.push(state + ' ' + roleKey + ': adoption "' + r.adoption + '", expected ' + wantAdoption);
-        if (roleKey === 'staff' && ['draft', 'approved'].includes(state)) console.log('    Details > Institutional adoption: "' + r.adoption + '"');
+        // Details: one Approval line from the review history; the old workflow / adoption rows are gone; no empty row.
+        if (r.approval !== approvalFor(state)) problems.push(state + ' ' + roleKey + ': Approval "' + r.approval + '", expected "' + approvalFor(state) + '"');
+        if (r.details.some(label => /Review workflow|Institutional adoption/.test(label))) problems.push(state + ' ' + roleKey + ': old details rows ' + r.details.join(', '));
+        if (r.emptyRows) problems.push(state + ' ' + roleKey + ': ' + r.emptyRows + ' empty details row(s)');
+        if (roleKey === 'staff') console.log('    Details > Approval: "' + r.approval + '"');
         if (roleKey === 'super_admin' && ['draft', 'old-revision-draft', 'reference'].includes(state)) console.log('    card: "' + r.lastEdit + '"  details: ' + r.details.join(', '));
     }
 }
@@ -268,6 +311,59 @@ const attachRegulatory = render('draft', 'staff', 1280, { open: 'attach', purpos
 console.log('  attach (Regulatory context) ' + JSON.stringify(attachRegulatory.attachDialog && attachRegulatory.attachDialog.options));
 if (!attachRegulatory.attachDialog || !attachRegulatory.attachDialog.options.includes('CMO 25 s.2015 — Regulatory document — CHED (already attached) [disabled]')) problems.push('attach dialog: CMO 25 not marked (already attached) for Regulatory context');
 
+console.log('\n== Attached sources and Review history');
+{
+    // The same document for three purposes: one row, three purpose chips, one identity chip, the locator hidden until asked.
+    const r = render('three-purposes', 'staff', 1280, { tab: 'Details' });
+    const cmo = r.sources.find(x => x.code === 'CMO 25 s.2015');
+    console.log('  three purposes: ' + JSON.stringify(r.sources.map(x => ({ code: x.code, title: x.title, chips: x.chips, by: x.by, toggle: x.toggle }))));
+    if (r.errors.length) problems.push('three-purposes: ' + r.errors.join('; '));
+    if (r.sources.length !== 2) problems.push('three-purposes: ' + r.sources.length + ' rows, expected 2 (one per document)');
+    if (!cmo || !same(cmo.chips, ['Curriculum source', 'Regulatory context', 'Institutional policy', 'Identity confirmed'])) problems.push('three-purposes: CMO 25 chips ' + JSON.stringify(cmo && cmo.chips));
+    if (!cmo || cmo.title !== 'CHED' || cmo.by !== 'Attached by staff1 · Nov 13, 2026') problems.push('three-purposes: CMO 25 title / by ' + JSON.stringify(cmo && [cmo.title, cmo.by]));
+    if (!cmo || cmo.detailsShown || cmo.expanded !== 'false' || cmo.toggle !== 'Show details') problems.push('three-purposes: locator not hidden behind Show details');
+    const other = r.sources.find(x => x.code === 'SRC-PAGE-2');
+    if (!other || !same(other.chips, ['Other', 'Not assessed']) || other.title !== 'BCP grading policy · BCP') problems.push('three-purposes: second document ' + JSON.stringify(other));
+    const open = render('three-purposes', 'staff', 1280, { tab: 'Details', expand: true });
+    const first = open.sources[0];
+    if (!first || first.expanded !== 'true' || !first.detailsShown || first.toggle !== 'Hide details' || !first.details.includes('Sec. 6.3, table C')) problems.push('three-purposes: Show details did not open the locator ' + JSON.stringify(first));
+    // The purpose filter matches a grouped row through any of its purposes.
+    for (const [purpose, want] of [['regulatory', ['CMO 25 s.2015']], ['institutional_policy', ['CMO 25 s.2015']], ['other', ['SRC-PAGE-2']]]) {
+        const f = render('three-purposes', 'staff', 1280, { tab: 'Details', purposeFilter: purpose });
+        const got = f.sources.filter(x => x.shown).map(x => x.code);
+        if (!same(got, want)) problems.push('purpose filter ' + purpose + ': ' + JSON.stringify(got) + ', expected ' + JSON.stringify(want));
+        console.log('  filter ' + purpose.padEnd(21) + got.join(', ') + '  (' + f.refStatus + ')');
+    }
+    // Review history: returned, then approved, newest first.
+    const t = render('returned-then-approved', 'acad_faculty', 1280, { tab: 'Review' });
+    console.log('  timeline: ' + t.timeline.map(e => e.chip + ' | ' + e.when + ' | ' + e.who + (e.note ? ' | ' + e.note : '')).join('\n            '));
+    const wantTimeline = [
+        ['Submitted for review', 'csms-chip--under_review'], ['Returned for changes', 'csms-chip--returned'], ['Approved', 'csms-chip--approved']];
+    const chipFor = chip => wantTimeline.find(w => w[0] === chip);
+    if (t.historyTable) problems.push('Review history still has a table');
+    if (!same(t.timeline.map(e => e.chip), ['Approved', 'Submitted for review', 'Returned for changes', 'Submitted for review'])) problems.push('timeline order ' + JSON.stringify(t.timeline.map(e => e.chip)));
+    t.timeline.forEach(e => { if (!chipFor(e.chip) || !e.chipClass.includes(chipFor(e.chip)[1])) problems.push('timeline chip ' + e.chip + ' has ' + e.chipClass); });
+    if (t.timeline[0] && (t.timeline[0].when !== 'Dec 3, 2026, 6:00 PM' || t.timeline[0].who !== 'Acad Office' || t.timeline[0].note !== 'Reason: PE units fixed; meets CMO 25.')) problems.push('timeline approve event ' + JSON.stringify(t.timeline[0]));
+    if (t.timeline[1] && t.timeline[1].note !== 'Comment: Moved PE2 to the second semester.') problems.push('timeline submit comment ' + JSON.stringify(t.timeline[1]));
+    if (t.timeline[2] && t.timeline[2].note !== 'Reason: Fix the PE units.') problems.push('timeline return reason ' + JSON.stringify(t.timeline[2]));
+    if (t.timeline[3] && t.timeline[3].note !== '') problems.push('timeline: an empty comment is shown ' + JSON.stringify(t.timeline[3]));
+    // Nothing attached, nothing reviewed.
+    const e = render('no-attachments-no-history', 'staff', 1280, { tab: 'Review' });
+    if (e.timeline.length || e.historyEmpty !== 'No review activity yet. Staff submits the version for review when it is ready.') problems.push('history empty state "' + e.historyEmpty + '"');
+    const d = render('no-attachments-no-history', 'staff', 1280, { tab: 'Details' });
+    if (d.sources.length || !d.sourcesEmpty) problems.push('no-attachments: sources ' + d.sources.length + ', empty state ' + d.sourcesEmpty);
+    console.log('  empty: "' + e.historyEmpty + '"');
+    // Every named version, both tabs, three roles, three widths: no horizontal scroll, no overlap.
+    for (const width of [1440, 1280, 1024]) for (const state of ['approved', 'in-review', 'returned-then-approved', 'three-purposes', 'no-attachments-no-history'])
+        for (const roleKey of ['staff', 'acad_office', 'acad_faculty']) for (const tab of ['Details', 'Review']) {
+            const x = render(state, roleKey, width, { tab, expand: tab === 'Details' });
+            if (x.errors.length) problems.push(width + ' ' + state + ' ' + roleKey + ' ' + tab + ': ' + x.errors.join('; '));
+            if (x.overflow > 0) problems.push(width + ' ' + state + ' ' + roleKey + ' ' + tab + ': horizontal scroll ' + x.overflow + 'px');
+            if (x.sources.some(s => s.overlap) || x.timeline.some(s => s.overlap)) problems.push(width + ' ' + state + ' ' + roleKey + ' ' + tab + ': overlap');
+        }
+    console.log('  1440 / 1280 / 1024 px x 5 versions x Staff, Acad Office, Acad Faculty x both tabs: checked for scroll and overlap');
+}
+
 console.log('\n== Layout: horizontal scroll and the ⋯ button at 1440 / 1280 / 1024 px');
 for (const width of [1440, 1280, 1024]) {
     const spots = new Set();
@@ -293,8 +389,12 @@ if (process.env.APPROVAL_SHOTS) {
     render('in-review', 'acad_office', 1280, { forShot: true, open: 'return', height: 800, shot: path.join(process.env.APPROVAL_SHOTS, 'dialog-return-acad_office.png') });
     render('draft', 'staff', 1280, { forShot: true, open: 'attach', height: 800, shot: path.join(process.env.APPROVAL_SHOTS, 'dialog-attach-staff.png') });
     render('in-review', 'acad_office', 1024, { forShot: true, height: 900, shot: path.join(process.env.APPROVAL_SHOTS, 'layout-1024-in-review-acad_office.png') });
+    const tabShots = [['approved', 'staff'], ['in-review', 'acad_office'], ['returned-then-approved', 'acad_faculty'], ['three-purposes', 'staff'], ['no-attachments-no-history', 'staff']];
+    for (const width of [1440, 1280, 1024]) for (const [state, roleKey] of tabShots) for (const tab of ['Details', 'Review']) {
+        render(state, roleKey, width, { forShot: true, tab, expand: state === 'three-purposes', height: 1300, shot: path.join(process.env.APPROVAL_SHOTS, 'tab-' + tab.toLowerCase() + '-' + state + '-' + roleKey + '-' + width + '.png') });
+    }
     console.log('\nScreenshots: ' + process.env.APPROVAL_SHOTS);
 }
 fs.rmSync(tmp, { recursive: true, force: true });
 if (problems.length) { console.log('\nFAIL\n  ' + problems.join('\n  ')); process.exit(1); }
-console.log('\nPASS: the expected buttons and notes for every state and role, no classify / revision / Path to approval UI, the dialog wording, no approved note, the program name alone under the title, the more-actions button centred at the right edge, no horizontal scroll.');
+console.log('\nPASS: one Approval line in Details, one row per attached document with purpose and identity chips and a working Show details and purpose filter, the review timeline newest first with labelled chips and the empty state; the expected buttons and notes for every state and role, no classify / revision / Path to approval UI, the dialog wording, no approved note, the program name alone under the title, the more-actions button centred at the right edge, no horizontal scroll.');

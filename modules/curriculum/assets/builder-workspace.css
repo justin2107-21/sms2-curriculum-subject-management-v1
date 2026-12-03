@@ -170,9 +170,47 @@
 /* Code column text uses the blue of the Subject Mapping Code column (--csms-code-blue). */
 .builder-subjects td.builder-subjects__code { color: var(--csms-code-blue, #2163c5); }
 
-/* Attached sources: the title, issuer, locator note and assessment lines each on their own line; long notes wrap. */
-#builderReferencesTable .compliance-subtext { display: block; margin-top: 2px; font-weight: 400; overflow-wrap: anywhere; }
-#builderReferencesTable .builder-source-locator { max-width: 60ch; line-height: 1.5; }
+/* Attached sources: one row per document. Code and title, then purpose / identity / inherited chips, then who attached it;
+   the long locator, assessments and per-purpose attachments sit behind "Show details". */
+#builderReferencesTable[hidden], #builderHistoryTable[hidden] { display: none; }
+.builder-sources { margin: 0; padding: 0; list-style: none; border: 1px solid var(--csms-border, #dfe4ee); border-radius: 10px; }
+.builder-source { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; padding: 12px 16px; }
+.builder-source + .builder-source { border-top: 1px solid var(--csms-border, #dfe4ee); }
+.builder-source[hidden] { display: none; }
+.builder-source__main { min-width: 0; }
+.builder-source__main p { margin: 0; }
+.builder-source__name { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; row-gap: 2px; font-size: 14px; }
+.builder-source__code { white-space: normal; overflow-wrap: anywhere; }
+.builder-source__title { min-width: 0; color: var(--csms-text-secondary, #374151); overflow-wrap: anywhere; }
+.builder-source__chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px !important; }
+.builder-source__by { margin-top: 6px !important; font-size: 13px; color: var(--csms-text-muted, #5b6478); overflow-wrap: anywhere; }
+.builder-source__toggle { align-self: start; min-height: 36px; padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 600; color: var(--csms-primary, #1e3a8a); white-space: nowrap; background: transparent; border: 1px solid var(--csms-border, #dfe4ee); border-radius: 8px; cursor: pointer; }
+.builder-source__toggle:hover { background: var(--csms-surface-muted, #f4f6fb); }
+.builder-source__toggle:focus-visible { outline: 2px solid var(--csms-primary, #1e3a8a); outline-offset: 2px; }
+.builder-source__details { grid-column: 1 / -1; display: grid; gap: 6px; margin: 10px 0 0; padding: 10px 12px; font-size: 13px; background: var(--csms-surface-muted, #f4f6fb); border-radius: 8px; }
+.builder-source__details[hidden] { display: none; }
+.builder-source__details > div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 10px; }
+.builder-source__details dt { font-weight: 600; color: var(--csms-text-secondary, #374151); }
+.builder-source__details dd { margin: 0; line-height: 1.5; color: var(--csms-text, #1f2937); overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .builder-source { grid-template-columns: 1fr; row-gap: 8px; }
+  .builder-source__toggle { justify-self: start; min-height: 44px; }
+  .builder-source__details > div { grid-template-columns: 1fr; gap: 2px; }
+}
+
+/* Review history: a vertical timeline, newest first; a dot on the line per event, the event chip carries the text. */
+.builder-timeline { position: relative; margin: 0; padding: 0 0 0 22px; list-style: none; }
+.builder-timeline::before { content: ""; position: absolute; top: 6px; bottom: 6px; left: 6px; width: 2px; background: var(--csms-border, #dfe4ee); }
+.builder-event { position: relative; padding: 0 0 18px; }
+.builder-event:last-child { padding-bottom: 0; }
+.builder-event::before { content: ""; position: absolute; top: 4px; left: -22px; box-sizing: border-box; width: 14px; height: 14px; background: #fff; border: 2px solid var(--csms-primary, #1e3a8a); border-radius: 50%; }
+.builder-event p { margin: 0; }
+.builder-event__head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.builder-event__head time, .builder-event__head > span:not(.csms-chip) { font-size: 13px; color: var(--csms-text-muted, #5b6478); }
+.builder-event__who { margin-top: 6px !important; font-size: 14px; color: var(--csms-text, #1f2937); overflow-wrap: anywhere; }
+.builder-event__who span { color: var(--csms-text-muted, #5b6478); }
+.builder-event__note { margin-top: 4px !important; max-width: 75ch; font-size: 14px; line-height: 1.5; color: var(--csms-text, #1f2937); overflow-wrap: anywhere; }
+.builder-event__label { font-weight: 600; color: var(--csms-text-secondary, #374151); }
 
 /* Version workspace card: label, one-line title, Program / Curriculum, metadata on the left; three stat tiles; actions menu
    top right. The version status chips are not here: they sit beside "Change" in the shared context bar. */

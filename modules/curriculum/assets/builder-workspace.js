@@ -193,15 +193,33 @@
         return 'Last edited' + (edit.by ? ' by ' + edit.by : '') + (text ? ' · ' + text : '');
     }
 
-    // From the review history (newest first): who approved it and when. Anything not approved says so plainly.
+    // Friendly dates for Details and Review history: "Dec 3, 2026" and "Dec 3, 2026, 6:00 PM". Unreadable values pass through.
+    function parseWhen(value) { const when = new Date(String(value || '').replace(' ', 'T')); return isNaN(when) ? null : when; }
+    function friendlyDate(value) {
+        const when = parseWhen(value);
+        return when ? when.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : String(value || '');
+    }
+    function friendlyDateTime(value) {
+        const when = parseWhen(value);
+        return when ? when.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : String(value || '');
+    }
+
+    // Details > Approval: one line from the review status and the review history already loaded (newest event first).
     function approvalText() {
         const review = state.review || {};
-        if (review.review_status !== 'approved') return 'Not yet approved';
-        const event = (review.events || []).find(item => item.action === 'approve');
-        if (!event) return 'Approved';
-        const when = new Date(String(event.created_at).replace(' ', 'T'));
-        const date = isNaN(when) ? '' : when.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-        return 'Approved' + (event.actor_name ? ' by ' + event.actor_name : '') + (date ? ' on ' + date : '');
+        const events = review.events || [];
+        const by = (action, verb) => {
+            const event = events.find(item => item.action === action);
+            if (!event) return verb;
+            const date = parseWhen(event.created_at) ? friendlyDate(event.created_at) : '';
+            return verb + (event.actor_name ? ' by ' + event.actor_name : '') + (date ? ' on ' + date : '');
+        };
+        switch (review.review_status) {
+            case 'approved': return by('approve', 'Approved');
+            case 'under_review': return by('submit', 'Submitted') + '. Waiting for Acad Office';
+            case 'returned': return by('return', 'Returned');
+            default: return 'Not yet submitted';
+        }
     }
 
     function facts() {
@@ -396,6 +414,54 @@
         return String(item.status || 'not assessed').replaceAll('_', ' ');
     }
 
+    // Attached sources: one row per document. The same document attached for several purposes is grouped; each purpose
+    // keeps its own attachment (who, when, inherited) in the row's details.
+    const PURPOSE_ORDER = { school_curriculum: 0, regulatory: 1, institutional_policy: 2, other: 3 };
+    function sourceGroups(references) {
+        const byId = new Map();
+        references.slice().sort((x, y) => (PURPOSE_ORDER[x.reference_purpose] ?? 9) - (PURPOSE_ORDER[y.reference_purpose] ?? 9)).forEach(function (item) {
+            const key = String(item.compliance_reference_id);
+            if (!byId.has(key)) byId.set(key, { first: item, items: [] });
+            byId.get(key).items.push(item);
+        });
+        return Array.from(byId.values());
+    }
+    // One identity chip, from the document-identity assessment: confirmed (green), none / not assessed (grey), anything else
+    // (not confirmed, or a result recorded against older source details) amber.
+    function identityChip(item) {
+        const status = item.current_assessments && item.current_assessments.document_identity ? item.current_assessments.document_identity.status : 'not_assessed';
+        const [label, css] = status === 'confirmed' ? ['Identity confirmed', 'approved'] : status === 'not_assessed' ? ['Not assessed', 'not_started'] : ['Not confirmed', 'under_review'];
+        return '<span class="csms-chip csms-chip--' + css + '">' + label + '</span>';
+    }
+    let sourceRowSeq = 0;
+    function sourceRow(group) {
+        const item = group.first;
+        const id = 'builderSourceDetails' + (++sourceRowSeq);
+        const code = item.reference_code_snapshot || item.reference_title_snapshot || ('Source #' + item.compliance_reference_id);
+        const title = [item.reference_title_snapshot && item.reference_title_snapshot !== code ? item.reference_title_snapshot : '', item.issuing_body_snapshot || 'Issuer unavailable'].filter(Boolean).join(' · ');
+        const purposes = group.items.map(x => '<span class="csms-chip csms-chip--type">' + esc(sourceLabels.purposeLabel(x.reference_purpose)) + '</span>').join('');
+        const earliest = group.items.slice().sort((x, y) => String(x.linked_at || '').localeCompare(String(y.linked_at || '')))[0];
+        const inherited = group.items.every(x => x.inherited);
+        const assess = ['document_identity', 'declared_origin', 'applicability'].map(key => key.replaceAll('_', ' ') + ': ' + assessment(item.current_assessments && item.current_assessments[key])).join(' · ');
+        const warnings = [item.attachment_matches_current_source ? '' : 'The source has changed since it was attached.', item.verification_status === 'inactive' ? 'The source is now inactive or withdrawn.' : ''].filter(Boolean);
+        const detail = (label, value) => '<div><dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd></div>';
+        const attachments = group.items.map(x => sourceLabels.purposeLabel(x.reference_purpose) + ': ' + (x.linked_by_username || 'Unknown user') + (x.linked_at ? ', ' + friendlyDate(x.linked_at) : '') + (x.inherited ? ' (inherited)' : '')).join(' · ');
+        return '<li class="builder-source" data-purposes="' + esc(group.items.map(x => x.reference_purpose).join(' ')) + '" data-search="' + esc((code + ' ' + (item.reference_title_snapshot || '')).toLowerCase()) + '">' +
+            '<div class="builder-source__main">' +
+                '<p class="builder-source__name"><strong class="csms-code-cell builder-source__code">' + esc(code) + '</strong><span class="builder-source__title">' + esc(title) + '</span></p>' +
+                '<p class="builder-source__chips"><span class="sr-only">Purpose: </span>' + purposes + identityChip(item) + (inherited ? '<span class="csms-chip csms-chip--reference">Inherited</span>' : '') + '</p>' +
+                '<p class="builder-source__by">Attached by ' + esc(earliest.linked_by_username || 'Unknown user') + (earliest.linked_at ? ' · ' + esc(friendlyDate(earliest.linked_at)) : '') + '</p>' +
+            '</div>' +
+            '<button type="button" class="builder-source__toggle" aria-expanded="false" aria-controls="' + id + '">Show details</button>' +
+            '<dl class="builder-source__details" id="' + id + '" hidden>' +
+                detail('Locator and notes', item.current_notes || 'No locator on file.') +
+                detail('Origin', sourceKind(item.source_kind_snapshot)) +
+                detail('Assessment', assess) +
+                detail('Attachments', attachments) +
+                (warnings.length ? detail('Warning', warnings.join(' ')) : '') +
+            '</dl></li>';
+    }
+
     function details() {
         const ws = state.ws;
         const summary = ws.snapshot_summary;
@@ -403,26 +469,18 @@
         const fields = [
             ['Program', ws.program_code + ' — ' + ws.program_name],
             ['Curriculum / version', ws.curriculum_code + ' — ' + ws.curriculum_name + ' / ' + ws.version_label],
-            // Plain record fields, not status pills: the one version status is the chip beside "Change" in the context bar.
-            ['Review workflow', esc(ui.statusLabel(ws.review_status)) + '<span class="compliance-subtext">Workflow state; not proof of adoption.</span>', true]
+            // One plain line from the review history; the version status chip itself is beside "Change" in the context bar.
+            ['Approval', approvalText()]
         ];
-        // Reference and revision facts only on the records that have them (a reference, the CHED sample, an older revision).
-        if (ws.version_role !== 'unclassified') fields.push(['Version role', esc(ROLE_LABEL[ws.version_role] || ui.statusLabel(ws.version_role)), true]);
-        if (ws.version_role === 'reference' && primary) fields.push(['Reference basis', sourceKind(primary.source_kind_snapshot)]);
-        if (ws.baseline_version_id) fields.push(['Baseline', ws.baseline_version_label + ' (' + ui.statusLabel(ws.baseline_version_role) + ')']);
-        if (ws.version_role !== 'unclassified') fields.push(['Snapshot capture', summary.complete_snapshots + '/' + summary.placements + ' complete' + (summary.last_capture ? '; captured ' + summary.last_capture : '')]);
-        fields.push(['Institutional adoption', approvalText()]);
-        $('builderDetails').innerHTML = fields.map(([label, value, html]) => '<div><dt>' + esc(label) + '</dt><dd>' + (html ? value : esc(value)) + '</dd></div>').join('');
-        const PURPOSE_ORDER = { school_curriculum: 0, regulatory: 1, institutional_policy: 2, other: 3 };
-        $('builderReferences').innerHTML = ws.references.length ? ws.references.slice().sort((x, y) => (PURPOSE_ORDER[x.reference_purpose] ?? 9) - (PURPOSE_ORDER[y.reference_purpose] ?? 9)).map(function (item) {
-            const name = item.reference_code_snapshot || item.reference_title_snapshot || ('Source #' + item.compliance_reference_id);
-            const assess = ['document_identity', 'declared_origin', 'applicability'].map(key => key.replaceAll('_', ' ') + ': ' + assessment(item.current_assessments && item.current_assessments[key])).join(' · ');
-            const warning = (item.attachment_matches_current_source ? '' : ' · CURRENT SOURCE CHANGED SINCE ATTACHMENT') + (item.verification_status === 'inactive' ? ' · CURRENT SOURCE INACTIVE/WITHDRAWN' : '');
-            return '<tr data-purpose="' + esc(item.reference_purpose) + '" data-search="' + esc((name + ' ' + (item.reference_title_snapshot || '')).toLowerCase()) + '"><td><strong>' + esc(name) + '</strong><span class="compliance-subtext">' + esc(item.reference_title_snapshot || '') + ' · ' + esc(item.issuing_body_snapshot || 'Issuer unavailable') + '</span>' +
-                (item.current_notes ? '<span class="compliance-subtext builder-source-locator">' + esc(item.current_notes) + '</span>' : '<span class="compliance-subtext builder-source-locator">No locator on file.</span>') + '</td>' +
-                '<td>' + esc(sourceLabels.purposeLabel(item.reference_purpose)) + '</td><td>' + esc(sourceKind(item.source_kind_snapshot)) + '<span class="compliance-subtext">' + esc(assess + warning) + '</span></td>' +
-                '<td>' + esc(item.linked_by_username || 'Unknown user') + '<span class="compliance-subtext">' + esc(item.linked_at) + '</span></td></tr>';
-        }).join('') : '';
+        // Reference and revision facts only on the records that have them (a reference, the CHED sample, an older revision),
+        // and never as an empty row.
+        if (ws.version_role !== 'unclassified') fields.push(['Version role', ROLE_LABEL[ws.version_role] || ui.statusLabel(ws.version_role)]);
+        if (ws.version_role === 'reference' && primary && primary.source_kind_snapshot) fields.push(['Reference basis', sourceKind(primary.source_kind_snapshot)]);
+        if (ws.baseline_version_id && ws.baseline_version_label) fields.push(['Baseline', ws.baseline_version_label + (ws.baseline_version_role ? ' (' + ui.statusLabel(ws.baseline_version_role) + ')' : '')]);
+        if (ws.version_role !== 'unclassified' && summary && summary.placements > 0) fields.push(['Snapshot capture', summary.complete_snapshots + '/' + summary.placements + ' complete' + (summary.last_capture ? '; captured ' + friendlyDate(summary.last_capture) : '')]);
+        $('builderDetails').innerHTML = fields.map(([label, value]) => '<div><dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd></div>').join('');
+        const groups = sourceGroups(ws.references);
+        $('builderReferences').innerHTML = groups.map(sourceRow).join('');
         $('builderReferencesTable').hidden = !ws.references.length;
         $('builderReferencesEmpty').hidden = Boolean(ws.references.length);
         $('builderRefFilter').hidden = !ws.references.length;
@@ -434,22 +492,36 @@
         if (locked) locked.hidden = ws.editable || ws.status === 'archived' || !['under_review', 'approved'].includes(ws.review_status);
     }
 
+    // Review history: a timeline, newest first (the server's order). Each chip carries its own text, never colour alone.
+    const EVENT_CHIP = { submit: ['Submitted for review', 'under_review'], return: ['Returned for changes', 'returned'], approve: ['Approved', 'approved'] };
     function history() {
-        const events = state.review.events;
-        $('builderHistory').innerHTML = events.length ? events.map(e => '<tr><td>' + esc(e.created_at) + '</td><td>' + esc(e.actor_name) + '</td><td>' + esc(ui.statusLabel(e.action)) +
-            '</td><td>' + esc(ui.statusLabel(e.new_status)) + '</td><td>' + esc(e.comments || '') + '</td></tr>').join('') : '';
+        const events = state.review.events || [];
+        $('builderHistory').innerHTML = events.map(function (e) {
+            const label = ui.statusLabel(e.action);
+            const chip = EVENT_CHIP[e.action] || [label.charAt(0).toUpperCase() + label.slice(1), 'draft'];
+            const when = parseWhen(e.created_at);
+            const role = e.actor_role_label || '';   // Shown only if the history ever carries a role label; today it sends the name only.
+            const note = String(e.comments || '').trim();
+            return '<li class="builder-event">' +
+                '<p class="builder-event__head"><span class="csms-chip csms-chip--' + chip[1] + '">' + esc(chip[0]) + '</span>' +
+                    (when ? '<time datetime="' + esc(when.toISOString()) + '">' + esc(friendlyDateTime(e.created_at)) + '</time>' : '<span>' + esc(e.created_at || '') + '</span>') + '</p>' +
+                '<p class="builder-event__who"><strong>' + esc(e.actor_name || 'Unknown user') + '</strong>' + (role ? '<span> · ' + esc(role) + '</span>' : '') + '</p>' +
+                (note ? '<p class="builder-event__note"><span class="builder-event__label">' + (['return', 'approve'].includes(e.action) ? 'Reason' : 'Comment') + ':</span> ' + esc(note) + '</p>' : '') +
+            '</li>';
+        }).join('');
         $('builderHistoryTable').hidden = !events.length;
         $('builderHistoryEmpty').hidden = Boolean(events.length);
     }
 
-    // Attached sources: search by code or title and filter by purpose (each row carries data-search and data-purpose).
+    // Attached sources: search by code or title and filter by purpose (each row carries data-search and data-purposes,
+    // a grouped row matching when any of its purposes does).
     function filterReferences() {
         const query = $('builderRefSearch').value.trim().toLowerCase();
         const purpose = $('builderRefPurpose').value;
-        const rows = Array.from($('builderReferences').querySelectorAll('tr'));
+        const rows = Array.from($('builderReferences').querySelectorAll('li.builder-source'));
         let shown = 0;
         rows.forEach(function (row) {
-            const on = (!query || row.dataset.search.includes(query)) && (!purpose || row.dataset.purpose === purpose);
+            const on = (!query || row.dataset.search.includes(query)) && (!purpose || row.dataset.purposes.split(' ').includes(purpose));
             row.hidden = !on;
             if (on) shown += 1;
         });
@@ -457,6 +529,15 @@
     }
     $('builderRefSearch').addEventListener('input', filterReferences);
     $('builderRefPurpose').addEventListener('change', filterReferences);
+    // Show / hide one row's locator, origin, assessments and attachments (a real button: Enter and Space work).
+    $('builderReferences').addEventListener('click', function (event) {
+        const toggle = event.target.closest('.builder-source__toggle');
+        if (!toggle) return;
+        const open = toggle.getAttribute('aria-expanded') !== 'true';
+        toggle.setAttribute('aria-expanded', String(open));
+        toggle.textContent = open ? 'Hide details' : 'Show details';
+        $(toggle.getAttribute('aria-controls')).hidden = !open;
+    });
 
     function render() {
         const ws = state.ws;

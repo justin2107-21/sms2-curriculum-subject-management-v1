@@ -1193,7 +1193,7 @@ async function main() {
           await evaluate(`document.getElementById('tabDetails').click(); document.querySelector('.builder-tabs').scrollIntoView(); window.scrollBy(0, -70); true`);
           await sleep(300);
           await shotView(path.join(out, `${role}-builder-details-${tag}-${width}.png`));
-          result.details = await evaluate(`({ facts: document.querySelectorAll('#builderDetails > div').length, refs: document.querySelectorAll('#builderReferences tr').length, attach: !!document.getElementById('builderAttachOpen') && !document.getElementById('builderAttachOpen').hidden })`);
+          result.details = await evaluate(`({ facts: document.querySelectorAll('#builderDetails > div').length, refs: document.querySelectorAll('#builderReferences li.builder-source').length, attach: !!document.getElementById('builderAttachOpen') && !document.getElementById('builderAttachOpen').hidden })`);
           await evaluate(`document.getElementById('tabReview').click(); true`);
           await sleep(300);
           await shotView(path.join(out, `${role}-builder-review-${tag}-${width}.png`));
@@ -1209,7 +1209,7 @@ async function main() {
           result.tabKeys = await evaluate(`(() => { const t = document.getElementById('tabReview'); t.focus(); t.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); const a = document.activeElement.id; document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); return [a, document.activeElement.id]; })()`);
           result.exportHref = await evaluate(`[...document.querySelectorAll('#builderLinks a')].filter(a => a.href.includes('curriculum_export')).map(a => a.getAttribute('href'))[0] || ''`);
           result.classifyAttach = await evaluate(`(() => { const b = document.getElementById('builderClassifyAttachOpen'); return b ? true : false; })()`);
-          result.history = await evaluate(`document.querySelectorAll('#builderHistory tr').length + ':' + document.querySelector('#builderHistory').textContent.slice(0, 80)`);
+          result.history = await evaluate(`document.querySelectorAll('#builderHistory li.builder-event').length + ':' + document.querySelector('#builderHistory').textContent.slice(0, 80)`);
           if (result.exportHref) {
             await navigate(base + '/modules/curriculum/pages/' + result.exportHref.replace(/&amp;/g, '&'));
             await sleep(3000);

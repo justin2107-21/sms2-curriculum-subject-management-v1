@@ -122,15 +122,15 @@ require __DIR__ . '/../../../shared/sidebar.php';
               <select class="csms-select" id="builderRefPurpose"><option value="">All purposes</option><option value="school_curriculum">Curriculum source</option><option value="regulatory">Regulatory context</option><option value="institutional_policy">Institutional policy</option><option value="other">Other</option></select>
               <span class="csms-filter-row__summary" id="builderRefStatus" role="status"></span>
             </div>
-            <div class="table-scroll" id="builderReferencesTable"><table class="domain-table"><thead><tr><th>Attached source</th><th>Purpose</th><th>Origin and assessment</th><th>Attached by</th></tr></thead><tbody id="builderReferences"></tbody></table></div>
+            <div id="builderReferencesTable"><ul class="builder-sources" id="builderReferences" aria-label="Attached sources"></ul></div>
             <div class="builder-empty" id="builderReferencesEmpty" hidden><i class="fa-solid fa-paperclip" aria-hidden="true"></i><strong>No sources attached</strong><span>Documentary sources for this version appear here.</span></div>
           </section>
         </section>
 
         <section id="panelReview" role="tabpanel" aria-labelledby="tabReview" class="builder-panel" hidden>
           <section class="builder-card"><h3>Review history</h3>
-            <div class="table-scroll" id="builderHistoryTable"><table class="domain-table"><thead><tr><th>Date</th><th>By</th><th>Action</th><th>Status</th><th>Reason</th></tr></thead><tbody id="builderHistory"></tbody></table></div>
-            <div class="builder-empty" id="builderHistoryEmpty" hidden><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i><strong>No review activity yet</strong><span>Submissions and decisions appear here.</span></div>
+            <div id="builderHistoryTable"><ol class="builder-timeline" id="builderHistory" aria-label="Review events, newest first"></ol></div>
+            <div class="builder-empty" id="builderHistoryEmpty" hidden><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i><strong>No review activity yet.</strong><span>Staff submits the version for review when it is ready.</span></div>
           </section>
         </section>
       </section>
