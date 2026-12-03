@@ -19,6 +19,12 @@ if [ "${1:-}" = 'apache2-foreground' ]; then
         echo 'Demo import cannot run with admin provisioning enabled.' >&2
         exit 1
     fi
+    # Bounded wait (about 60 s) for the database to accept connections, so a brief DB restart does not
+    # kill the container. Connection only: every gate below still fails closed. Skipped when no gate is on.
+    if [ "${CSMS_RUN_MIGRATIONS:-}" = '1' ] || [ "${CSMS_BOOTSTRAP_ADMIN:-}" = '1' ] \
+        || [ "${CSMS_RUN_DEMO_IMPORT:-}" = '1' ] || [ "${CSMS_RUN_DEMO_REPAIR:-}" = '1' ]; then
+        php /var/www/html/database/wait_for_database.php
+    fi
     if [ "${CSMS_RUN_MIGRATIONS:-}" = '1' ]; then
         php /var/www/html/database/startup.php
     fi
