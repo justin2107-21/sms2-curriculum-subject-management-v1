@@ -10,3 +10,12 @@ for (const [raw, want] of [['3rd Yr', '3rd Year'], ['3rd yr', '3rd Year'], ['3rd
     assert.equal(label(raw), want, String(raw));
 }
 console.log('PASS: year label helper (any version, unknown values kept as stored)');
+
+// Builder Plan columns: 1 = left (1st Semester), 2 = right (2nd Semester), 0 = its own full-width card under the pair.
+const slot = sandbox.window.CurriculumPlacementView.termSlot;
+for (const [raw, want] of [['1st Semester', 1], ['2nd Semester', 2], ['1', 1], ['2', 2], ['1st', 1], ['2nd sem', 2], ['Sem 1', 1], ['Semester 2', 2],
+    ['First Semester', 1], ['second semester', 2], ['1st Term', 1], ['2nd  Term', 2], ['  1st Semester ', 1],
+    ['Summer', 0], ['Midyear', 0], ['3rd Term', 0], ['3', 0], ['3rd Semester', 0], ['12th Semester', 0], ['1st Semester Summer', 0], ['', 0], [null, 0]]) {
+    assert.equal(slot(raw), want, String(raw));
+}
+console.log('PASS: term column helper (1st / 2nd pair; Summer, Midyear, 3rd Term and anything else on its own)');

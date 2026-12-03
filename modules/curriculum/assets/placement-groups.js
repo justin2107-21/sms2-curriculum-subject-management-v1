@@ -10,6 +10,15 @@
         const suffix = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th');
         return n + suffix + ' Year';
     }
+    // Which column a stored term label belongs to: 1 (1st Semester, "1", "Sem 1", "First Semester", "1st Term"), 2 (the same for
+    // the second), or 0 for every other term (Summer, Midyear, 3rd Term, anything else), which is shown on its own.
+    function termSlot(raw) {
+        const text = String(raw ?? '').trim().replace(/\s+/g, ' ');
+        const match = /^(?:(1|2)(?:st|nd)?(?: ?(?:sem|semester|term))?|(?:sem|semester|term) ?(1|2)|(first|second)(?: (?:sem|semester|term))?)$/i.exec(text);
+        if (!match) return 0;
+        if (match[3]) return /^first$/i.test(match[3]) ? 1 : 2;
+        return Number(match[1] || match[2]);
+    }
     function group(rows) {
         const years = new Map();
         let cents = 0;
@@ -84,5 +93,5 @@
         });
         return { html, summary: data.count + ' Subjects / ' + ui.formatUnits(data.cents / 100) + ' Units' };
     }
-    window.CurriculumPlacementView = { group, load, render, yearLabel };
+    window.CurriculumPlacementView = { group, load, render, yearLabel, termSlot };
 }());

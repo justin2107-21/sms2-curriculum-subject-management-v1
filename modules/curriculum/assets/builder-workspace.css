@@ -66,8 +66,38 @@
 .builder-context-row { margin-bottom: 16px; }
 .builder-header__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .builder-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-/* Subject table: flag column, Code | Subject name | Units header, codes wrap only at "/" */
-.builder-code-part { white-space: nowrap; }
+/* Subject table: Code | Subject name | Units. A code never wraps; a long one ends in "…" and its title shows it whole. */
+.builder-code { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.builder-subjects td.builder-subjects__code { white-space: nowrap; }
+.builder-subjects td.builder-subjects__title { overflow-wrap: break-word; }
+
+/* Plan tab: one block per year level (name left, the year's subjects and units right); 1st | 2nd Semester side by side from
+   1100px (stacked below); any other term (Summer, Midyear, 3rd Term ...) full width under the pair. */
+.builder-year { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.builder-year + .builder-year { margin-top: 10px; }
+.builder-year__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; padding: 0 2px; }
+.builder-year__head h3 { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.35; color: var(--csms-text, #1f2937); }
+.builder-year__count { font-size: 14px; color: var(--csms-text-secondary, #374151); font-variant-numeric: tabular-nums; }
+.builder-year__pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.builder-term .csms-table-scroll { overflow-x: hidden; }
+.builder-term__empty { margin: 0; padding: 14px; font-size: 14px; color: var(--csms-text-muted, #5b6478); }
+.builder-term__nomatch { border-top: 1px solid var(--csms-border, #dfe4ee); }
+.builder-term__empty[hidden] { display: none; }
+.builder-term--empty { border-style: dashed; }
+.builder-term--empty > header { background: transparent; }
+@media (min-width: 1100px) {
+  .builder-year__pair { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  /* Half-width cards: a narrower code column, units and actions kept compact; the subject name takes the rest and wraps. */
+  .builder-year__pair .builder-subjects th.builder-subjects__code, .builder-year__pair .builder-subjects td.builder-subjects__code { width: 7.5rem; padding-right: 6px; }
+  .builder-year__pair .builder-subjects th.builder-subjects__units, .builder-year__pair .builder-subjects td.builder-subjects__units { width: 3.5rem; padding-right: 12px !important; }
+  .builder-year__pair .builder-subjects.is-editing th.builder-subjects__units, .builder-year__pair .builder-subjects.is-editing td.builder-subjects__units { width: 3.25rem; padding-right: 4px !important; }
+  .builder-year__pair .builder-subjects th.builder-subjects__actions, .builder-year__pair .builder-subjects td.builder-subjects__actions { width: 70px; padding-right: 6px !important; }
+}
+/* Any card wide enough (side by side from about 1280px, or stacked) shows whole codes such as "CMO25-IT-NET101" or "CCS1102/CC102". */
+.builder-term { container-type: inline-size; }
+@container (min-width: 460px) {
+  .builder-term .builder-subjects th.builder-subjects__code, .builder-term .builder-subjects td.builder-subjects__code { width: 9.75rem; }
+}
 .builder-conflict-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 1px solid #fdba74; border-radius: 8px; background: #fff; color: #c2410c; cursor: pointer; }
 .builder-conflict-btn:hover { background: #ffedd5; }
 .builder-conflict-btn:focus-visible { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: 1px; }

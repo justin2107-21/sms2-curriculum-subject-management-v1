@@ -268,11 +268,6 @@
         $('builderLinks').innerHTML = parts.join('');
     }
 
-    // A code may wrap only after a slash ("ABC1102/" then "ABC102"), never inside a segment.
-    function codeHtml(code) {
-        return String(code).split('/').map((part, index, all) => '<span class="builder-code-part">' + esc(part) + (index < all.length - 1 ? '/' : '') + '</span>').join('<wbr>');
-    }
-
     function plan() {
         const ws = state.ws;
         const conflicts = conflictMap();
@@ -287,29 +282,51 @@
         const rows = state.placements.map(row => Object.assign({}, row, { year_level: view.yearLabel(row.year_level) }));
         const addTerm = (year, name, label) => canAdd ? '<button type="button" class="builder-term__add" data-add-year="' + esc(year) + '" data-add-semester="' + esc(name) + '" aria-label="Add subject to ' + esc(label) + '" title="Add subject"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>' : '';
         const grouped = view.group(rows);
+        const counted = (count, cents) => count + (count === 1 ? ' subject' : ' subjects') + ' · ' + esc(ui.formatUnits(cents / 100)) + ' units';
+        // The label an empty column uses: the one this version already uses for that column elsewhere, else the Add dialog's default.
+        const slotLabel = { 1: '', 2: '' };
+        grouped.years.forEach(semesters => semesters.forEach((term, name) => { const slot = view.termSlot(name); if (slot && !slotLabel[slot]) slotLabel[slot] = name; }));
+        slotLabel[1] = slotLabel[1] || '1st Semester';
+        slotLabel[2] = slotLabel[2] || '2nd Semester';
+        // One semester card. The year is in the year header; screen readers also hear it in the card title.
+        function termCard(year, yearName, name, term, extraClass) {
+            const label = name || 'Semester not specified';
+            let card = '<article class="csms-term builder-term' + extraClass + '"><header><strong><span class="sr-only">' + esc(yearName) + ' · </span>' + esc(label) + '</strong><span class="csms-term__count">' +
+                (term ? counted(term.rows.length, term.cents) : '') + addTerm(year, name, yearName + ' · ' + label) + '</span></header>';
+            if (!term) return card + '<p class="builder-term__empty">No subjects</p></article>';
+            card += '<div class="csms-table-scroll"><table class="csms-ctable builder-subjects' + (editable ? ' is-editing' : '') + '"><thead><tr><th scope="col" class="builder-subjects__code">Code</th><th scope="col" class="builder-subjects__title">Subject name</th><th scope="col" class="builder-subjects__units">Units</th>' + (editable ? '<th scope="col" class="builder-subjects__actions"><span class="sr-only">Actions</span></th>' : '') + '</tr></thead><tbody>';
+            term.rows.forEach(function (row) {
+                const problems = conflicts && conflicts.get(String(row.subject_id));
+                const required = Number(row.is_required) === 1;
+                card += '<tr data-search="' + esc((row.subject_code + ' ' + row.subject_title).toLowerCase()) + '"' + (problems ? ' class="has-conflict"' : '') + '>' +
+                    '<td class="builder-subjects__code csms-code-cell"><span class="builder-code" title="' + esc(row.subject_code) + '">' + esc(row.subject_code) + '</span></td>' +
+                    '<td class="builder-subjects__title"><div class="builder-title-wrap"><span class="builder-title-text">' + esc(row.subject_title) + (required ? '' : ' <span class="placement-indicator placement-optional">Optional</span>') + '</span>' +
+                    (problems ? '<button type="button" class="builder-conflict-btn" data-conflict="' + Number(row.subject_id) + '" aria-label="View conflict for ' + esc(row.subject_code) + '" title="View conflict"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></button>' : '') + '</div></td>' +
+                    '<td class="builder-subjects__units">' + esc(ui.formatUnits(row.units)) + '</td>' + (editable ? '<td class="builder-subjects__actions"><button type="button" class="builder-row-btn" data-edit="' + Number(row.id) + '" aria-haspopup="dialog" aria-label="Edit placement" title="Edit placement"><i class="fa-solid fa-pen" aria-hidden="true"></i></button><button type="button" class="builder-row-btn builder-row-btn--remove" data-remove="' + Number(row.id) + '" aria-label="Remove ' + esc(row.subject_code) + '" title="Remove"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></td>' : '') + '</tr>';
+            });
+            return card + '</tbody></table></div><p class="builder-term__empty builder-term__nomatch" hidden>No matching subjects</p></article>';
+        }
+        // Every version, one path: a block per year level; 1st and 2nd Semester side by side (both columns always, so the pairs
+        // line up year to year); any other term (Summer, Midyear, 3rd Term ...) full width below the pair, with its stored label.
         let html = '';
         grouped.years.forEach(function (semesters, year) {
-            let yearCents = 0;
-            semesters.forEach(term => { yearCents += term.cents; });
-            const yearName = year || 'Year level not specified';
-            // A year total adds something only when the year has two or more groups; it then sits in the first group's header.
-            let yearTotal = semesters.size > 1 ? ' · ' + yearName + ' total: ' + ui.formatUnits(yearCents / 100) + ' units' : '';
+            let yearCents = 0, yearCount = 0;
+            const pair = { 1: null, 2: null }, others = [];
             semesters.forEach(function (term, name) {
-                const count = term.rows.length;
-                html += '<article class="csms-term builder-term"><header><strong>' + esc(yearName) + ' · ' + esc(name || 'Semester not specified') + '</strong><span class="csms-term__count">' + count + (count === 1 ? ' subject' : ' subjects') + ' · ' + esc(ui.formatUnits(term.cents / 100)) + ' units' + esc(yearTotal) + addTerm(year, name, yearName + ' · ' + (name || 'Semester not specified')) + '</span></header>' +
-                    '<div class="csms-table-scroll"><table class="csms-ctable builder-subjects' + (editable ? ' is-editing' : '') + '"><thead><tr><th scope="col" class="builder-subjects__code">Code</th><th scope="col" class="builder-subjects__title">Subject name</th><th scope="col" class="builder-subjects__units">Units</th>' + (editable ? '<th scope="col" class="builder-subjects__actions"><span class="sr-only">Actions</span></th>' : '') + '</tr></thead><tbody>';
-                term.rows.forEach(function (row) {
-                    const problems = conflicts && conflicts.get(String(row.subject_id));
-                    const required = Number(row.is_required) === 1;
-                    html += '<tr data-search="' + esc((row.subject_code + ' ' + row.subject_title).toLowerCase()) + '"' + (problems ? ' class="has-conflict"' : '') + '>' +
-                        '<td class="builder-subjects__code csms-code-cell">' + codeHtml(row.subject_code) + '</td>' +
-                        '<td class="builder-subjects__title"><div class="builder-title-wrap"><span class="builder-title-text">' + esc(row.subject_title) + (required ? '' : ' <span class="placement-indicator placement-optional">Optional</span>') + '</span>' +
-                        (problems ? '<button type="button" class="builder-conflict-btn" data-conflict="' + Number(row.subject_id) + '" aria-label="View conflict for ' + esc(row.subject_code) + '" title="View conflict"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></button>' : '') + '</div></td>' +
-                        '<td class="builder-subjects__units">' + esc(ui.formatUnits(row.units)) + '</td>' + (editable ? '<td class="builder-subjects__actions"><button type="button" class="builder-row-btn" data-edit="' + Number(row.id) + '" aria-haspopup="dialog" aria-label="Edit placement" title="Edit placement"><i class="fa-solid fa-pen" aria-hidden="true"></i></button><button type="button" class="builder-row-btn builder-row-btn--remove" data-remove="' + Number(row.id) + '" aria-label="Remove ' + esc(row.subject_code) + '" title="Remove"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></td>' : '') + '</tr>';
-                });
-                html += '</tbody></table></div></article>';
-                yearTotal = '';
+                yearCents += term.cents; yearCount += term.rows.length;
+                const slot = view.termSlot(name);
+                if (slot && !pair[slot]) pair[slot] = [name, term];
+                else others.push([name, term]);   // a second label for the same column (e.g. "Sem 1" next to "1st Semester") is not merged
             });
+            const yearName = year || 'Year level not specified';
+            html += '<section class="builder-year" aria-label="' + esc(yearName) + '"><header class="builder-year__head"><h3>' + esc(yearName) + '</h3><span class="builder-year__count">' + counted(yearCount, yearCents) + '</span></header>';
+            if (pair[1] || pair[2]) {
+                html += '<div class="builder-year__pair">' + [1, 2].map(slot => pair[slot]
+                    ? termCard(year, yearName, pair[slot][0], pair[slot][1], '')
+                    : termCard(year, yearName, slotLabel[slot], null, ' builder-term--empty')).join('') + '</div>';
+            }
+            others.forEach(([name, term]) => { html += termCard(year, yearName, name, term, ' builder-term--wide'); });
+            html += '</section>';
         });
         $('builderPlan').innerHTML = html + '<p class="builder-total">Total ' + esc(ui.formatUnits(grouped.cents / 100)) + ' units · ' + grouped.count + ' subjects</p>';
         clearPlanResults();
@@ -325,6 +342,7 @@
         planMatchIndex = -1;
         planSearchActive = false;
         $('builderPlan').querySelectorAll('tr[data-search]').forEach(row => row.classList.remove('is-match', 'is-dimmed', 'is-current-match'));
+        $('builderPlan').querySelectorAll('.builder-term__nomatch').forEach(note => { note.hidden = true; });
         $('builderPlanSearchStatus').textContent = '';
     }
     function showPlanMatch(index) {
@@ -345,6 +363,11 @@
             if (hit) planMatches.push(row);
             row.classList.toggle('is-match', hit);
             row.classList.toggle('is-dimmed', !hit);
+        });
+        // A semester (in either column) with no match says so under its rows.
+        $('builderPlan').querySelectorAll('.builder-term').forEach(function (card) {
+            const note = card.querySelector('.builder-term__nomatch');
+            if (note) note.hidden = Boolean(card.querySelector('tr.is-match'));
         });
         if (planMatches.length) showPlanMatch(0);
         else $('builderPlanSearchStatus').textContent = 'No matches';
