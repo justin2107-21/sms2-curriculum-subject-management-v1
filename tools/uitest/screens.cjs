@@ -1116,6 +1116,102 @@ async function main() {
       }
     }
 
+    if (arg('probe', '') === 'subjects') {
+      // Subjects overview: one search box (real typing, 300 ms debounce), the Academic Programs level tabs with pills, no header
+      // New subject (it sits in the opened program and the unplaced list). Read-only: nothing is created or changed.
+      report.subjectsProbe = {};
+      const page = `${base}/modules/curriculum/pages/subjects.php`;
+      const key = async (k, code, vk, text) => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: code || k, windowsVirtualKeyCode: vk, text: type === 'keyDown' ? text : undefined }); };
+      const facts = () => evaluate(`(() => {
+        const vis = e => !!e && !e.closest('[hidden]') && e.getClientRects().length > 0;
+        const tabs = [...document.querySelectorAll('#cardLevel [data-program-tab]')].map(b => ({ text: b.innerText.replace(/\\s+/g, ' ').trim(), pressed: b.getAttribute('aria-pressed') }));
+        const cards = [...document.querySelectorAll('#cardGroups .csms-program-card')].filter(vis).map(c => (c.querySelector('.csms-program-card__code') || c.querySelector('.csms-program-card__name')).textContent.trim());
+        const hits = [...document.querySelectorAll('#subjectMatchesList .subject-hit')].filter(vis).map(h => h.innerText.replace(/\\s+/g, ' ').trim());
+        const empty = document.getElementById('cardNoMatch');
+        return { url: location.search, value: document.getElementById('subjectFind').value, placeholder: document.getElementById('subjectFind').placeholder, tabs, group: document.getElementById('cardLevel').getAttribute('role') + '|' + document.getElementById('cardLevel').getAttribute('aria-label'),
+          cards, hits, matchesHead: vis(document.getElementById('subjectMatchesHead')) ? document.getElementById('subjectMatchesHead').innerText.replace(/\\s+/g, ' ') : null,
+          empty: vis(empty) ? empty.innerText.replace(/\\s+/g, ' ').trim() : null, status: document.getElementById('cardStatus').textContent,
+          headerNew: !!document.querySelector('.mapping-workspace-header #newSubjectButton'), newVisible: vis(document.getElementById('newSubjectButton')),
+          oldControls: ['cardFilter', 'cardFilterWrap', 'cardCount', 'findResults'].filter(id => document.getElementById(id)),
+          overflow: document.documentElement.scrollWidth > innerWidth, contentOverflow: (() => { const c = document.querySelector('main.content'); return c ? c.scrollWidth - c.clientWidth : 0; })() };
+      })()`);
+      const typeSearch = async q => {
+        await evaluate(`(() => { const i = document.getElementById('subjectFind'); i.focus(); i.select(); return true; })()`);
+        await key('Backspace', 'Backspace', 8);
+        if (q) await send('Input.insertText', { text: q });
+        await sleep(1600);
+      };
+      const tab = async level => { await evaluate(`document.querySelector('#cardLevel [data-program-tab="${level}"]').click(); true`); await sleep(1100); };
+      const tabStyles = () => evaluate(`(() => { const cs = (e, p) => e ? Object.fromEntries(p.map(k => [k, getComputedStyle(e)[k]])) : null; const g = document.querySelector('.program-tabs'); const on = g.querySelector('.program-tab[aria-pressed="true"]'), off = g.querySelector('.program-tab[aria-pressed="false"]');
+        const P = ['fontSize', 'fontWeight', 'fontFamily', 'height', 'paddingTop', 'paddingLeft', 'borderRadius', 'backgroundColor', 'color', 'boxShadow', 'gap'];
+        return { group: cs(g, ['backgroundColor', 'padding', 'borderRadius', 'gap', 'display']), on: cs(on, P), off: cs(off, P), pill: cs(on.querySelector('.program-tab__count'), ['fontSize', 'fontWeight', 'paddingLeft', 'borderRadius', 'backgroundColor', 'color', 'minWidth']), role: g.getAttribute('role'), label: g.getAttribute('aria-label') }; })()`);
+      const crop = async (file, selector) => {
+        const box = await evaluate(`(() => { const e = document.querySelector('${selector}'); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+        await sleep(200);
+        const r = await send('Page.captureScreenshot', { format: 'png', clip: { x: Math.max(0, box.x - 8), y: Math.max(0, box.y - 8), width: box.w + 16, height: box.h + 16, scale: 2 } });
+        fs.writeFileSync(path.join(out, file), Buffer.from(r.data, 'base64'));
+      };
+      for (const width of widths) {
+        issues = [];
+        await setWidth(width);
+        const res = {};
+        await navigate(page);
+        await sleep(2200);
+        res.overview = await facts();
+        await shotView(path.join(out, `${role}-subjects-overview-${width}.png`));
+        res.subjectTabs = await tabStyles();
+        await crop(`${role}-tabs-subjects-${width}.png`, '.program-tabs');
+        for (const level of ['college', 'shs', '']) { await tab(level); res['tab_' + (level || 'all')] = await facts(); if (level) await shotView(path.join(out, `${role}-subjects-tab-${level}-${width}.png`)); }
+        for (const q of ['CC101', 'Computing', 'BSIT', 'Information Technology', 'zzqx']) {
+          await typeSearch(q);
+          const name = q.replace(/\W+/g, '');
+          res['q_' + name] = await facts();
+          await shotView(path.join(out, `${role}-subjects-q-${name}-${width}.png`));
+          if (q === 'Computing' || q === 'BSIT') {
+            for (const level of ['college', 'shs']) { await tab(level); res['q_' + name + '_' + level] = await facts(); await shotView(path.join(out, `${role}-subjects-q-${name}-${level}-${width}.png`)); }
+            await tab('');
+          }
+        }
+        // Escape clears and restores the normal overview; then the same through an emptied box.
+        await evaluate(`document.getElementById('subjectFind').focus(); true`);
+        await key('Escape', 'Escape', 27);
+        await sleep(1600);
+        res.afterEscape = await facts();
+        await typeSearch('BSIT'); await typeSearch('');
+        res.afterClear = await facts();
+        // Keyboard: Tab from the search box reaches the first tab; Enter and Space press a tab.
+        await evaluate(`document.getElementById('subjectFind').focus(); true`);
+        await key('Tab', 'Tab', 9);
+        res.tabFromSearch = await evaluate(`document.activeElement.innerText.replace(/\\s+/g, ' ').trim()`);
+        await key('Tab', 'Tab', 9);
+        await key('Enter', 'Enter', 13, '\r');
+        await sleep(1100);
+        res.enterOnCollege = (await facts()).tabs;
+        await key('Tab', 'Tab', 9);
+        await key(' ', 'Space', 32, ' ');
+        await sleep(1100);
+        res.spaceOnShs = (await facts()).tabs;
+        // Opened program and the unplaced list: New subject is there.
+        await navigate(page + '?program_id=109');
+        await sleep(4500);
+        res.program = await facts();
+        await shotView(path.join(out, `${role}-subjects-program-${width}.png`));
+        await navigate(page + '?view=unplaced');
+        await sleep(2000);
+        res.unplaced = await facts();
+        await shotView(path.join(out, `${role}-subjects-unplaced-${width}.png`));
+        // Academic Programs, for the side-by-side tab comparison.
+        await navigate(`${base}/modules/curriculum/pages/academic_programs.php`);
+        await sleep(1800);
+        res.programTabs = await tabStyles();
+        res.programTabTexts = await evaluate(`[...document.querySelectorAll('[data-program-tab]')].map(b => b.innerText.replace(/\\s+/g, ' ').trim())`);
+        await crop(`${role}-tabs-academic-programs-${width}.png`, '.program-tabs');
+        await shotView(path.join(out, `${role}-academic-programs-${width}.png`));
+        res.issues = issues.slice();
+        report.subjectsProbe[width] = res;
+      }
+    }
+
     if (arg('probe', '') === 'ctxlayout') {
       // Phase 1 geometry of the context picker on each page: field boxes, label and separator styles, gaps.
       report.ctxLayout = {};

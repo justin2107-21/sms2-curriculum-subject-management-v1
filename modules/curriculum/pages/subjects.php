@@ -59,26 +59,25 @@ require __DIR__ . '/../../../shared/sidebar.php';
         data-can-browse="<?= $canBrowse ? '1' : '0' ?>" data-can-export="<?= $canExport ? '1' : '0' ?>" data-open-subject="<?= $e(filter_var($_GET['subject_id'] ?? '', FILTER_VALIDATE_INT) ?: '') ?>"<?= $view === 'program' && $requestedProgramId !== '' ? ' data-ctx-page-fill' : '' ?>>
     <div class="mapping-workspace-header">
       <div><h1 class="page-title">Subjects</h1><p class="page-subtitle">Master list of subjects used across curricula.</p></div>
-      <?php if ($canCreate): ?><button type="button" class="primary-action-button" id="newSubjectButton"><i class="fa-solid fa-plus" aria-hidden="true"></i> New subject</button><?php endif; ?>
+      <?php // New subject lives inside an opened program and the unplaced list; here only for a role that cannot open either (then it is the only way). ?>
+      <?php if ($canCreate && !$canBrowse): ?><button type="button" class="primary-action-button" id="newSubjectButton"><i class="fa-solid fa-plus" aria-hidden="true"></i> New subject</button><?php endif; ?>
       <?php if (!$canCreate && !$canUpdate): ?><span class="csms-chip csms-chip--draft">View only</span><?php endif; ?>
     </div>
 
     <section class="mapping-workspace-shell">
       <div class="subject-toolbar">
-        <div class="subject-find">
-          <label class="sr-only" for="subjectFind">Find a subject by code or title</label>
+        <div class="subject-find" role="search">
+          <label class="sr-only" for="subjectFind">Search subjects, programs or strands</label>
           <i class="fa-solid fa-magnifying-glass subject-find__icon" aria-hidden="true"></i>
-          <input type="search" id="subjectFind" class="subject-find__input" maxlength="100" placeholder="Find a subject by code or title" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="findResults" aria-autocomplete="list"/>
-          <div class="subject-find__panel" id="findResults" role="listbox" aria-label="Matching subjects" hidden></div>
+          <input type="search" id="subjectFind" class="subject-find__input" maxlength="100" placeholder="Search subjects, programs or strands" autocomplete="off" aria-controls="viewCards"/>
         </div>
         <div class="subject-toolbar__cards" id="cardTools">
-          <div class="program-tabs" id="cardLevel" role="group" aria-label="Program level">
-            <button type="button" class="program-tab" data-level="all" aria-pressed="true">All</button>
-            <button type="button" class="program-tab" data-level="college" aria-pressed="false">College programs</button>
-            <button type="button" class="program-tab" data-level="shs" aria-pressed="false">SHS strands</button>
+          <span class="sr-only" id="cardStatus" aria-live="polite"></span>
+          <div class="program-tabs" id="cardLevel" role="group" aria-label="Level">
+            <?php foreach (['' => 'All', 'college' => 'College', 'shs' => 'Senior High'] as $tabValue => $tabLabel): ?>
+            <button type="button" class="program-tab" data-program-tab="<?= $tabValue ?>" aria-pressed="<?= $tabValue === '' ? 'true' : 'false' ?>"><?= $tabLabel ?> <span class="program-tab__count" data-program-count="<?= $tabValue ?>" hidden></span></button>
+            <?php endforeach; ?>
           </div>
-          <label class="csms-search" id="cardFilterWrap" hidden><span class="sr-only">Filter programs</span><input type="search" id="cardFilter" maxlength="100" placeholder="Filter programs"/></label>
-          <span class="subject-toolbar__count" id="cardCount" role="status"></span>
         </div>
       </div>
 
@@ -96,7 +95,10 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <?php if ($key !== 'version'): ?><span class="mapping-context-separator" aria-hidden="true"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></span><?php endif; ?>
         <?php endforeach; ?>
       </section>
-      <?php if ($canExport): ?><a class="button-muted subject-drill__export" id="programExport" href="curriculum_export.php" hidden><i class="fa-solid fa-download" aria-hidden="true"></i> Export</a><?php endif; ?>
+      <?php if ($canExport || $canCreate): ?><div class="subject-drill__actions">
+        <?php if ($canExport): ?><a class="button-muted" id="programExport" href="curriculum_export.php" hidden><i class="fa-solid fa-download" aria-hidden="true"></i> Export</a><?php endif; ?>
+        <?php if ($canCreate): ?><button type="button" class="primary-action-button" id="newSubjectButton"><i class="fa-solid fa-plus" aria-hidden="true"></i> New subject</button><?php endif; ?>
+      </div><?php endif; ?>
       </div>
       <?php endif; ?>
 
@@ -105,12 +107,17 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <div id="viewCards" data-panel="cards" hidden>
           <div class="csms-program-grid" id="cardLoading" aria-busy="true" aria-label="Loading programs"></div>
           <div class="csms-empty" id="cardError" role="alert" hidden><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><strong>Programs could not be loaded</strong><span id="cardErrorText"></span><button type="button" class="button-muted" id="cardRetry">Retry</button></div>
-          <div class="csms-empty" id="cardNoMatch" role="status" hidden><i class="fa-solid fa-filter" aria-hidden="true"></i><strong>No programs match this filter</strong><span>Change the filter or the level.</span><button type="button" class="button-muted" id="cardClear">Clear filter</button></div>
+          <div class="csms-empty" id="cardNoMatch" role="status" hidden><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><strong id="cardNoMatchText"></strong><button type="button" class="button-muted" id="cardClear">Clear search</button></div>
           <div class="subject-card-groups" id="cardGroups" hidden>
             <section data-group="college" aria-labelledby="cardHeadCollege"><h2 class="csms-program-group__head" id="cardHeadCollege">College degree programs <span class="csms-chip csms-chip--type" id="cardCountCollege"></span></h2><div class="csms-program-grid" id="cardGridCollege"></div><p class="csms-program-group__empty" id="cardEmptyCollege" hidden>No college degree programs recorded yet.</p></section>
             <section data-group="shs" aria-labelledby="cardHeadShs"><h2 class="csms-program-group__head" id="cardHeadShs">SHS strands <span class="csms-chip csms-chip--type" id="cardCountShs"></span></h2><div class="csms-program-grid" id="cardGridShs"></div><p class="csms-program-group__empty" id="cardEmptyShs" hidden>No SHS strands recorded yet.</p></section>
             <section id="unplacedSection" hidden aria-label="Subjects not placed in any curriculum"><div class="csms-program-grid" id="unplacedGrid"></div></section>
           </div>
+          <section class="subject-matches" id="subjectMatches" aria-labelledby="subjectMatchesHead" hidden>
+            <h2 class="csms-program-group__head" id="subjectMatchesHead">Matching subjects <span class="csms-chip csms-chip--type" id="subjectMatchesCount"></span></h2>
+            <p class="subject-find__note" id="subjectMatchesNote" hidden></p>
+            <ul class="subject-matches__list" id="subjectMatchesList"></ul>
+          </section>
         </div>
 
         <!-- Subjects of one curriculum version -->

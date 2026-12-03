@@ -39,10 +39,10 @@
 .subject-year-group__title { margin: 0 0 8px; font-size: 16px; font-weight: 700; color: var(--csms-text, #1f2937); }
 .subject-title-cell { max-width: 32rem; overflow-wrap: anywhere; }
 
-/* One row: the search box (capped width), the level control directly beside it, the record count at the far right. It wraps below 1024px. */
+/* One row: the search box (capped width) and the level tabs directly beside it (the shared .program-tabs of Academic Programs). It wraps below 1024px. */
 .subject-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 20px 0 0; }
 .subject-toolbar ~ .mapping-workspace-panel { margin-top: 12px; }
-/* Opened program (or the unplaced list): no search box; back button, context bar and Export share the top of the page. */
+/* Opened program (or the unplaced list): no search box; back button, context bar, Export and New subject share the top of the page. */
 #subjectWorkspace[data-view="program"] .subject-toolbar, #subjectWorkspace[data-view="unplaced"] .subject-toolbar { display: none; }
 #subjectWorkspace[data-view="cards"] .subject-drill { display: none; }
 .subject-drill { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; margin: 12px 0 0; }
@@ -52,24 +52,19 @@
 /* The bar takes the full row in view and in edit mode alike (no width that depends on the mode), as on every other page. */
 /* Opened program: the filters and tables start 23px higher (the bar was lifted 20px, which left an empty band). */
 #subjectWorkspace[data-view="program"] .subject-drill { margin-bottom: -23px; }
-.subject-drill__export { grid-column: 2; grid-row: 1; white-space: nowrap; position: relative; z-index: 1; } /* above the lifted context bar, so its box never covers Export */
+.subject-drill__actions { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: 8px; position: relative; z-index: 1; } /* Export and New subject, above the lifted context bar so its box never covers them */
+.subject-drill__actions > * { white-space: nowrap; }
+#subjectWorkspace[data-view="unplaced"] .subject-drill__actions { top: -20px; } /* level with "All programs" (no context bar in this view) */
 .subject-toolbar__cards { display: contents; }
-.subject-toolbar__count { margin-left: auto; font-size: 14px; color: #475569; white-space: nowrap; }
-.subject-toolbar .csms-search { display: block; flex: 0 1 11rem; min-width: 8rem; }
-.subject-toolbar .csms-search input { box-sizing: border-box; width: 100%; height: 40px; padding: 0 36px 0 12px; font: inherit; font-size: 14px; color: var(--csms-text, #1f2937); background: #fff; border: 1px solid var(--csms-border-strong, #cbd5e1); border-radius: 8px; }
-.subject-toolbar .csms-search input:focus-visible { outline: 2px solid #2163c5; outline-offset: 1px; }
-/* From 1024px the row stays on one line (the search box gives way down to 240px) unless the optional program filter is showing. */
-@media (min-width: 1024px) { .subject-toolbar:has(#cardFilterWrap[hidden]) { flex-wrap: nowrap; } }
-@media (max-width: 1023px) { .subject-find { flex: 1 1 100%; max-width: 520px; } .subject-toolbar__count { margin-left: 0; } }
+@media (min-width: 1024px) { .subject-toolbar { flex-wrap: nowrap; } }
+@media (max-width: 1023px) { .subject-find { flex: 1 1 100%; max-width: 520px; } }
 .subject-find { position: relative; flex: 0 1 520px; min-width: 240px; }
 .subject-find__icon { position: absolute; left: 16px; top: 16px; font-size: 16px; color: #475569; pointer-events: none; }
 .subject-master-content .subject-find__input { width: 100%; box-sizing: border-box; height: 48px; min-height: 48px; padding: 0 16px 0 44px; font: inherit; font-size: 15px; color: var(--csms-text, #1f2937); background: #fff; border: 1px solid var(--csms-border-strong, #cbd5e1); border-radius: 12px; box-shadow: var(--csms-shadow-sm, 0 1px 3px rgba(15, 23, 42, .06)); }
 .subject-master-content .subject-find__input:focus-visible { outline: 2px solid #2163c5; outline-offset: 2px; border-color: #2163c5; }
-.subject-find__panel { position: absolute; z-index: 50; left: 0; right: 0; top: calc(100% + 6px); max-height: 60vh; overflow: auto; padding: 6px; background: #fff; border: 1px solid var(--csms-border, #dfe4ee); border-radius: 12px; box-shadow: 0 12px 28px rgba(15, 23, 42, .14); }
 .subject-find__note { margin: 0; padding: 12px; font-size: 14px; color: #475569; }
-.subject-find__note--top { position: sticky; top: -6px; z-index: 1; margin: -6px -6px 4px; border-bottom: 1px solid var(--csms-border, #dfe4ee); border-radius: 12px 12px 0 0; background: #f6f7fb; }
-.subject-hit { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; padding: 10px 12px; border: 0; border-radius: 8px; background: none; font: inherit; text-align: left; cursor: pointer; color: inherit; }
-.subject-hit:hover, .subject-hit.is-active { background: #eef3fc; }
+.subject-hit { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; padding: 10px 12px; border: 0; border-radius: 8px; background: none; font: inherit; text-align: left; cursor: pointer; color: inherit; text-decoration: none; box-sizing: border-box; }
+.subject-hit:hover { background: #eef3fc; }
 .subject-hit:focus-visible { outline: 2px solid #2163c5; outline-offset: -2px; }
 .subject-hit__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .subject-hit__code { color: #2163c5; font-size: 15px; }
@@ -116,3 +111,9 @@
 .subject-year-group .csms-ctable th:nth-child(6) { width: 12%; }
 .subject-drill + .mapping-workspace-panel { margin-top: 0; }
 #viewProgram .csms-filter-row { margin-top: 0; }
+
+/* Matching subjects while searching: below the program cards, the same row style the old result panel used. */
+.subject-matches { margin-top: 26px; }
+.subject-card-groups[hidden] + .subject-matches, #cardLoading:not([hidden]) ~ .subject-matches { margin-top: 0; }
+.subject-matches__list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.subject-matches .subject-find__note { padding: 4px 0 8px; }

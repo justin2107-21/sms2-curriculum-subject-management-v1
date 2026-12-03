@@ -14,14 +14,14 @@
     const api = root.dataset.subjectApi;
     const canCreate = root.dataset.canCreate === '1', canUpdate = root.dataset.canUpdate === '1', canPlace = root.dataset.canPlace === '1';
     const canBrowse = root.dataset.canBrowse === '1', canExport = root.dataset.canExport === '1';
-    const SEARCH_MIN = 2, FIND_MAX = 20, CARD_FILTER_MIN_CARDS = 12;
+    const SEARCH_MIN = 2, FIND_MAX = 20;
     const PER_PAGE = ['10', '20', '50', '100'];
     const SORTS = ['code', 'title', 'units', 'status'];
     const VIEWS = ['cards', 'program', 'unplaced'];
     const state = { view: VIEWS.includes(root.dataset.view) && (root.dataset.view === 'cards' || canBrowse) ? root.dataset.view : 'cards', dialog: null, programs: new Map(), ctx: [null, null, null], programTicket: 0 };
     const list = { page: 1, sort: '', direction: 'asc', request: 0, records: new Map(), loaded: false };
     const placements = { rows: [], totals: null, loaded: false };
-    const cards = { level: 'all', request: 0, loaded: false, total: 0 };
+    const cards = { level: 'all', request: 0, loaded: false, status: '', payload: null };
 
     // ---------- small helpers ----------
     const num = value => ui.formatUnits(value);
@@ -61,7 +61,7 @@
     }
     const unplacedExtra = () => ({ q: $('subjectSearch').value.trim(), status: $('subjectStatus').value, sort: list.sort, dir: list.direction, per_page: $('subjectPerPage').value, page: list.page });
     const programExtra = () => ({ pq: $('programSearch2').value.trim(), year: $('programYear').value, sem: $('programSemester').value, pst: $('programStatus').value });
-    const cardExtra = () => ({ cf: $('cardFilter').value.trim(), lvl: cards.level === 'all' ? '' : cards.level });
+    const cardExtra = () => ({ cf: $('subjectFind').value.trim(), lvl: cards.level === 'all' ? '' : cards.level });
     function writeCurrent(push) { writeUrl(state.view === 'unplaced' ? unplacedExtra() : state.view === 'program' ? programExtra() : cardExtra(), push); }
     function readUrl() {
         const p = new URLSearchParams(window.location.search);
@@ -74,7 +74,7 @@
         $('programSearch2').value = p.get('pq') || '';
         state.pendingYear = p.get('year') || ''; state.pendingSemester = p.get('sem') || '';
         $('programStatus').value = ['active', 'inactive'].includes(p.get('pst')) ? p.get('pst') : '';
-        $('cardFilter').value = p.get('cf') || '';
+        $('subjectFind').value = p.get('cf') || '';
         cards.level = ['college', 'shs'].includes(p.get('lvl')) ? p.get('lvl') : 'all';
     }
 
@@ -93,60 +93,68 @@
         if ($('programBackRow')) $('programBackRow').hidden = !(table || view === 'unplaced');
         if (!table) window.CSMSContextLoading?.pickerHidden();
         writeCurrent(push);
-        if (view === 'unplaced') loadList(); else if (table) loadPlacements(); else loadCards();
+        if (view === 'unplaced') loadList(); else if (table) loadPlacements(); else { loadCards(); loadMatches(); }
     }
 
-    // ---------- global search: a capped result panel (at most 20 subjects) ----------
-    const find = { request: 0, items: [], active: -1 };
-    const findInput = $('subjectFind'), findPanel = $('findResults');
-    function closeFind() { findPanel.hidden = true; findInput.setAttribute('aria-expanded', 'false'); find.active = -1; findInput.removeAttribute('aria-activedescendant'); }
-    function findRow(row, index) {
+    // ---------- one search box: filters the program and strand cards and lists matching subjects (at most 20) ----------
+    // Two requests per search, each with its own ticket: program_cards (code or name) and the subject list (code or title).
+    // The empty state shows only when both have answered and neither matched.
+    const findInput = $('subjectFind');
+    const matches = { request: 0, q: '', items: null, total: 0, error: null };
+    const searchQuery = () => { const q = findInput.value.trim(); return q.length >= SEARCH_MIN ? q : ''; };
+    function usedText(row) {
+        const programs = Array.isArray(row.program_context) ? row.program_context : [];
+        if (programs.length) return 'Used in ' + programs.join(', ');
         const usage = row.usage_count === null || row.usage_count === undefined ? null : Number(row.usage_count);
-        const programs = Array.isArray(row.program_context) && row.program_context.length ? ' · ' + row.program_context.join(', ') : '';
-        const used = usage === null ? '' : usage === 0 ? 'Not placed in any curriculum' : 'Used in ' + usage + (usage === 1 ? ' version' : ' versions') + programs;
-        return '<button type="button" class="subject-hit" role="option" id="findOption' + index + '" data-id="' + Number(row.id) + '" aria-selected="false">' +
-            '<span class="subject-hit__main"><strong class="subject-hit__code">' + esc(row.subject_code) + '</strong><span class="subject-hit__title">' + esc(row.subject_title) + '</span></span>' +
-            '<span class="subject-hit__meta"><span class="subject-hit__units">' + esc(num(row.units)) + ' units</span>' + statusChip(row.status) + (used ? '<span class="subject-hit__used">' + esc(used) + '</span>' : '') + '</span></button>';
+        return usage === null ? '' : usage === 0 ? 'Not placed in any curriculum' : 'Used in ' + usage + (usage === 1 ? ' version' : ' versions');
     }
-    async function runFind() {
-        const q = findInput.value.trim();
-        if (q.length < SEARCH_MIN) { closeFind(); return; }
-        const ticket = ++find.request;
-        findPanel.hidden = false; findInput.setAttribute('aria-expanded', 'true');
-        findPanel.innerHTML = '<p class="subject-find__note" role="status">Searching…</p>';
+    function matchRow(row) {
+        const used = usedText(row);
+        return '<li><a class="subject-hit" href="subjects.php?subject_id=' + Number(row.id) + '" data-id="' + Number(row.id) + '" aria-haspopup="dialog">' +
+            '<span class="subject-hit__main"><strong class="subject-hit__code">' + esc(row.subject_code) + '</strong><span class="subject-hit__title">' + esc(row.subject_title) + '</span></span>' +
+            '<span class="subject-hit__meta"><span class="subject-hit__units">' + esc(num(row.units)) + ' units</span>' + statusChip(row.status) + (used ? '<span class="subject-hit__used">' + esc(used) + '</span>' : '') + '</span></a></li>';
+    }
+    function renderMatches() {
+        const section = $('subjectMatches'), note = $('subjectMatchesNote');
+        const pending = matches.q && matches.items === null && !matches.error;
+        section.hidden = !matches.q || (!pending && !matches.error && !matches.items.length);
+        note.hidden = !(pending || matches.error || matches.total > FIND_MAX);
+        note.setAttribute('role', matches.error ? 'alert' : 'status');
+        note.textContent = pending ? 'Searching subjects…' : matches.error ? 'Subjects could not be searched. ' + matches.error
+            : matches.total > FIND_MAX ? 'Showing the first ' + FIND_MAX + '. Refine your search (' + matches.total + ' matches)' : '';
+        $('subjectMatchesCount').textContent = matches.items && matches.items.length ? String(matches.total) : '';
+        $('subjectMatchesCount').hidden = !(matches.items && matches.items.length);
+        $('subjectMatchesList').innerHTML = (matches.items || []).map(matchRow).join('');
+    }
+    async function loadMatches() {
+        const q = searchQuery();
+        const ticket = ++matches.request;
+        Object.assign(matches, { q, items: null, total: 0, error: null });
+        renderMatches();
+        if (!q) { settleSearch(); return; }
         try {
             const payload = await ui.fetchJson(api, { action: 'list', search: q, per_page: FIND_MAX, page: 1 });
-            if (ticket !== find.request) return;
-            const total = Number(payload.pagination.total_records);
-            find.items = payload.subjects || [];
-            find.active = -1;
-            if (!find.items.length) { findPanel.innerHTML = '<p class="subject-find__note" role="status">No subject matches “' + esc(q) + '”.</p>'; return; }
-            findPanel.innerHTML = (total > FIND_MAX ? '<p class="subject-find__note subject-find__note--top" role="status">Showing the first ' + FIND_MAX + '. Refine your search (' + total + ' matches)</p>' : '') + find.items.map(findRow).join('');
+            if (ticket !== matches.request) return;
+            matches.items = payload.subjects || [];
+            matches.total = Number(payload.pagination.total_records) || matches.items.length;
         } catch (error) {
-            if (ticket !== find.request) return;
-            findPanel.innerHTML = '<p class="subject-find__note" role="alert">The search could not be completed. ' + esc(friendly(error)) + '</p>';
+            if (ticket !== matches.request) return;
+            matches.error = friendly(error);
         }
+        renderMatches();
+        settleSearch();
     }
-    function setActive(index) {
-        const rows = [...findPanel.querySelectorAll('.subject-hit')];
-        if (!rows.length) return;
-        find.active = (index + rows.length) % rows.length;
-        rows.forEach((row, i) => { row.setAttribute('aria-selected', i === find.active ? 'true' : 'false'); row.classList.toggle('is-active', i === find.active); });
-        rows[find.active].scrollIntoView({ block: 'nearest' });
-        findInput.setAttribute('aria-activedescendant', rows[find.active].id);
-    }
-    findInput.addEventListener('input', ui.debounce(() => { if (findInput.value.trim().length === 1) return; runFind(); }, 300));
+    function runSearch() { writeCurrent(false); loadCards(); loadMatches(); }
+    findInput.addEventListener('input', ui.debounce(() => { if (findInput.value.trim().length === 1) return; runSearch(); }, 300));
     findInput.addEventListener('keydown', event => {
-        if (event.key === 'ArrowDown') { event.preventDefault(); if (findPanel.hidden) runFind(); else setActive(find.active + 1); }
-        else if (event.key === 'ArrowUp') { event.preventDefault(); setActive(find.active - 1); }
-        else if (event.key === 'Enter') { const rows = findPanel.querySelectorAll('.subject-hit'); const row = rows[find.active >= 0 ? find.active : 0]; if (row && !findPanel.hidden) { event.preventDefault(); openFromFind(Number(row.dataset.id)); } }
-        else if (event.key === 'Escape') { closeFind(); }
+        if (event.key === 'Enter') { event.preventDefault(); if (findInput.value.trim().length !== 1) runSearch(); }
+        else if (event.key === 'Escape' && findInput.value) { event.preventDefault(); findInput.value = ''; runSearch(); }
     });
-    findInput.addEventListener('focus', () => { if (findInput.value.trim().length >= SEARCH_MIN && findPanel.querySelector('.subject-hit, .subject-find__note')) { findPanel.hidden = false; findInput.setAttribute('aria-expanded', 'true'); } });
-    findPanel.addEventListener('mousedown', event => event.preventDefault());
-    findPanel.addEventListener('click', event => { const row = event.target.closest('.subject-hit'); if (row) openFromFind(Number(row.dataset.id)); });
-    document.addEventListener('click', event => { if (!event.target.closest('.subject-find')) closeFind(); });
-    function openFromFind(id) { closeFind(); openDetails(id); }
+    $('subjectMatchesList').addEventListener('click', event => {
+        const link = event.target.closest('[data-id]');
+        if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
+        event.preventDefault(); openDetails(Number(link.dataset.id));
+    });
 
     // ---------- program and strand cards ----------
     const ICON = { college: 'fa-graduation-cap', shs: 'fa-book-open-reader' };
@@ -200,49 +208,81 @@
         $('cardGroups').hidden = which !== 'list';
         if (which === 'error') $('cardErrorText').textContent = message || '';
     }
+    // Tab counts: the server's group counts, which follow the search and never the level (the same pills as Academic Programs).
+    function renderTabCounts(groups) {
+        const counts = { '': (Number(groups.college) || 0) + (Number(groups.shs) || 0), college: Number(groups.college) || 0, shs: Number(groups.shs) || 0 };
+        document.querySelectorAll('#cardLevel [data-program-count]').forEach(badge => { badge.textContent = String(counts[badge.dataset.programCount]); badge.hidden = false; });
+    }
+    const LEVEL_NOUN = { college: 'College programs', shs: 'Senior High strands' };
+    // After either request of a search answers: one empty state, shown only when the cards and the subject search are both in and nothing matched.
+    function settleSearch() {
+        if (cards.status !== 'ready') return;
+        const q = searchQuery();
+        const groups = cards.payload.groups || {};
+        const allPrograms = (Number(groups.college) || 0) + (Number(groups.shs) || 0);
+        const shown = (cards.payload.programs || []).length;
+        const subjectsIn = !q || matches.items !== null || Boolean(matches.error);
+        const subjects = matches.items ? matches.items.length : 0;
+        let empty = '';
+        if (q && !shown && subjectsIn && !subjects && !matches.error) {
+            empty = allPrograms && cards.level !== 'all' ? 'No ' + LEVEL_NOUN[cards.level] + " match '" + q + "'." : "No subjects, programs or strands match '" + q + "'.";
+        }
+        $('cardNoMatchText').textContent = empty;
+        $('cardClear').dataset.action = allPrograms ? 'all' : 'clear';
+        $('cardClear').textContent = allPrograms ? 'Show all' : 'Clear search';
+        cardStates(empty ? 'nomatch' : 'list');
+        $('cardStatus').textContent = q && subjectsIn ? plural(allPrograms, 'program or strand', 'programs or strands') + ' and ' + plural(matches.items ? matches.total : 0, 'subject') + ' match.' : '';
+    }
     async function loadCards() {
         const ticket = ++cards.request;
-        document.querySelectorAll('#cardLevel [data-level]').forEach(b => b.setAttribute('aria-pressed', b.dataset.level === cards.level ? 'true' : 'false'));
+        document.querySelectorAll('#cardLevel [data-program-tab]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.programTab || 'all') === cards.level)));
         $('cardLoading').innerHTML = skeletonCard().repeat(5);
+        cards.status = 'loading';
         cardStates('loading');
         const params = { action: 'program_cards', page: 1, per_page: 100 };
-        const q = $('cardFilter').value.trim();
-        if (q.length >= SEARCH_MIN) params.search = q;
+        const q = searchQuery();
+        if (q) params.search = q;
         if (cards.level !== 'all') params.level = cards.level;
         try {
             const payload = await ui.fetchJson(api, params);
             if (ticket !== cards.request) return;
             cards.loaded = true;
-            cards.total = Number(payload.pagination.total_records);
+            cards.status = 'ready';
+            cards.payload = payload;
             (payload.programs || []).forEach(p => state.programs.set(String(p.id), { id: p.id, code: p.program_code, name: p.program_name, level: p.level }));
-            $('cardCount').textContent = plural(cards.total, 'program');
-            if (cards.total > 100) $('cardCount').textContent = '100 of ' + cards.total + ' programs';
-            $('cardFilterWrap').hidden = !(cards.total > CARD_FILTER_MIN_CARDS || q.length >= SEARCH_MIN);
+            renderTabCounts(payload.groups || {});
             const unplaced = Number(payload.unplaced_count) || 0;
-            if (!payload.programs.length) { cardStates(q.length >= SEARCH_MIN || cards.level !== 'all' ? 'nomatch' : 'list'); }
-            else cardStates('list');
             ['college', 'shs'].forEach(level => {
                 const rows = (payload.programs || []).filter(p => p.level === level);
                 const section = document.querySelector('#cardGroups [data-group="' + level + '"]');
-                const hiddenByLevel = cards.level !== 'all' && cards.level !== level;
-                section.hidden = hiddenByLevel;
+                // While searching, a group with no match is left out (the one empty state covers "nothing at all").
+                section.hidden = (cards.level !== 'all' && cards.level !== level) || (q !== '' && rows.length === 0);
                 const key = level === 'college' ? 'College' : 'Shs';
                 $('cardGrid' + key).innerHTML = rows.map(cardHtml).join('');
                 $('cardCount' + key).textContent = payload.groups[level];
-                $('cardEmpty' + key).hidden = rows.length !== 0 || q.length >= SEARCH_MIN;
+                $('cardEmpty' + key).hidden = rows.length !== 0 || q !== '';
             });
-            const showUnplaced = unplaced > 0 && cards.level === 'all' && q.length < SEARCH_MIN && canBrowse;
+            const showUnplaced = unplaced > 0 && cards.level === 'all' && !q && canBrowse;
             $('unplacedSection').hidden = !showUnplaced;
             $('unplacedGrid').innerHTML = showUnplaced ? unplacedCardHtml(unplaced) : '';
-            if (q.length >= SEARCH_MIN && !payload.programs.length) cardStates('nomatch');
+            settleSearch();
         } catch (error) {
             if (ticket !== cards.request) return;
+            cards.status = 'error';
             cardStates('error', friendly(error));
         }
     }
-    $('cardFilter').addEventListener('input', ui.debounce(() => { if ($('cardFilter').value.trim().length === 1) return; writeCurrent(false); loadCards(); }, 300));
-    $('cardLevel').addEventListener('click', event => { const b = event.target.closest('[data-level]'); if (!b || b.dataset.level === cards.level) return; cards.level = b.dataset.level; writeCurrent(true); loadCards(); });
-    $('cardClear').addEventListener('click', () => { $('cardFilter').value = ''; cards.level = 'all'; writeCurrent(true); loadCards(); });
+    $('cardLevel').addEventListener('click', event => {
+        const b = event.target.closest('[data-program-tab]');
+        if (!b) return;
+        const level = b.dataset.programTab || 'all';
+        if (level === cards.level) return;
+        cards.level = level; writeCurrent(true); loadCards();
+    });
+    $('cardClear').addEventListener('click', () => {
+        if ($('cardClear').dataset.action === 'all') { cards.level = 'all'; writeCurrent(true); loadCards(); return; }
+        findInput.value = ''; runSearch(); findInput.focus();
+    });
     $('cardRetry').addEventListener('click', loadCards);
 
     // ---------- the unplaced list (paged; the same table, sort and row actions) ----------
@@ -552,7 +592,7 @@
             await ui.postForm(api, data); ui.showToast('Subject activated.', 'success'); await refreshAll();
         } catch (error) { ui.showToast(friendly(error), 'error'); }
     }
-    async function refreshAll() { await Promise.all([state.view === 'unplaced' ? loadList() : null, state.view === 'cards' && cards.loaded ? loadCards() : null, placements.loaded ? loadPlacements() : null].filter(Boolean)); }
+    async function refreshAll() { await Promise.all([state.view === 'unplaced' ? loadList() : null, state.view === 'cards' && cards.loaded ? loadCards() : null, state.view === 'cards' && searchQuery() ? loadMatches() : null, placements.loaded ? loadPlacements() : null].filter(Boolean)); }
 
     function formFields(subject) {
         return '<div class="subject-form-grid">' +
