@@ -29,7 +29,7 @@ $cimfStatus = CIMFConfig::status(CIMFConfig::load());
 <div class="page-title-bar curriculum-title-bar"><div><h1 class="page-title"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Academic Strand/Course Assignment</h1>
 <p class="page-subtitle">Manage subject assignments across academic programs and strands.</p></div>
 <div class="card-header-actions assignment-page-actions">
-<?php if (!$canManageAssignments): ?><span class="csms-chip csms-chip--draft" id="readOnlyBadge">Read-only for your role</span><?php endif; ?>
+<?php require_once __DIR__ . '/../../../shared/ui/access_chip.php'; ?><?= ui_access_chip(['program_assignment.manage']) ?>
 <?php if ($canManageAssignments): ?><button type="button" class="primary-action-button" id="assignButton" disabled><i class="fa-solid fa-plus" aria-hidden="true"></i> Assign Subjects</button>
 <span class="csms-info" id="assignReason"><button type="button" class="csms-info__btn" aria-label="Why Assign is unavailable" aria-describedby="assignReasonTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="assignReasonTip"></span></span><?php endif; ?>
 </div></div>

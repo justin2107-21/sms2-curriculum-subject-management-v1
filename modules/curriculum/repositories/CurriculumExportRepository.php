@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/RepositoryQuery.php';
+require_once __DIR__ . '/../services/OutcomeCoverageStatus.php';
 require_once __DIR__ . '/ComplianceDemo.php';
 
 class CurriculumExportRepository
@@ -94,7 +95,7 @@ class CurriculumExportRepository
                 'inherited_from_mapping_id'=>$row['inherited_from_mapping_id']===null?null:(int)$row['inherited_from_mapping_id']];
         }
         foreach($result as &$outcome){$count=count($outcome['mappings']);$outcome['mapping_count']=$count;
-            $outcome['coverage_status']=$outcome['assessment_state']===null?'not_assessed':($outcome['assessment_state']==='incomplete'?'incomplete':($count>0?'mapped':'unmapped'));}
+            $outcome['coverage_status']=OutcomeCoverageStatus::of($outcome['assessment_state'],$count);}
         unset($outcome);return array_values($result);
     }
 

@@ -17,7 +17,6 @@
   margin: 0 0 24px;
   padding: 28px var(--mapping-page-gutter) 22px;
 }
-.mapping-content:not(.has-mapping-context) #mappingPanelMap > .csms-panel__bar,
 .mapping-content:not(.has-mapping-context) #mappingPanelMap > #mappingMapToolbar { display: none !important; }
 .mapping-context-field { font-size: .75rem; gap: 7px; }
 .mapping-context-field .record-autocomplete input {
@@ -73,11 +72,12 @@
 .mapping-details-modal .modal-body { padding: 20px 24px; }
 .mapping-detail-chips { display: flex; align-items: center; gap: 10px; }
 .mapping-detail-chips > span:first-child { border-radius: 20px; padding: 5px 10px; background: #edf4ff; color: #1d5fc7; font-size: .8rem; font-weight: 650; }
-.mapping-detail-section { font-size: var(--csms-text-xs, .75rem); letter-spacing: .07em; text-transform: uppercase; color: #64748b; margin: 25px 0 8px; }
+/* Same heading and label styles as the other Builder dialogs: dark bold section headings, dark semibold small labels, normal-weight values. */
+.mapping-detail-section { font-size: var(--csms-text-sm, .875rem); font-weight: 700; color: var(--csms-text, #1f2937); margin: 25px 0 8px; }
 .mapping-detail-facts { margin: 0; display: grid; }
 .mapping-detail-facts > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 15px; padding: 11px 0; border-bottom: 1px solid #edf1f6; }
-.mapping-detail-facts dt { color: #64748b; font-size: .8rem; }
-.mapping-detail-facts dd { color: #263b58; margin: 0; font-size: .85rem; font-weight: 600; overflow-wrap: anywhere; }
+.mapping-detail-facts dt { color: var(--csms-text, #1f2937); font-size: var(--csms-text-xs, .75rem); font-weight: 600; }
+.mapping-detail-facts dd { color: var(--csms-text-secondary, #374151); margin: 0; font-size: .85rem; font-weight: 400; overflow-wrap: anywhere; }
 #addMappingModal .modal-dialog, #editMappingModal .modal-dialog, #removeMappingModal .modal-dialog { max-height: 88dvh; overflow-y: auto; }
 .mapping-details-modal .modal-footer { flex-wrap: wrap; }
 .mapping-usage-card { background: #fff; border: 1px solid #dbe3ee; border-radius: 10px; padding: 16px; min-width: 0; }
@@ -173,11 +173,12 @@
 .mapping-details-modal .mapping-detail-section { margin:16px 0 8px; }
 .mapping-detail-facts { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 20px; }
 .mapping-detail-facts > div { grid-template-columns:1fr; gap:3px; padding:6px 0; }
-.mapping-detail-links { display:flex; flex-wrap:wrap; gap:8px 16px; margin-top:12px; font-size:.78rem; }
+.mapping-details-footer { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+.mapping-details-footer > .secondary-action-button { text-decoration:none; }
 #mappingDetailsRequires { font-size:.85rem; line-height:1.5; margin:8px 0; }
 .mapping-workspace-panel[hidden] { display:none !important; }
 @media(max-width:900px) { .mapping-semester-grid { grid-template-columns:1fr; } }
-@media(max-width:500px) { .mapping-detail-facts { grid-template-columns:1fr; } .mapping-details-modal .modal-footer { gap:8px; } }
+@media(max-width:500px) { .mapping-detail-facts { grid-template-columns:1fr; } .mapping-details-footer > * { flex:1 1 calc(50% - 4px); justify-content:center; min-width:0; } }
 /* Academic workspaces use foundation components; only their local layout is scoped here. */
 #mappingPanelOutcomes { min-width:0; }
 #mappingPanelOutcomes .mapping-review-header { flex-wrap:wrap; }
@@ -222,7 +223,6 @@
 /* Curriculum Map tab: one filter row in the Builder's spacing. */
 /* One value for tabs -> toolbar and toolbar -> table, so the two gaps match. */
 #mappingPanelMap.csms-panel { padding-top: 20px; gap: 20px; }
-#mappingPanelMap > .csms-panel__bar[hidden] { display: none; }
 @media (max-width: 600px) {
   .csms-ctable__kind { display: none; }
   .csms-ctable__code { width: 5.5rem; }
@@ -235,7 +235,10 @@
 .map-table thead th { position: sticky; top: 52px; z-index: 3; font-size: 12px; font-weight: 600; color: var(--csms-text-secondary, #374151); background: var(--csms-surface-muted, #f4f6fb); }
 .map-table th.map-table__outcome { text-align: center; min-width: 3.5rem; cursor: help; }
 .map-table th.map-table__outcome:focus-visible { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: -3px; }
-.map-table th.map-table__outcome:is(:hover, :focus)::after { content: attr(data-tip); position: absolute; z-index: 6; top: 100%; left: 0; width: 18rem; max-width: 70vw; padding: 8px 10px; background: #1f2937; color: #fff; border-radius: 8px; font-size: 13px; font-weight: 400; line-height: 1.4; text-align: left; white-space: normal; }
+/* One tooltip for the outcome headers and the outcome status chips: data-tip, on hover and keyboard focus. */
+.outcome-status-tip { position: relative; cursor: help; }
+.outcome-status-tip:focus-visible { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: 2px; }
+:is(.map-table th.map-table__outcome, .outcome-status-tip):is(:hover, :focus)::after { content: attr(data-tip); position: absolute; z-index: 6; top: 100%; left: 0; width: 18rem; max-width: 70vw; padding: 8px 10px; background: #1f2937; color: #fff; border-radius: 8px; font-size: 13px; font-weight: 400; line-height: 1.4; text-align: left; white-space: normal; }
 .map-table .map-table__code { position: sticky; left: 0; z-index: 2; width: 7rem; min-width: 7rem; padding-left: 14px; color: var(--csms-code-blue, #2163c5); }
 .map-table thead .map-table__code { z-index: 4; color: var(--csms-text-secondary, #374151); }
 .map-table .map-table__name { position: sticky; left: 7rem; z-index: 2; min-width: 15rem; max-width: 22rem; box-shadow: 1px 0 0 var(--csms-border, #dfe4ee); }
@@ -289,10 +292,15 @@
 
 /* ---- Graduate Outcomes and Course outcomes tabs ---------------------------------------------------------------------------------------- */
 .mapping-content { padding-bottom: 96px; } /* keeps the floating assistant launcher off the last row */
-.outcome-intro { margin: 0 0 10px; font-size: 14px; line-height: 1.5; color: var(--csms-text-secondary, #374151); }
-.outcome-intro .csms-link { margin: 0 4px; }
+.outcome-source-button { margin-left: auto; }
+.outcome-source-button[hidden] { display: none; }
+.outcome-status-tip::after { margin-top: 4px; width: 16rem; }
+.outcome-status-meanings { margin: 0; display: grid; gap: 6px; font-size: 14px; }
+.outcome-status-meanings > div { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.outcome-status-meanings dd { margin: 0; color: var(--csms-text, #1f2937); }
+.source-details-lead { margin: 0 0 12px; font-size: 14px; line-height: 1.5; color: var(--csms-text, #1f2937); font-weight: 600; }
+.csms-ctable--outcomes .csms-ctable__num { text-align: center; }
 .outcome-toolbar { justify-content: space-between; margin-bottom: 10px; }
-.outcome-toolbar .csms-search { flex: 0 1 18rem; min-width: 12rem; }
 .outcome-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .outcome-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; background: #fff; border: 1px solid var(--csms-border-strong, #cbd5e1); border-radius: 999px; font: inherit; font-size: 14px; font-weight: 600; color: #1f2937; cursor: pointer; }
 .outcome-chip:hover { border-color: #2163c5; }

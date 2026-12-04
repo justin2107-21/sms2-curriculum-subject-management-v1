@@ -9,7 +9,13 @@
     // The CHED sample can never be assessed (it is read-only), so "Not assessed" would read as a task left undone: say what it is instead.
     const SAMPLE_NOT_ASSESSED = 'No assessment data - CHED sample';
     const statusLabel = (state, sample) => sample && state==='not_assessed' ? SAMPLE_NOT_ASSESSED : (labels[state]||state);
+    // What each coverage status means: the chip tooltip in the table and the last section of Source details.
+    const STATUS_MEANING = {mapped:'Linked to subjects and reviewed as complete.', not_assessed:'Linked to subjects, not yet reviewed.', incomplete:'Reviewed: needs more subject links.', unmapped:'No subject is linked to this outcome.'};
     const statusChip = (state, sample) => '<span class="csms-chip '+(chipClass[state]||'csms-chip--draft')+'">'+esc(statusLabel(state, sample))+'</span>';
+    // Table chip: same look, focusable, with the meaning as a hover and focus tooltip (and for screen readers).
+    const statusChipWithTip = (state, sample) => { const tip=STATUS_MEANING[state]; if(!tip)return statusChip(state, sample);
+        return '<span class="csms-chip outcome-status-tip '+(chipClass[state]||'csms-chip--draft')+'" tabindex="0" data-tip="'+esc(tip)+'">'+esc(statusLabel(state, sample))+'<span class="sr-only">: '+esc(tip)+'</span></span>'; };
+    const statusMeanings = () => '<dl class="outcome-status-meanings">'+['mapped','not_assessed','incomplete','unmapped'].map(k=>'<div><dt>'+statusChip(k,false)+'</dt><dd>'+esc(STATUS_MEANING[k])+'</dd></div>').join('')+'</dl>';
     const FILTERS = [['all','All'],['mapped','Mapped'],['incomplete','Incomplete'],['unmapped','Unmapped'],['not_assessed','Not assessed']];
     const badge = (state, label) => ui.statusBadge(state, label);
     const fact = (label, value) => '<div><dt>'+esc(label)+'</dt><dd>'+esc(value || 'Not recorded')+'</dd></div>';
@@ -70,15 +76,25 @@
                 +section('Document Integrity','<dl class="record-detail-grid single-fact-grid"><div><dt>Recorded SHA-256 fingerprint</dt><dd><code>'+esc(first.source_sha256)+'</code></dd></div></dl>')
                 +section('Source Verification and Applicability',facts(fact('Evidence / identity assessment',data.limitations?.authenticity || 'The supplied scan is fingerprinted; independent registry verification has not been established.')+fact('Current applicability',data.limitations?.applicability || 'Current applicability has not been established.')+fact('Institutional adoption / approval',data.limitations?.institutional_adoption || 'Institutional adoption/approval not verified.')+fact('Academic limitation',data.limitations?.mapping || 'Curriculum mapping does not establish student outcome attainment, regulatory compliance, or institutional approval.')))
                 +section('Detailed Outcome Locations',compactTable(['Outcome','Source section','Printed page','PDF page','Source order'],rows.map(o=>'<tr><th scope="row">'+esc(o.outcome_code)+'</th><td>'+esc(o.source_section)+'</td><td>'+esc(o.printed_page)+'</td><td>'+esc(o.pdf_page_index)+'</td><td>'+esc(o.source_order)+'</td></tr>').join('')));
-        }).join('');
+        }).join('')+section('Status meanings',statusMeanings());
+    }
+    // Short source name for the Graduate Outcomes button, from the first catalog row: "CMO 25 s.2015 §6.3".
+    // Built from document_code ("CHED Memorandum Order No. 25, series of 2015") and source_section ("Section 6.3 — ...");
+    // a value in another form is shown as recorded.
+    function sourceLabel(data) {
+        const o=list(data&&data.outcomes)[0];if(!o)return '';
+        const code=String(o.document_code||'').trim(), sectionText=String(o.source_section||'').trim();
+        const doc=/memorandum order\s+no\.?\s*(\d+)\s*,?\s*(?:series of|s\.)\s*(\d{4})/i.exec(code);
+        const sec=/^(?:section|sec\.?)\s*(\d+(?:\.\d+)*)/i.exec(sectionText);
+        return [doc?'CMO '+doc[1]+' s.'+doc[2]:code, sec?'§'+sec[1]:sectionText.split(/\s+[—-]\s+/)[0]].filter(Boolean).join(' ');
     }
     function outcomeTable(rows, selected, sample) {
-        if(!rows.length)return '<div class="csms-empty" role="status"><i class="fa-solid fa-filter" aria-hidden="true"></i><strong>No outcomes match</strong><span>Change the status filter or the search.</span></div>';
+        if(!rows.length)return '<div class="csms-empty" role="status"><i class="fa-solid fa-filter" aria-hidden="true"></i><strong>No outcomes match</strong><span>Change the status filter.</span></div>';
         return '<div class="csms-page-table"><table class="csms-ctable csms-ctable--outcomes"><thead><tr><th scope="col" class="csms-ctable__code">Code</th><th scope="col">Official outcome</th><th scope="col">Status</th><th scope="col" class="csms-ctable__num">Subjects linked</th><th scope="col" class="csms-ctable__action">Action</th></tr></thead><tbody>'
             +rows.map(o=>'<tr class="csms-row-click'+(Number(selected)===Number(o.id)?' is-selected':'')+'" tabindex="0" data-outcome-open="'+Number(o.id)+'" aria-haspopup="dialog" aria-label="View links of '+esc(o.outcome_code)+'">'
                 +'<td class="csms-ctable__code csms-code-cell"><span>'+esc(o.outcome_code)+'</span></td>'
                 +'<td><span class="outcome-text" title="'+esc(o.outcome_text)+'">'+esc(o.outcome_text)+'</span></td>'
-                +'<td>'+statusChip(o.coverage_status, sample)+'</td>'
+                +'<td>'+statusChipWithTip(o.coverage_status, sample)+'</td>'
                 +'<td class="csms-ctable__num">'+Number(o.mapping_count)+'</td>'
                 +'<td class="csms-ctable__action"><button type="button" class="csms-link" data-outcome-open="'+Number(o.id)+'" aria-haspopup="dialog">View links</button></td></tr>').join('')
             +'</tbody></table></div>';
@@ -138,5 +154,5 @@
         if(canPlan)html+=form('clo-plan-form','Create assessment plan',hidden('clo_id',c.id)+planFields({}),'Record planned assessment');
         return html;
     }
-    global.OutcomesPresentation={filterOutcomes:(o,q,c)=>searchRows(o,q).filter(r=>!c||c==='all'||r.coverage_status===c),chipCounts,filterChips,allZero,sources,outcomeTable,outcomeDetail,cloWorkspace,cloDetail,nextCloSequence,statusChip,statusLabel};
+    global.OutcomesPresentation={filterOutcomes:(o,q,c)=>searchRows(o,q).filter(r=>!c||c==='all'||r.coverage_status===c),chipCounts,filterChips,allZero,sources,sourceLabel,outcomeTable,outcomeDetail,cloWorkspace,cloDetail,nextCloSequence,statusChip,statusLabel};
 }(typeof window==='undefined'?globalThis:window));

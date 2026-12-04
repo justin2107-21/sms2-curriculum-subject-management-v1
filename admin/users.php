@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../shared/bootstrap.php';
+require_once __DIR__ . '/../shared/ui/access_chip.php';
 require_permission('user.manage');
 require_once __DIR__ . '/AccountAdministration.php';
 require_once __DIR__ . '/SystemAdminRepository.php';
@@ -40,6 +41,7 @@ require __DIR__ . '/../shared/sidebar.php';
         <h1 class="page-title"><i class="fa-solid fa-users" aria-hidden="true"></i> Users</h1>
         <p class="system-admin-subtitle">Manage prototype accounts and authoritative RBAC role assignments.</p>
       </div>
+      <?= ui_access_chip(['user.manage']) ?>
     </div>
     <div class="system-admin-summary"><button class="primary-action-button" type="button" id="adminNewUser"><i class="fa-solid fa-plus" aria-hidden="true"></i> Create User</button></div>
     <section class="system-admin-card" aria-label="User accounts">

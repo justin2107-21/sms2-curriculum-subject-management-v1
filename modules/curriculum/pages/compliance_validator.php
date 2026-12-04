@@ -4,6 +4,7 @@
 // what the stored curriculum data does or does not show against each rule, as counts and per-rule statuses only.
 // The old addresses (validate_curriculum.php, compliance_rules.php, compliance_references.php, validation_history.php) redirect here.
 require_once __DIR__ . '/../../../shared/bootstrap.php';
+require_once __DIR__ . '/../../../shared/ui/access_chip.php';
 
 if (!is_authenticated()) {
     header('Location: ../../../auth/signin.php');
@@ -54,9 +55,10 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <h1 class="page-title">CHED/DepEd Compliance Validator <span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About the Compliance Validator" aria-describedby="complianceInfoTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="complianceInfoTip">Rules come from the sources listed on each rule. Results show what the stored curriculum data does or does not show. They are not an official CHED, DepEd or institutional determination.</span></span></h1>
         <p class="page-subtitle">Check a curriculum version against the rules and sources recorded in this system.</p>
       </div>
+      <div class="card-header-actions"><?= ui_access_chip(['compliance.run', 'compliance.manage']) ?>
       <?php if ($canManage): ?><button type="button" class="primary-action-button" id="ruleAdd" hidden><i class="fa-solid fa-plus" aria-hidden="true"></i> Add rule</button>
       <button type="button" class="primary-action-button" id="sourceAdd" hidden><i class="fa-solid fa-plus" aria-hidden="true"></i> Add source</button><?php endif; ?>
-      <?php if (!$canRun && !$canManage): ?><span class="csms-chip csms-chip--draft">View only</span><?php endif; ?>
+      </div>
     </div>
 
     <section class="mapping-workspace-shell">

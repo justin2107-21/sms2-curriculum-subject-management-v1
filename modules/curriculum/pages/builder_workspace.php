@@ -1,6 +1,7 @@
 <?php
 // Curriculum Builder workspace: one page for a version's plan, details and review. Included by curriculum_builder.php.
 require_once __DIR__ . '/../../../shared/bootstrap.php';
+require_once __DIR__ . '/../../../shared/ui/access_chip.php';
 
 if (!is_authenticated()) {
     header('Location: ../../../auth/signin.php');
@@ -62,7 +63,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
         data-can-history="<?= $can('subject_history.view') ? '1' : '0' ?>">
     <div class="mapping-workspace-header">
       <div><h1 class="page-title">Curriculum Builder</h1><p class="page-subtitle">Plan, review and approve a curriculum version.</p></div>
-      <span id="builderAccessBadge" hidden></span>
+      <?= ui_access_chip(['curriculum.update'], true) ?>
     </div>
     <section class="mapping-workspace-shell">
       <div class="builder-context-row csms-ctx-row">

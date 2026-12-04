@@ -86,7 +86,8 @@
     fresh[String(detail.id)] = detail;
     repaints.forEach(function (repaint) { repaint(); });
   });
-  function versionChips(item) {
+  // The selected version's status key ('' when unknown), with a page's live values and the saved context applied.
+  function versionKey(item) {
     if (!item) return '';
     const id = String(item.id);
     const record = Object.assign({}, item, fresh[id] || {});
@@ -97,7 +98,12 @@
       // The saved review state too, so a directly approved version still reads Approved (not Draft / Active) here.
       if (known.status === 'reference') record.record_source = 'saved'; else { record.status = known.status; record.review_status = known.review || ''; }
     }
-    const chip = VERSION_CHIP[versionStatus(record)];
+    return versionStatus(record);
+  }
+  function versionChips(item) {
+    const key = versionKey(item);
+    if (!key) return '';
+    const chip = VERSION_CHIP[key];
     return '<span class="csms-chip ' + chip[1] + '">' + esc(chip[0]) + '</span>';
   }
 
@@ -110,6 +116,7 @@
     const id = 'csmsCtx' + (++uid);
     const items = [null, null, null];
     let advanceToken = 0;
+    let lastStateKey = null;
     let openIndex = -1;
 
     // ---- hide the original controls (kept in the DOM: pages and the cascade read them) ----
@@ -212,6 +219,9 @@
       const any = selectors.some(function (selector) { return selector.hasSelection(); });
       const complete = selectors[2].hasSelection();
       const collapsed = complete && !editing;
+      // The page's access chip (js/csms-access-chip.js) follows the selected version's status; told only when it changes.
+      const stateKey = complete ? versionKey(items[2]) : '';
+      if (stateKey !== lastStateKey) { lastStateKey = stateKey; document.dispatchEvent(new CustomEvent('csms:context-version-state', { detail: { key: stateKey } })); }
       ui.classList.toggle('is-summary', collapsed);
       reset.hidden = !any || collapsed;
       hint.hidden = complete;

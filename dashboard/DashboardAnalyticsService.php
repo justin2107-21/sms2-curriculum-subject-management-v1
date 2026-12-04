@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/DashboardAnalyticsRepository.php';
 require_once __DIR__ . '/DashboardShaper.php';
+require_once __DIR__ . '/../modules/curriculum/services/OutcomeCoverageStatus.php';
 require_once __DIR__ . '/../modules/curriculum/validators/DomainExceptions.php';
 
 /**
@@ -368,6 +369,7 @@ final class DashboardAnalyticsService
         return DashboardShaper::ok(['outcomes' => array_map(static fn($r) => [
             'code' => (string)$r['outcome_code'], 'text' => (string)$r['outcome_text'],
             'mapped_subjects' => (int)$r['mapped_subjects'], 'assessment_state' => $r['assessment_state'] ?: null,
+            'coverage_status' => OutcomeCoverageStatus::of($r['assessment_state'] ?: null, (int)$r['mapped_subjects']),
         ], $rows)]);
     }
 

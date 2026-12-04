@@ -414,7 +414,7 @@
         data: { labels: d.outcomes.map(o => o.code), datasets: [{ label: 'Mapped subjects', data: d.outcomes.map(o => o.mapped_subjects), borderColor: color.navy, backgroundColor: 'rgba(26,58,140,.15)', pointBackgroundColor: color.navy }] },
         options: { scales: { r: { beginAtZero: true, ticks: { precision: 0 } } }, plugins: { legend: { display: false } } }
       });
-      aside(body, dataTable(['Outcome', 'Mapped subjects', 'Coverage'], d.outcomes.map(o => [o.code, o.mapped_subjects, o.assessment_state || 'not assessed'])));
+      aside(body, dataTable(['Outcome', 'Mapped subjects', 'Coverage'], d.outcomes.map(o => [o.code, o.mapped_subjects, ({ mapped: 'Mapped', not_assessed: 'Not assessed', incomplete: 'Incomplete', unmapped: 'Unmapped' })[o.coverage_status] || 'Not assessed'])));
     }
   };
 

@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../validators/DomainExceptions.php';
 require_once __DIR__ . '/../repositories/RepositoryQuery.php';
 require_once __DIR__ . '/CurriculumVersionEditPolicy.php';
+require_once __DIR__ . '/OutcomeCoverageStatus.php';
 require_once __DIR__ . '/../../../shared/audit.php';
 require_once __DIR__ . '/../../../shared/ched_sample.php';
 
@@ -79,9 +80,7 @@ final class CurriculumOutcomeMappingService
             foreach ($outcomes as &$outcome) {
                 $count = (int)$outcome['mapping_count'];
                 $outcome['mapping_count'] = $count;
-                $outcome['coverage_status'] = $outcome['assessment_state'] === null
-                    ? 'not_assessed'
-                    : ($outcome['assessment_state'] === 'incomplete' ? 'incomplete' : ($count > 0 ? 'mapped' : 'unmapped'));
+                $outcome['coverage_status'] = OutcomeCoverageStatus::of($outcome['assessment_state'], $count);
             }
             unset($outcome);
             $this->db->commit();

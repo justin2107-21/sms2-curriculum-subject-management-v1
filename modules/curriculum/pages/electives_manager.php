@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../../../shared/bootstrap.php';
+require_once __DIR__ . '/../../../shared/ui/access_chip.php';
 
 if (!is_authenticated()) {
     header('Location: ../../../auth/signin.php');
@@ -47,8 +48,8 @@ require __DIR__ . '/../../../shared/sidebar.php';
   <main class="content curriculum-content mapping-content electives-content" id="electivesWorkspace" data-group-api="../http/elective_group_actions.php" data-can-manage-electives="<?= $canManageElectives ? '1' : '0' ?>">
     <div class="mapping-workspace-header">
       <div><h1 class="page-title">Electives Manager</h1><p class="page-subtitle">Manage elective subject groups within curriculum versions.</p></div>
-      <?php if ($canManageElectives): ?><button class="primary-action-button" id="createElectiveGroupButton" disabled><i class="fa-solid fa-plus" aria-hidden="true"></i> Create Elective Group</button><?php endif; ?>
-      <?php if (!$canManageElectives): ?><span class="csms-chip csms-chip--draft" id="readOnlyBadge">Read-only for your role</span><?php endif; ?>
+      <div class="card-header-actions"><?= ui_access_chip(['elective.manage'], true) ?>
+      <?php if ($canManageElectives): ?><button class="primary-action-button" id="createElectiveGroupButton" disabled><i class="fa-solid fa-plus" aria-hidden="true"></i> Create Elective Group</button><?php endif; ?></div>
     </div>
     <section class="mapping-workspace-shell">
     <section class="mapping-context-bar elective-context" aria-label="Curriculum context">

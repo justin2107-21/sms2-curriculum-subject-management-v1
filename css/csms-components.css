@@ -288,6 +288,16 @@ body .main .csms-ctx-hint {
 body .main .csms-ctx-row { align-items: flex-end; display: flex; flex-wrap: wrap; gap: 12px 24px; }
 body .main .csms-ctx-row > :is(.mapping-context-bar, .csms-ctx-root) { flex: 1 1 var(--csms-ctx-row-bar-basis, 36rem); margin: 0; min-width: 0; }
 body .main .csms-ctx-row > :where(:not(.mapping-context-bar, .csms-ctx-root)) { flex: 0 0 auto; margin-left: auto; max-width: 100%; }
+/* Page header actions at the right of the context bar (Builder: Export, Graduate outcomes; Subject Mapping: Builder link). */
+.builder-context-row { margin-bottom: 16px; }
+.builder-header__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.builder-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.builder-actions:empty { display: none; }
+.builder-actions :is(button, a) { text-decoration: none; }
+@media (max-width: 600px) {
+  .builder-header__actions, .builder-actions { width: 100%; }
+  .builder-actions :is(button, a) { flex: 1 1 100%; justify-content: center; }
+}
 /* Search panel */
 body .main .csms-ctx-panel {
   background: #fff;
@@ -824,3 +834,9 @@ button.avatar[aria-expanded="true"] { background: var(--csms-navy, #1a3a8c); }
 .csms-usermenu__item:hover, .csms-usermenu__item:focus-visible { background: var(--csms-surface-muted, #f4f6fb); }
 .csms-usermenu__item:focus-visible { outline: 2px solid var(--csms-focus, #2563eb) !important; outline-offset: -2px; }
 @media print { .csms-usermenu { display: none !important; } }
+/* Access chip (shared/ui/access_chip.php): top right of the page header; text and icon, never colour alone. */
+.csms-access-chip { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex: 0 0 auto; }
+.csms-access-chip i { font-size: .85em; }
+.csms-access-chip--readonly { background: #e5e7eb; color: #374151; }
+.csms-access-chip--edit { background: #d9f2e6; color: #14532d; }
+.csms-access-chip--locked { background: #fdf0c8; color: #7a4a00; }

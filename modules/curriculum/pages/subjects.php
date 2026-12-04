@@ -2,6 +2,7 @@
 // Subjects (Subject Master). No screen lists every subject: the page is program and strand cards, one curriculum version (the table view), or a capped
 // search result. Old addresses keep working: ?program_id= opens a program's subjects, ?subject_id= opens the subject's details.
 require_once __DIR__ . '/../../../shared/bootstrap.php';
+require_once __DIR__ . '/../../../shared/ui/access_chip.php';
 if (!is_authenticated()) {
     header('Location: ../../../auth/signin.php');
     exit;
@@ -60,8 +61,8 @@ require __DIR__ . '/../../../shared/sidebar.php';
     <div class="mapping-workspace-header">
       <div><h1 class="page-title">Subjects</h1><p class="page-subtitle">Master list of subjects used across curricula.</p></div>
       <?php // New subject lives inside an opened program and the unplaced list; here only for a role that cannot open either (then it is the only way). ?>
-      <?php if ($canCreate && !$canBrowse): ?><button type="button" class="primary-action-button" id="newSubjectButton"><i class="fa-solid fa-plus" aria-hidden="true"></i> New subject</button><?php endif; ?>
-      <?php if (!$canCreate && !$canUpdate): ?><span class="csms-chip csms-chip--draft">View only</span><?php endif; ?>
+      <div class="card-header-actions"><?= ui_access_chip(['subject.create', 'subject.update']) ?>
+      <?php if ($canCreate && !$canBrowse): ?><button type="button" class="primary-action-button" id="newSubjectButton"><i class="fa-solid fa-plus" aria-hidden="true"></i> New subject</button><?php endif; ?></div>
     </div>
 
     <section class="mapping-workspace-shell">

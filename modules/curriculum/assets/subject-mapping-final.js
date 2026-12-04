@@ -42,7 +42,8 @@
     const mapTarget = el('mappingMap');
     const detailsModal = ui.createModal(el('mappingDetailsModal'));
     const sourceModal = ui.createModal(el('sourceDetailsModal'));
-    const outcomeModal = ui.createModal(el('outcomeViewModal'),{restoreFocus:()=>el('outcomeSearch')});
+    // A refresh re-renders the rows: focus returns to the same outcome's new row, else the active status tab.
+    const outcomeModal = ui.createModal(el('outcomeViewModal'),{restoreFocus:()=>el('outcomeMatrix').querySelector?.('tr[data-outcome-open="'+Number(selectedOutcome)+'"]')||el('outcomeChips').querySelector?.('[aria-pressed="true"]')||el('outcomeMatrix')});
     const cloModal = ui.createModal(el('cloViewModal'),{restoreFocus:()=>el('cloPlacementSearch')});
     const cloCreateModal = ui.createModal(el('cloCreateModal'),{restoreFocus:()=>el('cloPlacementSearch')});
     const academicDialogs = [[sourceModal,'sourceDetailsModal'],[outcomeModal,'outcomeViewModal'],[cloModal,'cloViewModal'],[cloCreateModal,'cloCreateModal']];
@@ -86,13 +87,25 @@
     }
     function isShs() { return /shs|senior\s*high/i.test(state.program?.program_type || ''); }
     function yearChoices() { return [...new Set([...(isShs() ? ['Grade 11', 'Grade 12'] : ['1st Year', '2nd Year', '3rd Year', '4th Year']), ...state.allMappings.map(row => row.year_level).filter(value => !isBlank(value))])].sort(sortLabel); }
+    // Same rule as CurriculumVersionEditPolicy::isEditable (Draft or Returned, not archived); the Builder still decides on open.
+    function versionEditable(v) {
+        if (!v || v.status === 'archived') return false;
+        const open = ['not_started', 'draft', 'returned'].includes(v.review_status);
+        const baseline = v.baseline_version_id != null && v.baseline_version_id !== '';
+        if (v.version_role === 'unclassified') return open && !baseline;
+        return v.version_role === 'proposed' && baseline && open;
+    }
     function updateContextMessage() {
         const complete = Boolean(state.program && state.curriculum && state.version && versionIdInput.value);
         root.classList.toggle('has-mapping-context', complete);
-        const accessBar = el('mapAccessBar');
-        if (accessBar) accessBar.hidden = Boolean(state.matrix && state.matrix.sample);
+        // Page header action, on every tab and every version; read-only shows in the version's status badge, not in a note.
         const builderLink = el('mappingBuilderLink');
-        if (builderLink) { builderLink.hidden = !complete || Boolean(state.matrix && state.matrix.sample); if (complete) builderLink.href = contextUrl('curriculum_builder.php').replace(/&subject_id=$/, ''); }
+        if (builderLink) {
+            builderLink.hidden = !complete;
+            if (complete) builderLink.href = contextUrl('curriculum_builder.php').replace(/&subject_id=$/, '');
+            const canEdit = permission.manage && versionEditable(state.version);
+            el('mappingBuilderLinkLabel').textContent = canEdit ? 'Edit placements in Builder' : 'Open in Builder';
+        }
     }
 
     function setSelectOptions(select, values, placeholder, currentValue) {
@@ -273,7 +286,11 @@
             if (request !== state.outcomeRequest) return;
             state.outcomeData = data;
             el('cloPlacementSearch').disabled=false;
-            el('viewSourceDetails').disabled=!arr(data.outcomes).length;
+            // The button names the source from the catalog rows themselves (document code and section), never a fixed text.
+            const sourceLabel = window.OutcomesPresentation.sourceLabel(data);
+            el('viewSourceLabel').textContent = sourceLabel ? 'Source: ' + sourceLabel : '';
+            el('viewSourceDetails').hidden = !sourceLabel;
+            el('viewSourceDetails').disabled = !sourceLabel;
             renderOutcomes();
         } catch (error) {
             if (request === state.outcomeRequest) {
@@ -336,7 +353,7 @@
     }());
     function renderOutcomeList() {
         if (!state.outcomeData) return;
-        const P = window.OutcomesPresentation, all = arr(state.outcomeData.outcomes), query = el('outcomeSearch').value;
+        const P = window.OutcomesPresentation, all = arr(state.outcomeData.outcomes), query = '';
         const counts = P.chipCounts(all, query);
         if (!(outcomeFilter in counts)) outcomeFilter = 'all';
         const sample = Boolean(state.outcomeData.sample);
@@ -373,7 +390,6 @@
         if(!arr(data.outcomes).length){showPanelState(el('outcomeMatrix'),'The source-traceable IT01-IT13 catalog has not been loaded in this environment.');return;}
         renderOutcomeList();refreshOutcomeDetails();
     }
-    el('outcomeSearch').addEventListener('input',renderOutcomeList);
     el('outcomeChips').addEventListener('click',event=>{const button=event.target.closest('[data-outcome-filter]');if(!button)return;outcomeFilter=button.dataset.outcomeFilter;renderOutcomeList();});
     el('outcomeOpenMap').addEventListener('click',()=>setTab('map'));
     el('outcomeMatrix').addEventListener('keydown',event=>{const row=event.target.closest?.('tr[data-outcome-open]');if(!row||event.target!==row||!['Enter',' '].includes(event.key))return;event.preventDefault();row.click();});
@@ -510,7 +526,6 @@
         el('mappingCount').textContent = rows.length + (rows.length === 1 ? ' subject' : ' subjects');
         if (!rows.length) { mapTarget.innerHTML = emptyBox('No subjects match these filters.'); return; }
         mapTarget.innerHTML = matrixView.render(rows, matrix.outcomes, matrix.index, { esc, group: placementView.group, yearLabel: placementView.yearLabel, editable: matrix.editable, sample: matrix.sample });
-        updateAccessNote();
         fitMatrix();
         if (highlightedOutcome !== null) applyColumnHighlight();
         if (pendingFocus) { const b = mapTarget.querySelector('[data-placement="' + pendingFocus.placement + '"][data-outcome="' + pendingFocus.outcome + '"]'); pendingFocus = null; if (b) b.focus(); }
@@ -534,15 +549,6 @@
         if (table.scrollWidth > box.clientWidth + 1) box.classList.add('is-scrollable');
     }
     window.addEventListener('resize', ui.debounce(fitMatrix, 150));
-    function updateAccessNote() {
-        const note = el('mapAccessNote'), matrix = state.matrix;
-        if (!note || !matrix || matrix.status !== 'ready') return;
-        const legend = 'Check mark = this subject is linked to the outcome. ';
-        // The CHED sample has no note above the grid (updateContextMessage hides the bar); the legend under the table explains the letters.
-        if (matrix.sample) return;
-        note.textContent = matrix.editable ? legend + 'Click a cell to add or remove a link.'
-            : legend + (permission.manageOutcomes ? 'Read-only: this curriculum version cannot be edited.' : 'Read-only for your role.');
-    }
     // Editing: a rationale dialog when a cell is checked, a confirmation when it is cleared. The server decides; its message is shown.
     const addModal = ui.createModal(el('mapAddModal'), { restoreFocus: () => null });
     const removeModal = ui.createModal(el('mapRemoveModal'), { restoreFocus: () => null });

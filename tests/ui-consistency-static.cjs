@@ -51,7 +51,37 @@ assert.ok(!/pr-tabs|pr-note/.test(prereq) && /class="csms-tabs"/.test(prereq) &&
 assert.match(mapping, /class="csms-tabs" id="mappingWorkspaceTabs"/);
 const electives = read('modules/curriculum/pages/electives_manager.php');
 assert.ok(!/elective-tabs|elective-filters/.test(electives) && !/elective-tabs|elective-filters/.test(read('modules/curriculum/assets/electives-manager.css')), 'Electives page uses the shared tab and filter row classes');
-assert.ok(/class="csms-tabs"/.test(electives) && /class="csms-filter-row"/.test(electives) && /class="csms-select"/.test(electives) && /csms-info__tip/.test(electives) && /Read-only for your role/.test(electives), 'Electives page: shared tabs, filter row, selects, info tooltip, read-only badge');
+assert.ok(/class="csms-tabs"/.test(electives) && /class="csms-filter-row"/.test(electives) && /class="csms-select"/.test(electives) && /csms-info__tip/.test(electives) && electives.includes("ui_access_chip(['elective.manage'], true)"), 'Electives page: shared tabs, filter row, selects, info tooltip, access chip');
+{
+    // One access chip on every page that edits data: each page declares its edit permission(s); version-scoped pages follow the version.
+    const chipPages = {
+        'modules/curriculum/pages/builder_workspace.php': "['curriculum.update'], true",
+        'modules/curriculum/pages/subject_mapping.php': "['curriculum.outcome_mapping.manage'], true",
+        'modules/curriculum/pages/prerequisite_configuration.php': "['prerequisite.manage'], true",
+        'modules/curriculum/pages/electives_manager.php': "['elective.manage'], true",
+        'modules/curriculum/pages/grade_weighting_setup.php': "['grade_weighting.manage'], true",
+        'modules/curriculum/pages/academic_program_assignment.php': "['program_assignment.manage']",
+        'modules/curriculum/pages/subjects.php': "['subject.create', 'subject.update']",
+        'modules/curriculum/pages/curriculum_builder.php': "['program.create', 'program.update']",
+        'modules/curriculum/pages/subject_equivalency.php': "['equivalency.manage']",
+        'modules/curriculum/pages/compliance_validator.php': "['compliance.run', 'compliance.manage']",
+        'admin/users.php': "['user.manage']",
+    };
+    for (const [file, args] of Object.entries(chipPages)) {
+        const page = read(file);
+        assert.equal(page.split('ui_access_chip(').length - 1, 1, file + ': one access chip');
+        assert.ok(page.includes('ui_access_chip(' + args + ')'), file + ': chip declares ' + args);
+        assert.ok(!/Read-only for your role|>View only<|readOnlyBadge|builderAccessBadge/.test(page), file + ': no page-local read-only badge');
+    }
+    for (const file of ['modules/curriculum/pages/curriculum_history_view.php', 'modules/curriculum/pages/subject_history_view.php', 'modules/curriculum/pages/curriculum_export.php', 'dashboard/index.php'].filter(f => fs.existsSync(f))) assert.ok(!read(file).includes('ui_access_chip'), file + ': view-only page has no chip');
+    const helper = read('shared/ui/access_chip.php'), script = read('js/csms-access-chip.js'), bar = read('js/csms-context-bar.js');
+    assert.ok(helper.includes("'Read-only for your role'") && helper.includes("'Can edit'") && /data-version-scoped/.test(helper), 'helper: grey read-only, green can edit, version-scoped marker');
+    assert.ok(/'csms:context-version-state'/.test(script) && script.includes("'Locked: ' + locked") && /in_review: 'In review', approved: 'Approved', archived: 'Archived', reference: 'Reference', ched_reference: 'Reference'/.test(script), 'script: amber Locked states from the context bar event');
+    assert.ok(bar.includes("new CustomEvent('csms:context-version-state'"), 'context bar reports the selected version state');
+    assert.ok(read('shared/topbar.php').includes('js/csms-access-chip.js'), 'chip script loaded once by the shared topbar');
+    assert.ok(!['builderAccessBadge', "statusBadge('editable')"].some(t => read('modules/curriculum/assets/builder-workspace.js').includes(t)), 'Builder: old Editable / Read Only badge removed');
+    assert.ok(read('modules/curriculum/assets/subject-mapping-final.css').includes('.csms-ctable--outcomes .csms-ctable__num { text-align: center; }'), 'Subjects linked header and numbers centred');
+}
 assert.match(components, /\.csms-hidden-field \{ display: none !important; \}/);
 
 // Context picker: labels above select-like fields, searchable panels, Reset only (no collapsed summary / Change).

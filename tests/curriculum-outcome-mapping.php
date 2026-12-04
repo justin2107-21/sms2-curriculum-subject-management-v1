@@ -29,6 +29,7 @@ $clone2=$revision->create(revisionInput($f,'Task 7 clone two'),$actor);$v2=(int)
 $service=new CurriculumOutcomeMappingService($db);$m1=$service->add($v,$one,$second,'Synthetic first mapping rationale.',$actor);$m2=$service->add($v2,$two,$second,'Synthetic second mapping rationale.',$actor);
 outcomeCheck($m1!==$m2,'shared subject has independent version-placement mappings');
 $status=static fn(int $version,int $id)=>array_values(array_filter((new CurriculumOutcomeMappingService($GLOBALS['db']))->workspace($version)['outcomes'],static fn($r)=>(int)$r['id']===$id))[0]['coverage_status'];
+outcomeCheck($status($v,(int)$rows[3]['id'])==='unmapped','no links and no review is Unmapped');
 outcomeCheck($status($v,$second)==='not_assessed','recorded mappings do not imply assessment');$service->assess($v,$second,'complete','Synthetic review.',$actor);
 outcomeCheck($status($v,$second)==='mapped','complete review with links is Mapped');$m3=$service->add($v,$other,$second,'Second synthetic link.',$actor);
 outcomeCheck($status($v,$second)==='incomplete','mapping edit invalidates a completed assessment');$service->remove($v,$m1,$actor);$service->remove($v,$m3,$actor);$service->assess($v,$second,'complete',null,$actor);

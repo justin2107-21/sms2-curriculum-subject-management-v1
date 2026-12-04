@@ -2,6 +2,7 @@
 // Subject Equivalency Tool: one page. subject_comparison.php and equivalency_records.php redirect here (302)
 // with their query string, so old links and bookmarks keep working.
 require_once __DIR__ . '/../../../shared/bootstrap.php';
+require_once __DIR__ . '/../../../shared/ui/access_chip.php';
 require_once __DIR__ . '/../validators/DomainValidator.php';
 
 if (!is_authenticated()) {
@@ -50,7 +51,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <p class="page-subtitle">Record and review a mutual equivalency decision between two Subject Master records.</p>
       </div>
       <div class="card-header-actions">
-        <?php if (!$canManage): ?><span class="csms-chip csms-chip--draft">Read-only for your role</span><?php endif; ?>
+        <?= ui_access_chip(['equivalency.manage']) ?>
         <?php if ($canManage): ?><button type="button" class="primary-action-button" id="recordDecisionButton"><i class="fa-solid fa-plus" aria-hidden="true"></i> Record decision</button><?php endif; ?>
       </div>
     </div>

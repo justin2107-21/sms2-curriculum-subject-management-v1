@@ -55,11 +55,10 @@ const rowCount=page=>(page.el('outcomeMatrix').innerHTML.match(/<tr class="csms-
     check(rowCount(h)===1&&h.el('outcomeMatrix').innerHTML.includes('data-outcome-open="1"')&&pills(h).mapped.active,'Mapped pill shows only the mapped row');
     h.click('outcomeChips','[data-outcome-filter]',{outcomeFilter:'not_assessed'});
     check(rowCount(h)===12&&!h.el('outcomeMatrix').innerHTML.includes('data-outcome-open="1"')&&pills(h).not_assessed.active,'Not assessed pill shows the 12 not-assessed rows');
-    h.el('outcomeSearch').value='IT1';h.el('outcomeSearch').handlers.input();p=pills(h);
-    check(p.all.n===4&&p.not_assessed.n===4&&p.mapped.n===0&&rowCount(h)===4,'status pill counts follow the search and equal the rows shown');
-    h.el('outcomeSearch').value='';h.el('outcomeSearch').handlers.input();
+    check(!require('node:fs').readFileSync('modules/curriculum/pages/subject_mapping.php','utf8').includes('id="outcomeSearch"'),'no outcome search box: the 13 outcomes fit one screen');
     h.click('outcomeChips','[data-outcome-filter]',{outcomeFilter:'all'});check(rowCount(h)===13&&pills(h).all.active,'All pill restores every row');
-    h.el('outcomeSearch').value='IT01';h.el('outcomeSearch').handlers.input();h.click('outcomeMatrix','[data-outcome-open]',{outcomeOpen:1});h.el('outcomeViewModal-footer').handlers.click();check(h.el('outcomeSearch').value==='IT01'&&h.el('outcomeMatrix').innerHTML.includes('IT01'),'search state retained after close');
+    h.click('outcomeChips','[data-outcome-filter]',{outcomeFilter:'mapped'});h.click('outcomeMatrix','[data-outcome-open]',{outcomeOpen:1});h.el('outcomeViewModal-footer').handlers.click();check(pills(h).mapped.active&&rowCount(h)===1,'status filter retained after close');
+    h.click('outcomeChips','[data-outcome-filter]',{outcomeFilter:'all'});
     h.click('outcomeMatrix','[data-outcome-open]',{outcomeOpen:1});
     check(h.el('outcomeDetail').innerHTML.includes('Inherited from mapping #55')&&h.el('outcomeDetail').innerHTML.includes('Recorded &lt;rationale&gt;'),'mapping lineage and rationale retained');
     check(/<button[^>]*data-outcome-open="1"[^>]*>View links<\/button>/.test(h.el('outcomeMatrix').innerHTML),'each row has a View links action');
@@ -76,7 +75,7 @@ const rowCount=page=>(page.el('outcomeMatrix').innerHTML.match(/<tr class="csms-
     const forgedForm={...assess,dataset:{outcomeAssess:'13'}};const postCount=h.posted.length;
     await h.el('outcomeDetail').handlers.submit({preventDefault(){},submitter:{value:'complete'},target:{closest:()=>forgedForm}});check(h.posted.length===postCount,'form outcome identity must match the viewed record');
     await h.click('outcomeDetail','[data-outcome-remove]',{outcomeRemove:99});check(h.posted.at(-1).mapping_id===99||h.posted.at(-1).mapping_id==='99','remove dispatch retains mapping identity');
-    const replacedTrigger=h.el('replaced-trigger');replacedTrigger.focus();h.click('outcomeMatrix','[data-outcome-open]',{outcomeOpen:1});replacedTrigger.isConnected=false;h.el('outcomeViewModal-footer').handlers.click();check(h.context.document.activeElement===h.el('outcomeSearch'),'closing after refreshed rows restores focus to stable search control');
+    const replacedTrigger=h.el('replaced-trigger');replacedTrigger.focus();h.click('outcomeMatrix','[data-outcome-open]',{outcomeOpen:1});replacedTrigger.isConnected=false;h.el('outcomeViewModal-footer').handlers.click();check(h.context.document.activeElement!=null&&h.context.document.activeElement!==replacedTrigger,'closing after refreshed rows restores focus to the re-rendered row or a stable control');
     h.el('viewSourceDetails').handlers.click();check(h.el('outcomeViewModal').hidden&&!h.el('sourceDetailsModal').hidden,'source View closes outcome View before opening');
     h.click('cloPlacementOptions','[data-placement]',{placement:String(workspace.placements[0].placement_id)});await h.settle();
     check(h.el('cloAssessmentContent').innerHTML.includes('CLO1')&&!h.el('cloAssessmentContent').innerHTML.includes('<form')&&!h.el('cloAssessmentContent').innerHTML.includes('Recorded &lt;task&gt;'),'F10-09 compact CLO list does not expand nested detail or forms');

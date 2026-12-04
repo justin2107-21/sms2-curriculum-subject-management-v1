@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../../../shared/bootstrap.php';
+require_once __DIR__ . '/../../../shared/ui/access_chip.php';
 
 if (!is_authenticated()) {
     header('Location: ../../../auth/signin.php');
@@ -69,8 +70,10 @@ require __DIR__ . '/../../../shared/sidebar.php';
         data-can-add-mappings="<?= $canAddMappings ? '1' : '0' ?>">
     <header class="mapping-workspace-header">
         <div><h1 class="page-title">Subject Mapping</h1><p class="page-subtitle">Map subjects to program outcomes.</p></div>
+        <?= ui_access_chip(['curriculum.outcome_mapping.manage'], true) ?>
     </header>
     <section class="mapping-workspace-shell">
+      <div class="builder-context-row csms-ctx-row">
       <section class="mapping-context-bar" aria-label="Curriculum mapping context">
         <label class="mapping-context-field"><span>Program / Strand</span><div class="record-autocomplete">
           <input type="search" id="mappingProgramInput" placeholder="Choose program" <?= $canViewPrograms ? '' : 'disabled' ?>/><input type="hidden" id="mappingProgramFilter"/>
@@ -87,6 +90,8 @@ require __DIR__ . '/../../../shared/sidebar.php';
           <button type="button" class="record-autocomplete-clear" data-autocomplete-clear aria-label="Clear version" hidden><i class="fa-solid fa-xmark" aria-hidden="true"></i></button><div class="record-autocomplete-options" id="mappingVersionOptions" role="listbox" aria-label="Version options" hidden></div>
         </div></label>
       </section>
+      <div class="builder-header__actions"><div class="builder-actions" id="mappingHeaderLinks"><a class="secondary-action-button" id="mappingBuilderLink" href="curriculum_builder.php" hidden><i class="fa-solid fa-table-list" aria-hidden="true"></i> <span id="mappingBuilderLinkLabel">Open in Builder</span></a></div></div>
+      </div>
       <nav class="csms-tabs" id="mappingWorkspaceTabs" role="tablist" aria-label="Subject Mapping views">
         <button type="button" class="<?= $activeTab === 'map' ? 'is-active' : '' ?>" id="mappingTabMap" role="tab" tabindex="<?= $activeTab === 'map' ? '0' : '-1' ?>" aria-selected="<?= $activeTab === 'map' ? 'true' : 'false' ?>" aria-controls="mappingPanelMap">Curriculum Map</button>
         <button type="button" class="<?= $activeTab === 'review' ? 'is-active' : '' ?>" id="mappingTabReview" role="tab" tabindex="<?= $activeTab === 'review' ? '0' : '-1' ?>" aria-selected="<?= $activeTab === 'review' ? 'true' : 'false' ?>" aria-controls="mappingPanelReview">Mapping Review</button>
@@ -94,10 +99,6 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <button type="button" class="<?= $activeTab === 'course' ? 'is-active' : '' ?>" id="mappingTabCourse" role="tab" tabindex="<?= $activeTab === 'course' ? '0' : '-1' ?>" aria-selected="<?= $activeTab === 'course' ? 'true' : 'false' ?>" aria-controls="mappingPanelCourse">Course outcomes</button>
       </nav>
       <section id="mappingPanelMap" class="mapping-workspace-panel csms-panel" role="tabpanel" aria-labelledby="mappingTabMap" <?= $activeTab === 'map' ? '' : 'hidden' ?>>
-        <div class="csms-panel__bar" id="mapAccessBar">
-          <p class="csms-panel__note" id="mapAccessNote">Which program outcomes each subject supports. Placements are edited in the Curriculum Builder.</p>
-          <a class="secondary-action-button" id="mappingBuilderLink" href="curriculum_builder.php" hidden><i class="fa-solid fa-table-list" aria-hidden="true"></i> Edit placements in Builder</a>
-        </div>
         <div class="csms-filter-row" id="mappingMapToolbar">
           <label class="csms-search"><span class="sr-only">Search subjects</span><input id="mappingSubjectSearch" type="search" maxlength="100" placeholder="Search subject code or title"/></label>
           <select class="csms-select" id="mappingYearFilter" aria-label="Year / Grade"><option value="">All Years</option></select>
@@ -108,18 +109,13 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <div class="csms-plan" id="mappingMap"><p class="mapping-state">Select a curriculum version to view its map.</p></div>
       </section>
       <section id="mappingPanelReview" class="mapping-workspace-panel csms-panel" role="tabpanel" aria-labelledby="mappingTabReview" <?= $activeTab === 'review' ? '' : 'hidden' ?>>
-        <div class="csms-panel__bar"><p class="csms-panel__note">Checks the placements and recorded outcome mappings of the selected curriculum version. Select a check to list what it found.</p></div>
         <div class="mapping-review-cards" id="mappingReviewCards"><p class="mapping-state">Loading mapping checks…</p></div>
         <div id="mappingReviewResults"><p class="mapping-state">Select a check to inspect affected records.</p></div>
       </section>
       <section id="mappingPanelOutcomes" class="mapping-workspace-panel csms-panel" role="tabpanel" aria-labelledby="mappingTabOutcomes" <?= $activeTab === 'outcomes' ? '' : 'hidden' ?>>
-        <p class="outcome-intro" id="outcomeIntro">Official outcomes from CHED CMO No. 25, s. 2015, Sec. 6.3. Links show curriculum design, not student attainment or compliance.
-          <button type="button" class="csms-link" id="viewSourceDetails" disabled>Source details</button>
-          <span class="csms-info"><button type="button" class="csms-info__btn" aria-label="What the statuses mean" aria-describedby="outcomeStatusTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip csms-info__tip--wide" role="tooltip" id="outcomeStatusTip"><strong>Mapped</strong>: assessed complete and at least one subject is linked.<br/><strong>Unmapped</strong>: assessed complete and no subject is linked.<br/><strong>Incomplete</strong>: assessed as incomplete; a link added or removed after an assessment also sets this.<br/><strong>Not assessed</strong>: no coverage assessment recorded yet (the default).</span></span>
-        </p>
-        <div class="csms-filter-row outcome-toolbar" id="outcomeToolbar">
+                <div class="csms-filter-row outcome-toolbar" id="outcomeToolbar">
           <div class="outcome-chips" id="outcomeChips" role="group" aria-label="Filter outcomes by status"></div>
-          <label class="csms-search"><span class="sr-only">Search graduate outcomes</span><input type="search" id="outcomeSearch" placeholder="Search code or description" maxlength="200"/></label>
+          <button type="button" class="secondary-action-button outcome-source-button" id="viewSourceDetails" aria-haspopup="dialog" disabled hidden><i class="fa-solid fa-book-open" aria-hidden="true"></i> <span id="viewSourceLabel"></span></button>
         </div>
         <div class="outcome-zero" id="outcomeZero" role="status" hidden><span><i class="fa-solid fa-link-slash" aria-hidden="true"></i> <strong>No subjects linked yet</strong></span><button type="button" class="primary-action-button" id="outcomeOpenMap">Open Curriculum Map</button></div>
         <div id="outcomeMatrix" class="outcome-matrix"><p class="mapping-state">Select a BSIT curriculum version to view its recorded outcome mappings.</p></div>
@@ -145,7 +141,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
   <div class="modal-backdrop" data-modal-close></div>
   <section class="modal-dialog modal-dialog-large modal-dialog-scroll" role="dialog" aria-modal="true" aria-labelledby="sourceDetailsModalTitle">
     <div class="modal-header"><div><h2 id="sourceDetailsModalTitle">Documentary Source Details</h2><p class="modal-context" id="sourceDetailsModalContext">CHED CMO No. 25, s. 2015</p></div><button type="button" class="modal-close-button" data-modal-close aria-label="Close Documentary Source Details"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
-    <div class="modal-body academic-modal-body" id="outcomeSources"></div>
+    <div class="modal-body academic-modal-body"><p class="source-details-lead">Links show curriculum design, not student attainment or compliance.</p><div id="outcomeSources"></div></div>
     <div class="modal-footer"><button type="button" class="button-muted" data-modal-close>Close</button></div>
   </section>
 </div>
@@ -177,16 +173,18 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <div class="mapping-detail-chips"><span id="mappingDetailsUnits"></span><span id="mappingDetailsPlacement"></span></div>
         <h3 class="mapping-detail-section">Placement</h3>
         <dl class="mapping-detail-facts">
-          <div><dt>Program Code</dt><dd id="mappingDetailsProgram"></dd></div>
+          <div><dt>Program</dt><dd id="mappingDetailsProgram"></dd></div>
           <div><dt>Curriculum</dt><dd id="mappingDetailsCurriculum"></dd></div>
           <div><dt>Version</dt><dd id="mappingDetailsVersion"></dd></div>
-          <div><dt>Year / Grade Level</dt><dd id="mappingDetailsYear"></dd></div>
+          <div><dt>Year / Grade level</dt><dd id="mappingDetailsYear"></dd></div>
           <div><dt>Semester</dt><dd id="mappingDetailsSemester"></dd></div>
         </dl>
-<h3 class="mapping-detail-section">Prerequisite Information (read-only)</h3><p id="mappingDetailsRequires"></p>
-        <nav class="mapping-detail-links"><?php if ($canViewSubjects): ?><a id="mappingDetailsSubjectLink">View Subject Record</a><?php endif; ?><a id="mappingDetailsVersionLink">View Curriculum Version</a><?php if ($canViewPrerequisites): ?><a id="mappingDetailsPrerequisiteLink">Manage in Pre-requisite Configuration</a><?php endif; ?></nav>
+        <h3 class="mapping-detail-section">Prerequisite information (read-only)</h3><p id="mappingDetailsRequires"></p>
       </div>
-      <div class="modal-footer">
+      <div class="modal-footer mapping-details-footer">
+        <?php if ($canViewSubjects): ?><a class="secondary-action-button" id="mappingDetailsSubjectLink"><i class="fa-solid fa-book" aria-hidden="true"></i> Subject record</a><?php endif; ?>
+        <a class="secondary-action-button" id="mappingDetailsVersionLink"><i class="fa-solid fa-table-list" aria-hidden="true"></i> Curriculum version</a>
+        <?php if ($canViewPrerequisites): ?><a class="secondary-action-button" id="mappingDetailsPrerequisiteLink"><i class="fa-solid fa-diagram-project" aria-hidden="true"></i> Prerequisites</a><?php endif; ?>
         <button type="button" class="button-muted" data-modal-close>Close</button>
       </div>
     </section>

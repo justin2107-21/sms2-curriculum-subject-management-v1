@@ -188,6 +188,24 @@ const terms = () => [...el('mappingMap').innerHTML.matchAll(/<tr class="map-tabl
     assert.equal(context.window.SubjectMappingMatrix.mapCell(false).includes('not mapped'), true);
     assert.equal(el('mappingBuilderLink').hidden, false);
     assert.equal(el('mappingBuilderLink').href, 'curriculum_builder.php?program_id=1&curriculum_id=2&version_id=3');
+    assert.equal(el('mappingBuilderLinkLabel').textContent, 'Open in Builder', 'a version without an editable state opens the Builder read-only');
+    {
+        // The Builder link is a page header action at the right of the context bar (shared Builder markup), shown on every tab; no note above the map.
+        const page = fs.readFileSync('modules/curriculum/pages/subject_mapping.php', 'utf8');
+        const row = page.slice(page.indexOf('csms-ctx-row'), page.indexOf('id="mappingWorkspaceTabs"'));
+        assert.match(row, /<div class="builder-header__actions"><div class="builder-actions"[^>]*><a class="secondary-action-button" id="mappingBuilderLink"/);
+        assert.ok(!/mapAccessNote|mapAccessBar|Check mark = this subject|Read-only: this curriculum version/.test(page + fs.readFileSync('modules/curriculum/assets/subject-mapping-final.js', 'utf8')), 'no map note for any version');
+        // Placement details: footer buttons, not text links.
+        const footer = page.slice(page.indexOf('mapping-details-footer'), page.indexOf('</section>', page.indexOf('mapping-details-footer')));
+        for (const [id, label] of [['mappingDetailsSubjectLink', 'Subject record'], ['mappingDetailsVersionLink', 'Curriculum version'], ['mappingDetailsPrerequisiteLink', 'Prerequisites']]) assert.match(footer, new RegExp('class="secondary-action-button" id="' + id + '"><i [^>]+></i> ' + label + '</a>'));
+        assert.ok(!/View Subject Record|View Curriculum Version|Manage in Pre-requisite Configuration|mapping-detail-links/.test(page), 'old text links removed');
+        assert.ok(page.includes('<?php if ($canViewSubjects): ?><a class="secondary-action-button" id="mappingDetailsSubjectLink"') && page.includes('<?php if ($canViewPrerequisites): ?><a class="secondary-action-button" id="mappingDetailsPrerequisiteLink"'), 'buttons keep their permission checks');
+    }
+    selectors.mappingVersionInput.setSelected({ ...version, status: 'active', version_role: 'unclassified', review_status: 'draft', baseline_version_id: null }); await settle();
+    assert.equal(el('mappingBuilderLinkLabel').textContent, 'Edit placements in Builder', 'an editable version for an editor');
+    selectors.mappingVersionInput.setSelected({ ...version, status: 'active', version_role: 'unclassified', review_status: 'approved', baseline_version_id: null }); await settle();
+    assert.equal(el('mappingBuilderLinkLabel').textContent, 'Open in Builder', 'an approved version');
+    selectors.mappingVersionInput.setSelected(version); await settle();
     el('mappingSubjectSearch').value = 'Subject 52'; el('mappingSubjectSearch').handlers.input();
     assert.equal(rowCount(), 1); assert.equal(el('mappingCount').textContent, '1 subject');
     el('mappingStatusFilter').value = 'mapped'; el('mappingStatusFilter').handlers.change();
@@ -216,11 +234,9 @@ const terms = () => [...el('mappingMap').innerHTML.matchAll(/<tr class="map-tabl
     selectors.mappingVersionInput.setSelected(version); await settle();
     assert.match(el('mappingMap').innerHTML, /class="map-toggle" aria-pressed="false" aria-label="Map S3 to IT01"/);
     assert.match(el('mappingMap').innerHTML, /aria-pressed="true" aria-label="Remove mapping of S1 to IT01"/);
-    assert.match(el('mapAccessNote').textContent, /Click a cell/);
     clickCell(cell(103));
     assert.equal(el('mapAddModal').hidden, false); assert.equal(el('mapAddRationale').value, ''); assert.equal(el('mapAddRationale').selected, true);
     assert.equal(posted.length, 0, 'opening the dialog saves nothing');
-    assert.equal(el('mapAccessNote').textContent, 'Check mark = this subject is linked to the outcome. Click a cell to add or remove a link.', 'one legend line above the grid');
     assert.equal(el('mapAddContext').textContent, 'S3 Subject 3 \u2192 IT01 Apply knowledge of computing, science, and mathematics appropriate to the discipline'); assert.equal(el('mapAddContext').title, el('mapAddContext').textContent, 'the full text is in the title'); assert.equal(el('mapAddExample').textContent, 'IT01');
     const uiText = ['modules/curriculum/pages/subject_mapping.php', 'modules/curriculum/assets/subject-mapping-final.js', 'modules/curriculum/assets/outcomes-presentation.js'].map(f => fs.readFileSync(f, 'utf8')).join('\n');
     for (const old of ['<span>Rationale', 'Academic rationale', '<strong>Rationale:', "fact('Rationale'", 'Edit rationale', 'Enter the rationale']) assert.ok(!uiText.includes(old), 'no user-facing "' + old + '"');
@@ -247,7 +263,6 @@ const terms = () => [...el('mappingMap').innerHTML.matchAll(/<tr class="map-tabl
     removeRefusal = false; el('mapRemoveModal').hidden = true;
     workspaceEditable = false; selectors.mappingVersionInput.setSelected(version); await settle();
     assert.ok(!/<button|map-toggle/.test(el('mappingMap').innerHTML), 'read-only version has no cell controls');
-    assert.match(el('mapAccessNote').textContent, /Read-only: this curriculum version cannot be edited/);
     workspaceEditable = true; selectors.mappingVersionInput.setSelected(version); await settle();
     // Subject Trace was removed (it showed placement only; the Subjects dialog and the Builder show it). Four tabs; ?tab=trace falls back to the map.
     {
@@ -295,11 +310,25 @@ const terms = () => [...el('mappingMap').innerHTML.matchAll(/<tr class="map-tabl
     assert.equal(context.window.location.searchParams.get('tab'), 'outcomes');
     assert.deepEqual(['all', 'mapped', 'incomplete', 'unmapped', 'not_assessed'].map(chipN), [13, 1, 1, 1, 10], 'chip counts: All 13, Mapped 1, Incomplete 1, Unmapped 1, Not assessed 10');
     for (const key of ['all', 'mapped', 'incomplete', 'unmapped', 'not_assessed']) { chip(key); assert.equal(rowsShown(), chipN(key), 'rows shown equal the count of the ' + key + ' chip'); assert.match(el('outcomeChips').innerHTML, new RegExp('data-outcome-filter="' + key + '" aria-pressed="true"'), 'the active chip is marked'); }
-    chip('all'); el('outcomeSearch').value = 'IT1'; el('outcomeSearch').handlers.input();
-    assert.equal(chipN('all'), 4, 'IT10 to IT13 match the search'); for (const key of ['all', 'mapped', 'not_assessed']) { chip(key); assert.equal(rowsShown(), chipN(key), 'search and chip agree for ' + key); }
-    el('outcomeSearch').value = ''; el('outcomeSearch').handlers.input(); chip('all');
+    chip('all');
+    {
+        // No search box and no intro sentence; the source is an outline button in the status-tab row, named from the catalog data.
+        const page = fs.readFileSync('modules/curriculum/pages/subject_mapping.php', 'utf8');
+        assert.ok(!/outcomeSearch|Search code or description|outcomeIntro|Official outcomes from CHED|Checks the placements and recorded outcome mappings/.test(page), 'no outcome search, intro sentence or Mapping Review note');
+        const toolbar = page.slice(page.indexOf('id="outcomeToolbar"'), page.indexOf('id="outcomeZero"'));
+        assert.match(toolbar, /id="outcomeChips"[^]*<button type="button" class="secondary-action-button outcome-source-button" id="viewSourceDetails"[^>]*><i class="fa-solid [^"]+" aria-hidden="true"><\/i> <span id="viewSourceLabel"><\/span><\/button>/, 'source button after the status tabs, label empty until data');
+        assert.equal(el('viewSourceLabel').textContent, 'Source: CMO 25 s.2015 §6.3'); assert.equal(el('viewSourceDetails').hidden, false); assert.equal(el('viewSourceDetails').disabled, false);
+        assert.match(page, /id="sourceDetailsModal"[^]*?<p class="source-details-lead">Links show curriculum design, not student attainment or compliance\.<\/p><div id="outcomeSources"><\/div>/, 'the sentence opens the Source details dialog');
+        const label = window => window.OutcomesPresentation.sourceLabel;
+        assert.equal(label(context.window)({ outcomes: [{ document_code: 'DepEd Order No. 8', source_section: 'Annex B' }] }), 'DepEd Order No. 8 Annex B', 'another form is shown as recorded');
+        assert.equal(label(context.window)({ outcomes: [] }), '', 'no outcomes, no label');
+    }
     assert.equal(el('outcomeZero').hidden, true, 'links exist: no zero-state line');
     assert.match(el('outcomeMatrix').innerHTML, /<td class="csms-ctable__code csms-code-cell"><span>IT01<\/span>/); assert.ok(el('outcomeMatrix').innerHTML.includes('class="outcome-text" title="Outcome text number 1'), 'full text in the tooltip, two lines clamped by CSS');
+    for (const [label, tip] of [['Mapped', 'Linked to subjects and reviewed as complete.'], ['Not assessed', 'Linked to subjects, not yet reviewed.'], ['Incomplete', 'Reviewed: needs more subject links.'], ['Unmapped', 'No subject is linked to this outcome.']]) {
+        assert.ok(el('outcomeMatrix').innerHTML.includes('outcome-status-tip') && new RegExp('tabindex="0" data-tip="' + tip.replace(/[.:]/g, '\\$&') + '">' + label + '<span class="sr-only">: ').test(el('outcomeMatrix').innerHTML), label + ' chip: focusable tooltip with its meaning');
+        assert.ok(context.window.OutcomesPresentation.sources({ outcomes: [IT(1)] }).includes('</span></dt><dd>' + tip + '</dd>'), label + ' meaning at the bottom of Source details');
+    }
     assert.match(el('outcomeMatrix').innerHTML, /<td class="csms-ctable__num">2<\/td>/); assert.match(el('outcomeMatrix').innerHTML, />View links<\/button>/);
     assert.ok(!/outcomeOverview|outcomeCoverage|academic-notice/.test(fs.readFileSync('modules/curriculum/pages/subject_mapping.php', 'utf8')), 'no stat cards, coverage dropdown or yellow banner');
     el('outcomeMatrix').handlers.click({ target: { closest: () => ({ dataset: { outcomeOpen: '1' } }) } }); assert.equal(el('outcomeViewModal').hidden, false, 'View links opens the same dialog');

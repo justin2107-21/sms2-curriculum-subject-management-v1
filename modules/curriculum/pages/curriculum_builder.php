@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../../../shared/bootstrap.php';
+require_once __DIR__ . '/../../../shared/ui/access_chip.php';
 
 if (!is_authenticated()) {
     header('Location: ../../../auth/signin.php');
@@ -96,7 +97,8 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <h1 class="page-title"><i class="fa-solid <?= $pageIcon ?>" aria-hidden="true"></i> <?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></h1>
         <p class="page-subtitle"><?= htmlspecialchars($pageSubtitle, ENT_QUOTES, 'UTF-8') ?></p>
       </div>
-      <?php if ($isProgramPage && $canCreatePrograms): ?><button type="button" class="primary-action-button manuscript-primary" id="newProgramButton"><i class="fa-solid fa-plus" aria-hidden="true"></i> New Program</button><?php endif; ?>
+      <?php if ($isProgramPage): ?><div class="card-header-actions"><?= ui_access_chip(['program.create', 'program.update']) ?>
+      <?php if ($canCreatePrograms): ?><button type="button" class="primary-action-button manuscript-primary" id="newProgramButton"><i class="fa-solid fa-plus" aria-hidden="true"></i> New Program</button><?php endif; ?></div><?php endif; ?>
     </div>
 
     <section class="workspace-grid workspace-grid-single" aria-label="<?= $isProgramPage ? 'Academic program records' : 'Curriculum records' ?>">

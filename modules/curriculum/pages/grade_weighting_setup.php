@@ -3,6 +3,7 @@
 // version's subjects; one dialog edits (or shows, read-only) a subject's assessment components. Weights are institution-configured:
 // no CHED or DepEd weights are applied automatically and nothing here is a default.
 require_once __DIR__ . '/../../../shared/bootstrap.php';
+require_once __DIR__ . '/../../../shared/ui/access_chip.php';
 
 if (!is_authenticated()) {
     header('Location: ../../../auth/signin.php');
@@ -48,7 +49,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <p class="page-subtitle">Configure assessment component weights per subject in a curriculum version.</p>
       </div>
       <div class="card-header-actions">
-        <?php if (!$canManage): ?><span class="csms-chip csms-chip--draft">Read-only for your role</span><?php endif; ?>
+        <?= ui_access_chip(['grade_weighting.manage'], true) ?>
       </div>
     </div>
 

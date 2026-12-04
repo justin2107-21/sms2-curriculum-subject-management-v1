@@ -78,7 +78,6 @@
     function clearVersion() {
         state.ticket++;
         state.versionId = 0;
-        $('builderAccessBadge').hidden = true;
         $('builderActions').innerHTML = '';
         $('builderLinks').innerHTML = '';
         $('builderMore').hidden = true;
@@ -557,9 +556,7 @@
             : ws.version_role === 'reference' && !ws.record_source ? 'Protected reference' : '';
         $('builderLastEdit').textContent = [kind, lastEdit()].filter(Boolean).join(' · ');
         document.dispatchEvent(new CustomEvent('csms:context-version-status', { detail: { id: String(state.versionId), status: ws.status, review_status: state.review.review_status, version_role: ws.version_role, record_source: ws.record_source || null } }));
-        const access = $('builderAccessBadge');
-        access.innerHTML = ws.editable && can.editPlan ? ui.statusBadge('editable') : ui.statusBadge('read_only');
-        access.hidden = false;
+        // Access is the shared page chip (shared/ui/access_chip.php), which follows the status reported just above.
         facts(); actions(); links(); plan(); details(); history(); more();
     }
 

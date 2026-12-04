@@ -51,8 +51,7 @@ const url='http://localhost/modules/curriculum/pages/subject_mapping.php?program
         check(invalid.el('outcomeMatrix').innerHTML.includes(message),'missing/unauthorized errors remain truthful');
     }
     tab('mappingTabOutcomes');await h.settle();
-    h.el('outcomeSearch').value='nonexistent';h.el('outcomeSearch').handlers.input();check(h.el('outcomeMatrix').innerHTML.includes('No outcomes match'),'search filters real rendered list');
-    h.el('outcomeSearch').value='IT01';h.el('outcomeSearch').handlers.input();check(h.el('outcomeMatrix').innerHTML.includes('IT01'),'code search restores matching row');
+    check(h.el('outcomeMatrix').innerHTML.includes('IT01'),'outcome rows render without a search box');
     // Graduate Outcomes status pills: one per status, each with the count of rows that match the search; a click filters the table.
     const pills=page=>Object.fromEntries([...page.el('outcomeChips').innerHTML.matchAll(/<button[^>]*class="outcome-chip( is-active)?"[^>]*data-outcome-filter="(\w+)"[^>]*aria-pressed="(\w+)"[^>]*>([^<]*?) <span class="outcome-chip__n">(\d+)<\/span><\/button>/g)].map(m=>[m[2],{active:Boolean(m[1])&&m[3]==='true',label:m[4],n:Number(m[5])}]));
     const pill=(page,key)=>page.click('outcomeChips','[data-outcome-filter]',{outcomeFilter:key});
@@ -61,8 +60,6 @@ const url='http://localhost/modules/curriculum/pages/subject_mapping.php?program
     check(['All','Mapped','Incomplete','Unmapped','Not assessed'].every((label,i)=>Object.values(p)[i].label===label),'status pills carry the status labels');
     check(p.all.n===1&&p.not_assessed.n===1&&p.mapped.n===0&&p.incomplete.n===0&&p.unmapped.n===0,'status pill counts match the recorded statuses');
     check(p.all.active&&Object.values(p).filter(x=>x.active).length===1,'All pill is the one active pill by default');
-    h.el('outcomeSearch').value='nonexistent';h.el('outcomeSearch').handlers.input();check(pills(h).all.n===0&&pills(h).not_assessed.n===0,'status pill counts follow the search');
-    h.el('outcomeSearch').value='IT01';h.el('outcomeSearch').handlers.input();
     pill(h,'mapped');check(!h.el('outcomeMatrix').innerHTML.includes('data-outcome-open')&&h.el('outcomeMatrix').innerHTML.includes('No outcomes match'),'Mapped pill filters correctly');
     check(pills(h).mapped.active&&!pills(h).all.active,'clicked pill becomes the active pill');
     pill(h,'not_assessed');check(h.el('outcomeMatrix').innerHTML.includes('data-outcome-open="1"'),'Not assessed pill shows the not-assessed row');
@@ -98,8 +95,8 @@ const url='http://localhost/modules/curriculum/pages/subject_mapping.php?program
     check(ched.posted.length===0,'CHED reference: a forged assessment submit posts nothing');
     const stale=harness({url});await stale.settle();stale.ui.fetchJson=async()=>{throw new Error('Outcome request failed');};
     stale.el('mappingWorkspaceTabs').handlers.click({target:{closest:()=>({id:'mappingTabOutcomes'})}});await stale.settle();
-    stale.el('outcomeSearch').value='IT01';stale.el('outcomeSearch').handlers.input();
-    check(stale.el('outcomeMatrix').innerHTML.includes('Outcome request failed')&&!stale.el('outcomeMatrix').innerHTML.includes('data-outcome-open'),'search never revives stale data after failure');
+
+    check(stale.el('outcomeMatrix').innerHTML.includes('Outcome request failed')&&!stale.el('outcomeMatrix').innerHTML.includes('data-outcome-open'),'stale data never revives after failure');
     const P=h.context.window.OutcomesPresentation;
     const outcome={id:1,outcome_code:'IT01',outcome_text:'<script>"official" & full long text</script>'.repeat(25),coverage_status:'not_assessed',mapping_count:1,document_title:'<source>',source_key:'key',document_code:'CMO',issuing_authority:'CHED',source_section:'6.3',printed_page:8,pdf_page_index:8,source_sha256:'a'.repeat(64)};
     const data={context:{editable:true},outcomes:[outcome],placements:[],mappings:[],limitations:{truth:'<unverified>'}};

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../../../shared/bootstrap.php';
+require_once __DIR__ . '/../../../shared/ui/access_chip.php';
 
 if (!is_authenticated()) {
     header('Location: ../../../auth/signin.php');
@@ -59,7 +60,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
 <div>
 <h1 class="page-title">Pre-requisite Configuration</h1>
 <p class="page-subtitle">Manage subject prerequisite rules and progression requirements.</p>
-</div><div class="pr-title-actions"><?php if (!$canManageRequirements): ?><span class="csms-chip csms-chip--draft" id="readOnlyBadge">Read-only for your role</span><?php endif; ?><?php if ($canManageRequirements): ?>
+</div><div class="pr-title-actions"><?= ui_access_chip(['prerequisite.manage'], true) ?><?php if ($canManageRequirements): ?>
 <button class="primary-action-button" id="addRequirementButton" disabled>+ Add Prerequisite</button><?php endif; ?>
 </div>
 </div>

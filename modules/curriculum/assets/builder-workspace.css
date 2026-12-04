@@ -12,14 +12,10 @@
 .builder-head__sub { margin: 6px 0 0; font-size: 14px; color: var(--csms-text-secondary, #374151); }
 .builder-head__edit { margin: 8px 0 0; font-size: 14px; color: var(--csms-text-secondary, #374151); }
 @media (max-width: 900px) { .builder-header { grid-template-columns: minmax(0, 1fr) auto; } .builder-stats { grid-column: 1 / -1; grid-row: 2; } }
-.builder-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.builder-actions:empty { display: none; }
 
 
 .builder-flag { color: #9a3412; }
 
-.builder-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.builder-actions :is(button, a) { text-decoration: none; }
 .builder-next { margin: 0; padding: 8px 12px; background: var(--csms-surface-muted, #f4f6fb); border-radius: var(--csms-radius-sm, 6px); font-size: 14px; color: var(--csms-text-secondary, #374151); }
 .builder-panel__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .builder-card .table-scroll[hidden], .builder-empty[hidden], .builder-disabled-reason[hidden], #builderPlanSearchBox[hidden] { display: none; }
@@ -48,8 +44,6 @@
 
 @media (max-width: 600px) {
   .builder-header { padding: 16px; }
-  .builder-header__actions, .builder-actions { width: 100%; }
-  .builder-actions :is(button, a) { flex: 1 1 100%; justify-content: center; }
   .builder-dl > div { grid-template-columns: 1fr; gap: 2px; }
   /* Four numbered marks and the current step's name fit one line; the other names stay for screen readers. */
 }
@@ -57,15 +51,12 @@
 /* Dialog notes stay smaller than the form they explain. */
 .curriculum-modal form .curriculum-notice { margin: 12px 0 0; font-size: 13px; line-height: 1.45; color: var(--csms-text-secondary, #374151); }
 .curriculum-modal form .builder-disabled-reason { margin: 10px 0 0; text-align: left; }
-#builderAccessBadge[hidden], .builder-plan-note:empty { display: none; }
+.builder-plan-note:empty { display: none; }
 .builder-plan-bar { justify-content: flex-start; }
 .builder-plan-note { margin-left: auto; }
 /* Fields and buttons share one row at desktop widths: narrower fields, and the secondary buttons drop their icons here. */
 .builder-subjects__title { width: auto; }
-/* The row itself (bar on the left, these buttons at the right) is the shared .csms-ctx-row in css/csms-components.css. */
-.builder-context-row { margin-bottom: 16px; }
-.builder-header__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.builder-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* The row (bar on the left, page buttons at the right) and its buttons are shared: .csms-ctx-row and .builder-header__actions in css/csms-components.css. */
 /* Subject table: Code | Subject name | Units. A code never wraps; a long one ends in "…" and its title shows it whole. */
 .builder-code { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .builder-subjects td.builder-subjects__code { white-space: nowrap; }
