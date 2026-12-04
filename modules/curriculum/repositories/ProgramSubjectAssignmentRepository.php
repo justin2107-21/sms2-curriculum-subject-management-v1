@@ -120,6 +120,15 @@ class ProgramSubjectAssignmentRepository
     }
 
     /** Serializes reconcile runs for one program inside a transaction. */
+    /** The program a placement's version belongs to, with what auto-assignment needs (ProgramSubjectAssignmentService::assignPlaced). */
+    public function placementContext(int $versionId, int $subjectId): ?array
+    {
+        $stmt = $this->db->prepare('SELECT v.record_source, v.version_label, c.curriculum_code, c.academic_program_id, ap.status AS program_status,
+                (SELECT s.status FROM subjects s WHERE s.id = ?) AS subject_status
+            FROM curriculum_versions v JOIN curricula c ON c.id = v.curriculum_id JOIN academic_programs ap ON ap.id = c.academic_program_id WHERE v.id = ?');
+        $stmt->bind_param('ii', $subjectId, $versionId); $stmt->execute(); $row = $stmt->get_result()->fetch_assoc() ?: null; $stmt->close();
+        return $row;
+    }
     public function lockProgram(int $programId): void
     {
         $stmt = $this->db->prepare('SELECT id FROM academic_programs WHERE id=? FOR UPDATE'); $stmt->bind_param('i', $programId); $stmt->execute(); $stmt->get_result()->fetch_row(); $stmt->close();

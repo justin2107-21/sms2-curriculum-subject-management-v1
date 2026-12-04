@@ -8,6 +8,7 @@ require_once __DIR__ . '/../repositories/SubjectRepository.php';
 require_once __DIR__ . '/../repositories/CurriculumVersionRepository.php';
 require_once __DIR__ . '/../repositories/CurriculumRepository.php';
 require_once __DIR__ . '/../repositories/CurriculumVersionSubjectRepository.php';
+require_once __DIR__ . '/ProgramSubjectAssignmentService.php';
 require_once __DIR__ . '/../repositories/CurriculumSubjectRequirementRepository.php';
 require_once __DIR__ . '/../repositories/CurriculumElectiveGroupSubjectRepository.php';
 require_once __DIR__ . '/../repositories/GradeWeightingRepository.php';
@@ -112,6 +113,8 @@ class CurriculumVersionSubjectService
                     'is_required' => $data['is_required'],
                 ]
             );
+            // Placing a subject puts it in the program's catalog (same transaction; idempotent; never for the CHED sample).
+            (new ProgramSubjectAssignmentService($this->db))->assignPlaced($data['curriculum_version_id'], $data['subject_id'], $createdBy);
             $assignment = $this->assignments->findById($id);
             if (!$assignment) {
                 throw new RuntimeException('Created assignment could not be loaded.');

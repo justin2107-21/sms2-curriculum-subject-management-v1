@@ -5,7 +5,9 @@ require_once __DIR__.'/version-protection-fixture.php';
 require_once __DIR__.'/../modules/curriculum/services/CurriculumRevisionService.php';
 require_once __DIR__.'/../modules/curriculum/services/ComplianceReferenceService.php';
 
-function revisionFixture(mysqli $db,int $actor,string $suffix,bool $full=true,string $programCode=''): array
+// $assigned: the reference's subjects start assigned to the program, so a revision copy (which assigns placed subjects to the
+// program, ProgramSubjectAssignmentService::assignPlaced) leaves program_subject_assignments, and revisionSourceDigest, unchanged.
+function revisionFixture(mysqli $db,int $actor,string $suffix,bool $full=true,string $programCode='',bool $assigned=true): array
 {
     $programCode=$programCode!==''?$programCode:'T4-'.$suffix;
     $program=protectionInsert($db,"INSERT INTO academic_programs(program_code,program_name) VALUES ('".$db->real_escape_string($programCode)."','Synthetic revision test program')");
@@ -18,6 +20,7 @@ function revisionFixture(mysqli $db,int $actor,string $suffix,bool $full=true,st
         $subjects[]=$subject;$required=$i<2?1:0;$sequence=$i+4;
         $placements[]=protectionInsert($db,"INSERT INTO curriculum_version_subjects(curriculum_version_id,subject_id,year_level,semester,sequence_order,is_required) VALUES ($version,$subject,'$year','$term',$sequence,$required)");
     }
+    if ($assigned) foreach ($subjects as $subject) $db->query("INSERT INTO program_subject_assignments(academic_program_id,subject_id,status,created_by) VALUES ($program,$subject,'active',$actor)");
     $sourceService=new ComplianceReferenceService($db);
     $source=$sourceService->create(['reference_type'=>'CHED','source_kind'=>'ched_sample_curriculum','reference_code'=>'SYNTHETIC-'.$suffix,
         'title'=>'Synthetic document title for revision tests','issuing_body'=>'Synthetic test issuer',

@@ -99,6 +99,26 @@ class ProgramSubjectAssignmentService
         }
         return ['count' => count($resolved), 'context' => $context];
     }
+    /**
+     * Placement => assignment. Called inside the transaction that creates a placement (Builder add, New subject with a placement,
+     * revision copy); it never commits. Assigns the subject to the version's program unless it already is: no duplicate, no error.
+     * Never for the CHED sample (record_source set): reference data does not change BCP's catalog. Inactive subjects and programs
+     * are skipped, as in "Assign placed subjects". Moving or removing a placement never calls this, so it never unassigns.
+     * Returns the assignment id, or null when nothing was assigned.
+     */
+    public function assignPlaced(int $versionId, int $subjectId, int $actorId): ?int
+    {
+        $row = $this->repository->placementContext($versionId, $subjectId);
+        if (!$row || $row['record_source'] !== null || $row['program_status'] !== 'active' || $row['subject_status'] !== 'active') return null;
+        $programId = (int)$row['academic_program_id'];
+        $this->repository->lockProgram($programId);
+        if ($this->repository->isAssigned($programId, $subjectId)) return null;
+        $id = $this->repository->activateOrCreate($programId, $subjectId, $actorId);
+        audit_log_required('PROGRAM_SUBJECT_ASSIGN', 'program_subject_assignment', $id,
+            'Subject auto-assigned because placed in ' . $row['curriculum_code'] . ' / ' . $row['version_label'] . '.',
+            ['academic_program_id' => $programId, 'subject_id' => $subjectId, 'source' => 'placement', 'curriculum_version_id' => $versionId]);
+        return $id;
+    }
     /** The curricula and versions that block an unassign, in words: "Placed in C / v1, 4th Year 2nd Semester; ..." (first five). */
     public static function placementBlockMessage(string $subjectCode, array $placements): string
     {

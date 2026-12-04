@@ -75,7 +75,8 @@
         $('assignNoSubjects').hidden = panel !== 'none';
         $('assignmentList').hidden = panel !== 'list';
     }
-    // "Assign placed subjects": the label carries how many active subjects it would assign; a disabled button says why.
+    // "Assign placed subjects" (for placements made before placing assigned automatically): shown only while N > 0, with N in the label;
+    // a disabled button says why.
     const reconcileBlockReason = () => {
         const r = state.context;
         if (!manage) return 'You do not have permission to assign.';
@@ -91,6 +92,7 @@
         const reason = reconcileBlockReason(), n = state.context?.version_id && !state.context.version_reference ? state.context.assignable_count : 0;
         button.textContent = n ? `Assign ${n} placed subject${n === 1 ? '' : 's'}` : 'Assign placed subjects';
         button.disabled = reason !== '';
+        button.closest('.assignment-reconcile').hidden = !n;
         $('reconcileReason').hidden = reason === ''; $('reconcileReasonTip').textContent = reason;
     }
     const syncFilterSelect = () => { $('coverageFilter').value = state.filter; };

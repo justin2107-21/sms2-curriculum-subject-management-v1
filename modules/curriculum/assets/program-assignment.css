@@ -9,6 +9,7 @@
 .assignment-context-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 /* The (i) belongs to its button: it follows it closely and never wraps away from it. */
 .assignment-reconcile{align-items:center;display:flex;gap:2px}
+.assignment-reconcile[hidden]{display:none}
 /* Toolbar and table sit on the page background: 20px under the context bar, 20px between toolbar and table. */
 .program-assignment-content .assignment-panel{margin-top:20px}
 .program-assignment-content #assignmentList{display:flex;flex-direction:column;gap:20px}

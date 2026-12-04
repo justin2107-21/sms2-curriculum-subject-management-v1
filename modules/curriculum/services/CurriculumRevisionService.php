@@ -3,6 +3,7 @@ require_once __DIR__ . '/CurriculumVersionReferenceService.php';
 require_once __DIR__ . '/../../../shared/ched_sample.php';
 require_once __DIR__ . '/PrerequisiteGraph.php';
 require_once __DIR__ . '/../repositories/CurriculumRevisionRepository.php';
+require_once __DIR__ . '/ProgramSubjectAssignmentService.php';
 
 /** A single atomic copy; never calls public services that commit independently. */
 final class CurriculumRevisionService
@@ -40,6 +41,7 @@ final class CurriculumRevisionService
             }
             $id=$this->repo->createVersion($data,$sourceId,$actor);
             $maps=['placements'=>[],'groups'=>[],'schemes'=>[],'outcomes'=>[],'clos'=>[]];
+            $catalog=new ProgramSubjectAssignmentService($this->db);
             foreach ($source['placements'] as $p) {
                 $new=$this->repo->copy('placement',$p,['curriculum_version_id'=>$id,'created_by'=>$actor]);
                 $maps['placements'][(int)$p['id']]=$new;
@@ -48,6 +50,8 @@ final class CurriculumRevisionService
                     'Creation-time snapshot copied from the immutable reference placement.',[
                         'source_version_id'=>$sourceId,'source_placement_id'=>(int)$p['id'],
                         'curriculum_version_id'=>$id,'subject_id'=>(int)$p['subject_id'],'capture_method'=>'clone']);
+                // Placement => assignment, in this transaction (idempotent; never for the CHED sample).
+                $catalog->assignPlaced($id,(int)$p['subject_id'],$actor);
             }
             // These two relationship tables use composite version/subject FKs, not placement IDs.
             foreach ($source['requirements'] as $row) $this->repo->copy('requirement',$row,['curriculum_version_id'=>$id,'created_by'=>$actor]);
