@@ -25,7 +25,12 @@
 
     // ---------- small helpers ----------
     const num = value => ui.formatUnits(value);
-    const statusChip = status => '<span class="csms-chip ' + (status === 'active' ? 'csms-chip--approved' : 'csms-chip--archived') + '">' + (status === 'active' ? 'Active' : 'Inactive') + '</span>';
+    // One status chip for a subject record (search hits, Matching subjects, the unplaced list, the program view, details). A CHED
+    // sample copy (record_source set) gets the shared "Reference only" chip (CurriculumUI.subjectReferenceChip), not the red Inactive.
+    // "Used in": the CHED sample is listed but marked Reference; it does not lock the subject (server: assertMasterEditable).
+    const USED_IN_REFERENCE_TIP = 'CHED sample. It keeps the code, title and units it was imported with, so it does not lock this subject.';
+    const statusChip = record => ui.subjectReferenceChip(record)
+        || '<span class="csms-chip ' + (record?.status === 'active' ? 'csms-chip--approved' : 'csms-chip--archived') + '">' + (record?.status === 'active' ? 'Active' : 'Inactive') + '</span>';
     const friendly = error => (error && typeof error.status === 'number' && error.message) ? error.message : 'Please try again.';
     const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th'));
     // Year and semester labels for any stored value: anything that is not clearly a known year or semester is "Unassigned".
@@ -73,7 +78,7 @@
         list.page = Math.max(1, parseInt(p.get('page'), 10) || 1);
         $('programSearch2').value = p.get('pq') || '';
         state.pendingYear = p.get('year') || ''; state.pendingSemester = p.get('sem') || '';
-        $('programStatus').value = ['active', 'inactive'].includes(p.get('pst')) ? p.get('pst') : '';
+        $('programStatus').value = ['active', 'inactive', 'reference'].includes(p.get('pst')) ? p.get('pst') : '';
         $('subjectFind').value = p.get('cf') || '';
         cards.level = ['college', 'shs'].includes(p.get('lvl')) ? p.get('lvl') : 'all';
     }
@@ -112,7 +117,7 @@
         const used = usedText(row);
         return '<li><a class="subject-hit" href="subjects.php?subject_id=' + Number(row.id) + '" data-id="' + Number(row.id) + '" aria-haspopup="dialog">' +
             '<span class="subject-hit__main"><strong class="subject-hit__code">' + esc(row.subject_code) + '</strong><span class="subject-hit__title">' + esc(row.subject_title) + '</span></span>' +
-            '<span class="subject-hit__meta"><span class="subject-hit__units">' + esc(num(row.units)) + ' units</span>' + statusChip(row.status) + (used ? '<span class="subject-hit__used">' + esc(used) + '</span>' : '') + '</span></a></li>';
+            '<span class="subject-hit__meta"><span class="subject-hit__units">' + esc(num(row.units)) + ' units</span>' + statusChip(row) + (used ? '<span class="subject-hit__used">' + esc(used) + '</span>' : '') + '</span></a></li>';
     }
     function renderMatches() {
         const section = $('subjectMatches'), note = $('subjectMatchesNote');
@@ -324,7 +329,7 @@
     function rowHtml(row) {
         return '<tr class="csms-row-click" tabindex="0" data-row="' + Number(row.id) + '" aria-haspopup="dialog" aria-label="Open ' + esc(row.subject_code) + '">' +
             '<td><strong class="csms-ctable__code csms-code-cell">' + esc(row.subject_code) + '</strong></td><td class="subject-title-cell">' + esc(row.subject_title) + '</td>' +
-            '<td class="csms-ctable__num">' + esc(num(row.units)) + unitsSub(row) + '</td><td>' + statusChip(row.status) + '</td>' +
+            '<td class="csms-ctable__num">' + esc(num(row.units)) + unitsSub(row) + '</td><td>' + statusChip(row) + '</td>' +
             '<td class="csms-ctable__action"><button type="button" class="csms-rowmenu" data-menu="' + Number(row.id) + '" aria-haspopup="menu" aria-expanded="false" aria-label="Actions for ' + esc(row.subject_code) + '"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button></td></tr>';
     }
     async function loadList() {
@@ -487,7 +492,7 @@
     function renderPlacements() {
         const q = $('programSearch2').value.trim().toLowerCase();
         const year = $('programYear').value, sem = $('programSemester').value, status = $('programStatus').value;
-        const rows = placements.rows.filter(r => (!year || r._year.label === year) && (!sem || r._sem.label === sem) && (!status || r.status === status)
+        const rows = placements.rows.filter(r => (!year || r._year.label === year) && (!sem || r._sem.label === sem) && (!status || ui.subjectStatusKind(r) === status)
             && (q.length < SEARCH_MIN || String(r.subject_code).toLowerCase().includes(q) || String(r.subject_title).toLowerCase().includes(q)));
         $('programEmpty').hidden = placements.rows.length !== 0;
         $('programNoMatch').hidden = !(placements.rows.length && rows.length === 0);
@@ -498,7 +503,7 @@
         const rowHtml = r => '<tr class="csms-row-click" tabindex="0" data-subject="' + Number(r.id) + '" aria-haspopup="dialog" aria-label="Open ' + esc(r.subject_code) + '">' +
             '<td title="' + esc(r.semester ?? '') + '">' + esc(r._sem.label) + '</td>' +
             '<td><strong class="csms-ctable__code csms-code-cell">' + esc(r.subject_code) + '</strong></td><td class="subject-title-cell">' + esc(r.subject_title) + '</td>' +
-            '<td class="csms-ctable__num">' + esc(num(r.units)) + '</td><td>' + (Number(r.is_required) === 1 ? 'Required' : 'Optional') + '</td><td>' + statusChip(r.status) + '</td></tr>';
+            '<td class="csms-ctable__num">' + esc(num(r.units)) + '</td><td>' + (Number(r.is_required) === 1 ? 'Required' : 'Optional') + '</td><td>' + statusChip(r) + '</td></tr>';
         $('programTableWrap').innerHTML = groups.map(g => '<section class="subject-year-group" aria-label="' + esc(g.label) + '"><h3 class="subject-year-group__title">' + esc(g.label) + '</h3>' +
             '<div class="csms-page-table table-scroll" tabindex="0" aria-label="Scrollable placements, ' + esc(g.label) + '"><table class="csms-ctable"><thead><tr><th>Semester</th><th>Code</th><th>Title</th><th class="csms-ctable__num">Units</th><th>Type in curriculum</th><th>Status</th></tr></thead><tbody>' +
             g.rows.map(rowHtml).join('') + '</tbody></table></div></section>').join('');
@@ -551,7 +556,7 @@
             const used = subject.placements || [];
             const usedHtml = !canBrowse ? '' : '<h3 class="subject-section-title">Used in</h3>' + (used.length
                 ? '<div class="csms-page-table table-scroll" tabindex="0" aria-label="Where this subject is placed"><table class="csms-ctable"><thead><tr><th>Program</th><th>Curriculum</th><th>Version</th><th>Year</th><th>Semester</th><th>Type</th><th>Version status</th><th><span class="sr-only">Open</span></th></tr></thead><tbody>' +
-                    used.map(p => '<tr><td>' + esc(p.program_code) + '</td><td>' + esc(p.curriculum_code) + '</td><td>' + esc(p.version_label) + '</td><td>' + esc(yearInfo(p.year_level).label) + '</td><td>' + esc(semesterInfo(p.semester).label) + '</td><td>' + (Number(p.is_required) === 1 ? 'Required' : Number(p.is_required) === 0 ? 'Optional' : '—') + '</td><td>' + esc(p.version_editable ? 'Editable' : p.version_status === 'archived' ? 'Archived' : 'Locked') + '</td><td>' + (p.curriculum_id ? '<a class="csms-link" href="curriculum_builder.php?' + new URLSearchParams({ program_id: String(p.academic_program_id), curriculum_id: String(p.curriculum_id), version_id: String(p.curriculum_version_id) }).toString().replaceAll('&', '&amp;') + '">Open in Builder<span class="sr-only"> for ' + esc(p.program_code + ' ' + p.version_label) + '</span></a>' : '') + '</td></tr>').join('') + '</tbody></table></div>'
+                    used.map(p => '<tr><td>' + esc(p.program_code) + '</td><td>' + esc(p.curriculum_code) + '</td><td>' + esc(p.version_label) + '</td><td>' + esc(yearInfo(p.year_level).label) + '</td><td>' + esc(semesterInfo(p.semester).label) + '</td><td>' + (Number(p.is_required) === 1 ? 'Required' : Number(p.is_required) === 0 ? 'Optional' : '—') + '</td><td>' + (p.reference ? '<span class="csms-chip csms-chip--reference" title="' + esc(USED_IN_REFERENCE_TIP) + '">Reference</span>' : esc(p.version_editable ? 'Editable' : p.version_status === 'archived' ? 'Archived' : 'Locked')) + '</td><td>' + (p.curriculum_id ? '<a class="csms-link" href="curriculum_builder.php?' + new URLSearchParams({ program_id: String(p.academic_program_id), curriculum_id: String(p.curriculum_id), version_id: String(p.curriculum_version_id) }).toString().replaceAll('&', '&amp;') + '">Open in Builder<span class="sr-only"> for ' + esc(p.program_code + ' ' + p.version_label) + '</span></a>' : '') + '</td></tr>').join('') + '</tbody></table></div>'
                 : '<p class="csms-sub">Not placed in any curriculum version you can see.</p>');
             const lock = subject.editable === false && subject.reason_text ? '<p class="subject-lock" role="note"><i class="fa-solid fa-lock" aria-hidden="true"></i>' + esc(subject.reason_text) + '</p>' : '';
             const buttons = [closeButton];
@@ -563,7 +568,7 @@
                 ['Code', esc(subject.subject_code)], ['Title', esc(subject.subject_title)], ['Units', esc(num(subject.units))],
                 subject.lecture_units !== null && subject.lecture_units !== undefined ? ['Lecture units', esc(num(subject.lecture_units))] : null,
                 subject.laboratory_units !== null && subject.laboratory_units !== undefined ? ['Laboratory units', esc(num(subject.laboratory_units))] : null,
-                ['Status', statusChip(subject.status)], subject.description ? ['Description', esc(subject.description)] : null
+                ['Status', statusChip(subject)], subject.description ? ['Description', esc(subject.description)] : null
             ]) + usedHtml, buttons, true);
             dialog.open();
             window.CSMSCIMF?.updateContext?.();

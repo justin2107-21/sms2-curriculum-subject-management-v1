@@ -179,23 +179,25 @@ class SubjectRepository
         return ['records' => $rows, 'pagination' => $pagination];
     }
 
-    /** Where a subject is placed, with the version's lifecycle state (read scope applied). */
+    /** Where a subject is placed, with the version's lifecycle state (read scope applied). The CHED sample is listed too (record_source
+     *  returned) so "Used in" can mark it Reference; it does not lock the subject (lockedVersionsFor). */
     public function placementsFor(int $subjectId): array
     {
-        $scope = CurriculumReadScope::sql('v');
+        $scope = CurriculumReadScope::sqlIncludingSample('v');
         return $this->rows('SELECT p.id AS placement_id, p.year_level, p.semester, p.is_required, v.id AS curriculum_version_id, v.version_label, v.status AS version_status,
-                    v.review_status, v.version_role, v.baseline_version_id, c.id AS curriculum_id, c.curriculum_code, ap.id AS academic_program_id, ap.program_code
+                    v.review_status, v.version_role, v.baseline_version_id, v.record_source, c.id AS curriculum_id, c.curriculum_code, ap.id AS academic_program_id, ap.program_code
                 FROM curriculum_version_subjects p JOIN curriculum_versions v ON v.id = p.curriculum_version_id JOIN curricula c ON c.id = v.curriculum_id
                 JOIN academic_programs ap ON ap.id = c.academic_program_id WHERE p.subject_id = ?' . ($scope !== '' ? ' AND ' . $scope : '') . '
                 ORDER BY ap.program_code, c.curriculum_code, v.version_label, p.id', 'i', [$subjectId]);
     }
 
-    /** Placements of a subject in versions that cannot be edited (all of them, regardless of the reader's scope). */
+    /** BCP versions that place the subject and cannot be edited (all of them, regardless of the reader's scope). The CHED sample
+     *  (record_source set) shows its own snapshots and never locks a subject (CurriculumVersionEditPolicy::assertMasterEditable). */
     public function lockedVersionsFor(int $subjectId): array
     {
         return array_values(array_filter($this->rows('SELECT DISTINCT v.id, v.status, v.review_status, v.version_role, v.baseline_version_id, v.version_label, c.curriculum_code, ap.program_code
                 FROM curriculum_version_subjects p JOIN curriculum_versions v ON v.id = p.curriculum_version_id JOIN curricula c ON c.id = v.curriculum_id
-                JOIN academic_programs ap ON ap.id = c.academic_program_id WHERE p.subject_id = ?', 'i', [$subjectId]), static fn(array $v): bool => !CurriculumVersionEditPolicy::isEditable($v)));
+                JOIN academic_programs ap ON ap.id = c.academic_program_id WHERE p.subject_id = ? AND v.record_source IS NULL', 'i', [$subjectId]), static fn(array $v): bool => !CurriculumVersionEditPolicy::isEditable($v)));
     }
 
     /**
@@ -277,6 +279,11 @@ class SubjectRepository
         return (int)$this->rows('SELECT COUNT(*) AS n FROM subjects WHERE archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM curriculum_version_subjects sp JOIN curriculum_versions sv ON sv.id = sp.curriculum_version_id WHERE sp.subject_id = subjects.id' . ($scope !== '' ? ' AND ' . $scope : '') . ')')[0]['n'];
     }
 
+    /** Placement joins for the By program tab: the CHED sample (record_source set) shows the code, title and units captured in its
+     *  placement snapshots; BCP versions have no reference snapshot row and show the live subject. */
+    private const REF_SNAPSHOT = ' LEFT JOIN curriculum_versions rv ON rv.id = p.curriculum_version_id AND rv.record_source IS NOT NULL
+                LEFT JOIN curriculum_version_subject_snapshots sn ON sn.curriculum_version_subject_id = p.id AND rv.id IS NOT NULL';
+
     /** All placements of one version, filtered, for the By program tab (a version holds tens to a few hundred placements). */
     public function versionPlacements(int $versionId, array $filters): array
     {
@@ -284,25 +291,29 @@ class SubjectRepository
         $types = 'i';
         $params = [$versionId];
         if ($filters['search'] !== null) {
-            $conditions[] = '(' . RepositoryQuery::searchColumn('s.subject_code') . " LIKE ? ESCAPE '=' OR " . RepositoryQuery::searchColumn('s.subject_title') . " LIKE ? ESCAPE '=')";
+            // The CHED sample is searched by its snapshot code and title, BCP versions by the live subject.
+            $like = static fn(string $column): string => RepositoryQuery::searchColumn($column) . " LIKE ? ESCAPE '='";
+            $conditions[] = '((sn.curriculum_version_subject_id IS NULL AND (' . $like('s.subject_code') . ' OR ' . $like('s.subject_title') . '))'
+                . ' OR ' . $like('sn.subject_code_snapshot') . ' OR ' . $like('sn.subject_title_snapshot') . ')';
             $pattern = RepositoryQuery::likePattern($filters['search']);
-            $types .= 'ss';
-            array_push($params, $pattern, $pattern);
+            $types .= 'ssss';
+            array_push($params, $pattern, $pattern, $pattern, $pattern);
         }
         if ($filters['status'] !== null) {
             $conditions[] = 's.status = ?';
             $types .= 's';
             $params[] = $filters['status'];
         }
-        return $this->rows('SELECT p.id AS placement_id, p.year_level, p.semester, p.sequence_order, p.is_required, s.id, s.subject_code, s.subject_title, s.units, s.status
-                FROM curriculum_version_subjects p JOIN subjects s ON s.id = p.subject_id WHERE ' . implode(' AND ', $conditions) . '
-                ORDER BY p.year_level IS NULL, p.year_level, p.semester IS NULL, p.semester, p.sequence_order IS NULL, p.sequence_order, s.subject_code, p.id LIMIT 1000', $types, $params);
+        return $this->rows('SELECT p.id AS placement_id, p.year_level, p.semester, p.sequence_order, p.is_required, s.id, COALESCE(sn.subject_code_snapshot, s.subject_code) AS subject_code,
+                    COALESCE(sn.subject_title_snapshot, s.subject_title) AS subject_title, COALESCE(sn.units_snapshot, s.units) AS units, s.status, s.record_source
+                FROM curriculum_version_subjects p JOIN subjects s ON s.id = p.subject_id' . self::REF_SNAPSHOT . ' WHERE ' . implode(' AND ', $conditions) . '
+                ORDER BY p.year_level IS NULL, p.year_level, p.semester IS NULL, p.semester, p.sequence_order IS NULL, p.sequence_order, COALESCE(sn.subject_code_snapshot, s.subject_code), p.id LIMIT 1000', $types, $params);
     }
 
     public function versionTotals(int $versionId): array
     {
-        $row = $this->rows('SELECT COUNT(*) AS placements, COUNT(DISTINCT p.subject_id) AS subjects, COALESCE(SUM(s.units), 0) AS units, COALESCE(SUM(CASE WHEN p.is_required = 1 THEN s.units ELSE 0 END), 0) AS required_units
-                FROM curriculum_version_subjects p JOIN subjects s ON s.id = p.subject_id WHERE p.curriculum_version_id = ?', 'i', [$versionId])[0];
+        $row = $this->rows('SELECT COUNT(*) AS placements, COUNT(DISTINCT p.subject_id) AS subjects, COALESCE(SUM(COALESCE(sn.units_snapshot, s.units)), 0) AS units, COALESCE(SUM(CASE WHEN p.is_required = 1 THEN COALESCE(sn.units_snapshot, s.units) ELSE 0 END), 0) AS required_units
+                FROM curriculum_version_subjects p JOIN subjects s ON s.id = p.subject_id' . self::REF_SNAPSHOT . ' WHERE p.curriculum_version_id = ?', 'i', [$versionId])[0];
         return ['placements' => (int)$row['placements'], 'subjects' => (int)$row['subjects'], 'units' => (string)$row['units'], 'required_units' => (string)$row['required_units']];
     }
 

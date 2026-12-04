@@ -131,7 +131,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
               <label class="csms-search"><span class="sr-only">Search subject code or title</span><input type="search" id="programSearch2" maxlength="100" placeholder="Search code or title"/></label>
               <select class="csms-select" id="programYear" aria-label="Year level"><option value="">All year levels</option></select>
               <select class="csms-select" id="programSemester" aria-label="Semester"><option value="">All semesters</option></select>
-              <select class="csms-select" id="programStatus" aria-label="Status"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
+              <select class="csms-select" id="programStatus" aria-label="Status"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="reference">Reference only</option></select>
             </div>
             <div class="csms-empty" id="programNoMatch" role="status" hidden><i class="fa-solid fa-filter" aria-hidden="true"></i><strong>No placements match these filters</strong><span>Change the search or a filter.</span></div>
             <div class="csms-empty" id="programEmpty" role="status" hidden><i class="fa-solid fa-book" aria-hidden="true"></i><strong>No subjects placed in this version</strong><span>Place subjects from Curriculum Builder or Subject Mapping.</span></div>

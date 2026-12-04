@@ -37,6 +37,28 @@ class CurriculumExportRepository
         return $row;
     }
 
+    /**
+     * The CHED sample (record_source set) is exported as captured: the code, title and units of its placement snapshots, not the
+     * live BCP subject, which BCP may edit. BCP versions have no reference snapshot row and export the live subject.
+     * %1$s is the placement alias.
+     */
+    private const REF_SNAPSHOT = ' LEFT JOIN curriculum_versions AS ref_ver ON ref_ver.id = %1$s.curriculum_version_id AND ref_ver.record_source IS NOT NULL
+             LEFT JOIN curriculum_version_subject_snapshots AS ref_snap ON ref_snap.curriculum_version_subject_id = %1$s.id AND ref_ver.id IS NOT NULL ';
+
+    private static function refSnapshot(string $placement): string
+    {
+        return sprintf(self::REF_SNAPSHOT, $placement);
+    }
+
+    /** Same rule for rows keyed by subject, not placement (requirements, electives): the snapshot of its placement in that version. */
+    private static function refSubject(string $snapshotColumn, string $subject, string $version, string $liveColumn): string
+    {
+        return "COALESCE((SELECT rs.$snapshotColumn FROM curriculum_version_subjects rp
+                    JOIN curriculum_versions rv ON rv.id = rp.curriculum_version_id AND rv.record_source IS NOT NULL
+                    JOIN curriculum_version_subject_snapshots rs ON rs.curriculum_version_subject_id = rp.id
+                    WHERE rp.curriculum_version_id = $version AND rp.subject_id = $subject.id ORDER BY rp.id LIMIT 1), $subject.$liveColumn)";
+    }
+
     public function subjects(int $versionId): array
     {
         $stmt = RepositoryQuery::execute(
@@ -44,18 +66,20 @@ class CurriculumExportRepository
             'SELECT placements.id AS placement_id, placements.subject_id,
                     placements.year_level, placements.semester,
                     placements.sequence_order, placements.is_required,
-                    subjects.subject_code, subjects.subject_title,
-                    subjects.description, subjects.units,
-                    subjects.lecture_units, subjects.laboratory_units,
+                    COALESCE(ref_snap.subject_code_snapshot, subjects.subject_code) AS subject_code,
+                    COALESCE(ref_snap.subject_title_snapshot, subjects.subject_title) AS subject_title,
+                    subjects.description, COALESCE(ref_snap.units_snapshot, subjects.units) AS units,
+                    IF(ref_snap.curriculum_version_subject_id IS NULL, subjects.lecture_units, ref_snap.lecture_units_snapshot) AS lecture_units,
+                    IF(ref_snap.curriculum_version_subject_id IS NULL, subjects.laboratory_units, ref_snap.laboratory_units_snapshot) AS laboratory_units,
                     subjects.status AS subject_status
              FROM curriculum_version_subjects AS placements
-             INNER JOIN subjects ON subjects.id = placements.subject_id
+             INNER JOIN subjects ON subjects.id = placements.subject_id' . self::refSnapshot('placements') . '
              WHERE placements.curriculum_version_id = ?
              ORDER BY COALESCE(placements.year_level, \'\') ASC,
                       COALESCE(placements.semester, \'\') ASC,
                       placements.sequence_order IS NULL,
                       placements.sequence_order ASC,
-                      subjects.subject_code ASC,
+                      COALESCE(ref_snap.subject_code_snapshot, subjects.subject_code) ASC,
                       placements.id ASC',
             'i',
             [$versionId]
@@ -76,10 +100,11 @@ class CurriculumExportRepository
              FROM curriculum_outcome_catalog o
              LEFT JOIN curriculum_version_outcome_coverage c ON c.curriculum_version_id=? AND c.outcome_id=o.id
              LEFT JOIN (SELECT x.id mapping_id,x.outcome_id,x.rationale mapping_rationale,x.mapping_origin,
-                        x.inherited_from_mapping_id,p.id placement_id,s.subject_code,s.subject_title,p.year_level,p.semester
+                        x.inherited_from_mapping_id,p.id placement_id,COALESCE(ref_snap.subject_code_snapshot,s.subject_code) subject_code,
+                        COALESCE(ref_snap.subject_title_snapshot,s.subject_title) subject_title,p.year_level,p.semester
                         FROM curriculum_version_subject_outcomes x
                         JOIN curriculum_version_subjects p ON p.id=x.curriculum_version_subject_id AND p.curriculum_version_id=?
-                        JOIN subjects s ON s.id=p.subject_id) m ON m.outcome_id=o.id
+                        JOIN subjects s ON s.id=p.subject_id'.self::refSnapshot('p').') m ON m.outcome_id=o.id
              WHERE o.source_key=? ORDER BY o.source_order,m.subject_code,m.placement_id',
             'iis',[$versionId,$versionId,'CHED-CMO-25-2015-BSIT']);
         $rows=$stmt->get_result()->fetch_all(MYSQLI_ASSOC);$stmt->close();$result=[];
@@ -103,7 +128,7 @@ class CurriculumExportRepository
     public function cloAssessmentRecords(int $versionId): array
     {
         $run = fn(string $sql) => RepositoryQuery::execute($this->db,$sql,'i',[$versionId]);
-        $stmt=$run('SELECT c.id clo_id,c.curriculum_version_subject_id placement_id,p.subject_id,s.subject_code,s.subject_title,c.clo_code,c.clo_statement,c.sequence_order,c.origin,c.source_clo_id,c.record_state,c.review_state FROM curriculum_version_course_learning_outcomes c JOIN curriculum_version_subjects p ON p.id=c.curriculum_version_subject_id JOIN subjects s ON s.id=p.subject_id WHERE p.curriculum_version_id=? ORDER BY p.year_level,p.semester,p.sequence_order,c.sequence_order,c.id');
+        $stmt=$run('SELECT c.id clo_id,c.curriculum_version_subject_id placement_id,p.subject_id,COALESCE(ref_snap.subject_code_snapshot,s.subject_code) subject_code,COALESCE(ref_snap.subject_title_snapshot,s.subject_title) subject_title,c.clo_code,c.clo_statement,c.sequence_order,c.origin,c.source_clo_id,c.record_state,c.review_state FROM curriculum_version_course_learning_outcomes c JOIN curriculum_version_subjects p ON p.id=c.curriculum_version_subject_id JOIN subjects s ON s.id=p.subject_id'.self::refSnapshot('p').'WHERE p.curriculum_version_id=? ORDER BY p.year_level,p.semester,p.sequence_order,c.sequence_order,c.id');
         $clos=$stmt->get_result()->fetch_all(MYSQLI_ASSOC);$stmt->close();$byId=[];
         foreach($clos as $row){$row['alignments']=[];$row['assessment_plans']=[];$byId[(int)$row['clo_id']]=$row;}
         $stmt=$run('SELECT a.clo_id,o.outcome_code,o.outcome_text,a.rationale,a.origin,a.record_state,a.review_state FROM curriculum_version_clo_outcome_alignments a JOIN curriculum_version_subjects p ON p.id=a.curriculum_version_subject_id JOIN curriculum_outcome_catalog o ON o.id=a.outcome_id WHERE p.curriculum_version_id=? ORDER BY a.id');
@@ -119,11 +144,11 @@ class CurriculumExportRepository
         $stmt = RepositoryQuery::execute(
             $this->db,
             'SELECT COUNT(*) AS total_subjects,
-                    CAST(COALESCE(SUM(subjects.units), 0) AS DECIMAL(12,2)) AS total_units,
-                    CAST(SUM(subjects.lecture_units) AS DECIMAL(12,2)) AS total_lecture_units,
-                    CAST(SUM(subjects.laboratory_units) AS DECIMAL(12,2)) AS total_laboratory_units
+                    CAST(COALESCE(SUM(COALESCE(ref_snap.units_snapshot, subjects.units)), 0) AS DECIMAL(12,2)) AS total_units,
+                    CAST(SUM(IF(ref_snap.curriculum_version_subject_id IS NULL, subjects.lecture_units, ref_snap.lecture_units_snapshot)) AS DECIMAL(12,2)) AS total_lecture_units,
+                    CAST(SUM(IF(ref_snap.curriculum_version_subject_id IS NULL, subjects.laboratory_units, ref_snap.laboratory_units_snapshot)) AS DECIMAL(12,2)) AS total_laboratory_units
              FROM curriculum_version_subjects AS placements
-             INNER JOIN subjects ON subjects.id = placements.subject_id
+             INNER JOIN subjects ON subjects.id = placements.subject_id' . self::refSnapshot('placements') . '
              WHERE placements.curriculum_version_id = ?',
             'i',
             [$versionId]
@@ -139,19 +164,20 @@ class CurriculumExportRepository
             $this->db,
             'SELECT requirements.id, requirements.requirement_type,
                     target_subjects.id AS subject_id,
-                    target_subjects.subject_code, target_subjects.subject_title,
+                    ' . self::refSubject('subject_code_snapshot', 'target_subjects', 'requirements.curriculum_version_id', 'subject_code') . ' AS subject_code,
+                    ' . self::refSubject('subject_title_snapshot', 'target_subjects', 'requirements.curriculum_version_id', 'subject_title') . ' AS subject_title,
                     required_subjects.id AS required_subject_id,
-                    required_subjects.subject_code AS required_subject_code,
-                    required_subjects.subject_title AS required_subject_title
+                    ' . self::refSubject('subject_code_snapshot', 'required_subjects', 'requirements.curriculum_version_id', 'subject_code') . ' AS required_subject_code,
+                    ' . self::refSubject('subject_title_snapshot', 'required_subjects', 'requirements.curriculum_version_id', 'subject_title') . ' AS required_subject_title
              FROM curriculum_subject_requirements AS requirements
              INNER JOIN subjects AS target_subjects
                 ON target_subjects.id = requirements.subject_id
              INNER JOIN subjects AS required_subjects
                 ON required_subjects.id = requirements.required_subject_id
              WHERE requirements.curriculum_version_id = ?
-             ORDER BY target_subjects.subject_code ASC,
+             ORDER BY 4 ASC,
                       requirements.requirement_type ASC,
-                      required_subjects.subject_code ASC,
+                      7 ASC,
                       requirements.id ASC',
             'i',
             [$versionId]
@@ -168,8 +194,9 @@ class CurriculumExportRepository
             'SELECT groups.id AS elective_group_id, groups.group_name,
                     groups.required_selections, groups.description,
                     memberships.id AS membership_id,
-                    subjects.id AS subject_id, subjects.subject_code,
-                    subjects.subject_title
+                    subjects.id AS subject_id,
+                    ' . self::refSubject('subject_code_snapshot', 'subjects', 'groups.curriculum_version_id', 'subject_code') . ' AS subject_code,
+                    ' . self::refSubject('subject_title_snapshot', 'subjects', 'groups.curriculum_version_id', 'subject_title') . ' AS subject_title
              FROM curriculum_elective_groups AS groups
              LEFT JOIN curriculum_elective_group_subjects AS memberships
                 ON memberships.elective_group_id = groups.id
@@ -177,7 +204,7 @@ class CurriculumExportRepository
              WHERE groups.curriculum_version_id = ?
                AND groups.status = \'active\'
              ORDER BY groups.group_name ASC, groups.id ASC,
-                      subjects.subject_code ASC, memberships.id ASC',
+                      7 ASC, memberships.id ASC',
             'i',
             [$versionId]
         );
@@ -192,14 +219,15 @@ class CurriculumExportRepository
             $this->db,
             'SELECT schemes.id AS scheme_id, schemes.description AS scheme_description,
                     placements.id AS placement_id, subjects.id AS subject_id,
-                    subjects.subject_code, subjects.subject_title,
+                    COALESCE(ref_snap.subject_code_snapshot, subjects.subject_code) AS subject_code,
+                    COALESCE(ref_snap.subject_title_snapshot, subjects.subject_title) AS subject_title,
                     components.id AS component_id, components.component_name,
                     components.weight_percentage, components.sequence_order,
                     totals.total_weight
              FROM grade_weighting_schemes AS schemes
              INNER JOIN curriculum_version_subjects AS placements
                 ON placements.id = schemes.curriculum_version_subject_id
-             INNER JOIN subjects ON subjects.id = placements.subject_id
+             INNER JOIN subjects ON subjects.id = placements.subject_id' . self::refSnapshot('placements') . '
              LEFT JOIN grade_weighting_components AS components
                 ON components.scheme_id = schemes.id
              LEFT JOIN (
@@ -209,7 +237,7 @@ class CurriculumExportRepository
                 GROUP BY scheme_id
              ) AS totals ON totals.scheme_id = schemes.id
              WHERE placements.curriculum_version_id = ?
-             ORDER BY subjects.subject_code ASC, schemes.id ASC,
+             ORDER BY COALESCE(ref_snap.subject_code_snapshot, subjects.subject_code) ASC, schemes.id ASC,
                       components.sequence_order IS NULL,
                       components.sequence_order ASC,
                       components.component_name ASC,

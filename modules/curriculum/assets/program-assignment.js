@@ -65,6 +65,9 @@
 
     // ---- Rendering ----
     const chip = (kind, text) => `<span class="csms-chip csms-chip--${kind}">${esc(text)}</span>`;
+    // A subject row's chip: the shared "Reference only" chip for a CHED sample copy (CurriculumUI.subjectReferenceChip), else Inactive
+    // for a BCP subject that is not active, else none.
+    const subjectChip = s => { const ref = ui.subjectReferenceChip(s); return ref ? ' ' + ref : s.status !== 'active' ? ' ' + chip('inactive', 'Inactive') : ''; };
     function showPanel(panel) { // 'loading' | 'empty' | 'noPrograms' | 'none' | 'list'
         $('assignLoading').hidden = panel !== 'loading';
         $('assignEmpty').hidden = panel !== 'empty';
@@ -96,7 +99,7 @@
     function renderRows() {
         const rows = state.records;
         $('assignmentRows').innerHTML = rows.map(r => `<tr class="csms-row-click" tabindex="0" data-row="${r.subject_id}" aria-haspopup="dialog">`
-            + `<td class="csms-ctable__code csms-code-cell">${esc(r.subject_code)}</td><td>${esc(r.subject_title)}${r.subject_status !== 'active' ? ' ' + chip('inactive', 'Inactive') : ''}</td>`
+            + `<td class="csms-ctable__code csms-code-cell">${esc(r.subject_code)}</td><td>${esc(r.subject_title)}${subjectChip({ status: r.subject_status, record_source: r.record_source })}</td>`
             + `<td class="csms-ctable__num">${esc(r.units)}</td><td>${r.assigned ? chip('active', 'Assigned') : chip('warning', 'Not assigned')}</td><td>${placedIn(r)}</td>`
             + `<td class="csms-ctable__action"><button type="button" class="csms-rowmenu" data-menu="${r.subject_id}" aria-haspopup="menu" aria-expanded="false" aria-label="Actions for ${esc(r.subject_code)}"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button></td></tr>`).join('');
         $('assignmentTable').hidden = rows.length === 0;
@@ -249,7 +252,7 @@
         const stat = html => `<span class="csms-chip csms-chip--type-unset">${html}</span>`;
         const programs = u.assigned.length, curricula = u.placements.length;
         $('detailsSummary').innerHTML = stat(`Units: ${esc(subject.units === null || subject.units === undefined || subject.units === '' ? '—' : subject.units)}`)
-            + chip(active ? 'active' : 'inactive', active ? 'Active' : 'Inactive')
+            + (ui.subjectReferenceChip(subject) || chip(active ? 'active' : 'inactive', active ? 'Active' : 'Inactive'))
             + stat(`Assigned to ${programs} program${programs === 1 ? '' : 's'}`) + stat(`Placed in ${curricula} ${curricula === 1 ? 'curriculum' : 'curricula'}`);
         $('detailsSummary').hidden = false;
     }

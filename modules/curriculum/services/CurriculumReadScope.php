@@ -34,7 +34,7 @@ final class CurriculumReadScope
         return $scope === '' ? $bcp : "($bcp AND $scope)";
     }
 
-    /** Read scope only: used solely by the version selector and Subject Mapping, where the labelled sample must stay visible. */
+    /** Read scope only: used solely by the version selector, Subject Mapping and the subject modal's "Used in" (marked Reference), where the labelled sample must stay visible. */
     public static function sqlIncludingSample(string $alias, ?int $userId = null): string
     {
         $userId ??= function_exists('current_user_id') ? current_user_id() : null;

@@ -627,6 +627,17 @@
             mapped:'Mapped', unmapped:'Unmapped', school_curriculum:'Curriculum source'})[status]
             || String(status || 'Unknown').replaceAll('_', ' ');
     }
+    // Subjects the CHED sample importer copied in (record_source set) are stored inactive on purpose. Wherever a subject's status
+    // chip is shown they read "Reference only" (the reference style of the "Reference - CHED sample" badge), never "Inactive".
+    // subjectStatusKind: 'reference' | 'active' | 'inactive', for status filters. subjectReferenceChip: that chip, or '' for BCP's
+    // own subjects, which keep each page's Active / Inactive chip.
+    const SUBJECT_REFERENCE_TIP = "Copied from the CHED sample for reference. Not part of BCP's subject list.";
+    function subjectStatusKind(record) {
+        return record && record.record_source ? 'reference' : record && record.status === 'active' ? 'active' : 'inactive';
+    }
+    function subjectReferenceChip(record) {
+        return subjectStatusKind(record) === 'reference' ? '<span class="csms-chip csms-chip--reference" title="' + escapeHtml(SUBJECT_REFERENCE_TIP) + '">Reference only</span>' : '';
+    }
     function statusBadge(status, label) {
         const normalized = String(status || '').toLowerCase();
         const positive = ['active','required','editable','approved','mapped','planned','complete'];
@@ -799,6 +810,8 @@
         createAutocomplete,
         createCascadingAutocomplete,
         statusBadge,
+        subjectStatusKind,
+        subjectReferenceChip,
         formatDate,
         formatUnits,
         setCount, setCountState,

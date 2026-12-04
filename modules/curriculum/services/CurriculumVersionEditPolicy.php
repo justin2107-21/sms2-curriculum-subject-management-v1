@@ -181,7 +181,12 @@ final class CurriculumVersionEditPolicy
         } else {
             $ids = $this->rows('SELECT v.id FROM curricula c JOIN curriculum_versions v ON v.curriculum_id=c.id WHERE c.academic_program_id=? ORDER BY c.id,v.id FOR UPDATE', 'i', [$id]);
         }
-        foreach ($ids as $row) $this->assertEditable((int)$row['id']);
+        foreach ($ids as $row) {
+            // A subject's master details are BCP's. The CHED sample (record_source set) shows the code, title and units captured in
+            // its placement snapshots, so it never locks a BCP subject; only BCP's own versions that cannot be edited do.
+            if ($kind === 'subject' && ($this->loadVersion((int)$row['id'])['record_source'] ?? null) !== null) continue;
+            $this->assertEditable((int)$row['id']);
+        }
     }
 
     public function assertArchiveEditable(string $kind, int $id): void
