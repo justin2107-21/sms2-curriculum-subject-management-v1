@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    // CHED/DepEd Compliance Validator: one page, four views (Results | Rule library | Sources | History). Rules and sources are data entered by
+    // CHED/DepEd Compliance Validator: one page, four views (Check version | Rules | Sources | Past checks; ?view= results | rules | sources | history). Rules and sources are data entered by
     // people; the validator is deterministic PHP over stored curriculum data. Nothing here gives an overall verdict: the page shows
     // each rule's status (Met / Not met / Cannot determine from stored data) and counts, never an overall verdict.
     const root = document.getElementById('complianceWorkspace');
@@ -14,9 +14,11 @@
     const canRun = root.dataset.canRun === '1', canManage = root.dataset.canManage === '1', canVerify = root.dataset.canVerify === '1';
     const SEARCH_MIN = 2;
     const VIEWS = ['results', 'rules', 'sources', 'history'];
-    const RESULT_CHIP = { PASS: ['Met', 'csms-chip--approved'], FAIL: ['Not met', 'csms-chip--returned'], NOT_EVALUATED: ['Cannot determine from stored data', 'csms-chip--draft'], PENDING_BCP: ['Pending BCP confirmation', 'csms-chip--type'] };
+    const RESULT_CHIP = { PASS: ['Met', 'csms-chip--approved'], FAIL: ['Not met', 'csms-chip--returned'], NOT_EVALUATED: ['Cannot determine', 'csms-chip--draft'], PENDING_BCP: ['Pending BCP confirmation', 'csms-chip--type'] };
+    // Check version order: what needs work first.
+    const RESULT_ORDER = { FAIL: 0, NOT_EVALUATED: 1, PENDING_BCP: 2, PASS: 3 };
+    const PAGE_ALL = 100;   // Rules, Sources and Past checks show everything on one page (largest page the API allows).
     const SOURCE_CLASS = { public_regulation: 'Public regulation', client_reply: 'BCP client reply' };
-    const ORIGIN = { library: 'Library', custom: 'Custom' };
     const MODE_LABEL = { evaluate: 'Checked in runs', display_only: 'Shown for reference', pending_bcp: 'Pending BCP confirmation' };
     const RULE_TYPES = { MIN_TOTAL_UNITS: 'Minimum total units', MAX_TOTAL_UNITS: 'Maximum total units', REQUIRED_SUBJECT: 'Required subject', MIN_SUBJECT_UNITS: 'Minimum subject units', MAX_SUBJECT_UNITS: 'Maximum subject units', COMPONENT_UNITS: 'Units by component', GE_UNITS: 'General education units', PE_UNITS: 'Physical education', NSTP_REQUIREMENT: 'NSTP requirement', NSTP_PREREQUISITE: 'NSTP prerequisite', NSTP_COMPONENTS: 'NSTP components', SHS_HOURS: 'Senior High hours', GRADING_WEIGHTS: 'Grading weights' };
     const SOURCE_STATUS = { draft: ['Draft', 'csms-chip--draft'], verified: ['Source confirmed', 'csms-chip--approved'], inactive: ['Inactive', 'csms-chip--archived'] };
@@ -59,16 +61,24 @@
     const chip = (pair, extra) => '<span class="csms-chip ' + pair[1] + '">' + esc(pair[0]) + '</span>' + (extra || '');
     const demoChip = '<span class="csms-chip csms-chip--type" title="Development seed data">Demo: not a real source</span>';
     const num = value => ui.formatUnits(value);
-    function sourceLine(row) {
-        const code = row.reference_code || row.reference_title || row.title || 'Source';
-        const year = row.reference_year || (row.effective_date ? String(row.effective_date).slice(0, 4) : '');
-        const library = row.origin === 'library' || row.section_label;
-        const lines = [esc([row.issuing_body, year].filter(Boolean).join(' · '))];
-        if (library && row.section_label) lines.push(esc(row.section_label) + ' · ' + (row.source_page ? 'p. ' + esc(row.source_page) : 'Page not recorded'));
-        return '<strong class="csms-ctable__code csms-code-cell">' + esc(code) + '</strong>' + lines.filter(Boolean).map(l => '<span class="csms-sub">' + l + '</span>').join('');
+    // Short source: the code and the first part of the section ("CMO 25 s.2015 · Sec. 8.1"). The full section is in the dialogs.
+    function shortSection(label) {
+        const first = String(label || '').split(/[;(]/)[0].trim().replace(/^Art\.\s+[IVXLC]+\s+/i, '').replace(/^Section\s+/i, 'Sec. ');
+        const numbered = first.match(/^(Secs?\.|Table)\s*[\d.]+(?:\s*[-–]\s*[\d.]+)?/i);
+        return numbered ? numbered[0] : first;
     }
-    // A client reply has no document: its label says where it came from.
-    const sourceCell = row => row.reference_code || row.reference_title ? sourceLine(row) : '<strong class="csms-ctable__code">BCP reply</strong><span class="csms-sub">' + esc(row.source_label || '') + '</span>';
+    function shortSource(row) {
+        const code = row.reference_code || row.reference_title || (row.source_label ? 'BCP reply' : '') || row.reference_identifier_snapshot || '';
+        return [code, shortSection(row.section_label)].filter(Boolean).join(' · ');
+    }
+    // The code opens the source's details; without a stored source it is plain text.
+    const sourceLink = row => {
+        const text = shortSource(row);
+        if (!text) return '<span class="csms-sub">—</span>';
+        const id = Number(row.compliance_reference_id || 0);
+        return id ? '<button type="button" class="compliance-link csms-code-cell" data-source-id="' + id + '" title="' + esc(text) + '">' + esc(text) + '</button>' : '<span class="compliance-source-text csms-code-cell" title="' + esc(text) + '">' + esc(text) + '</span>';
+    };
+    const resultChip = status => chip(RESULT_CHIP[status] || RESULT_CHIP.NOT_EVALUATED);
     function requirementText(rule) {
         const subject = rule.subject_code ? rule.subject_code + (rule.subject_title ? ' — ' + rule.subject_title : '') : 'The chosen subject';
         const n = rule.numeric_value === null || rule.numeric_value === undefined ? '' : num(rule.numeric_value);
@@ -77,12 +87,17 @@
     }
     const appliesTo = rule => rule.origin === 'library' ? ({ all_college: 'All college programs', senior_high: 'Senior High School', program_code: 'Program ' + (rule.applies_to_value || '') })[rule.applies_to_kind] || '—'
         : rule.program_code ? 'Program ' + rule.program_code : (rule.curriculum_code ? 'Curriculum ' + rule.curriculum_code : '—');
-    const shorten = (text, n) => String(text || '').length > n ? String(text).slice(0, n - 1).trimEnd() + '…' : String(text || '');
-    function ruleStatusCell(rule) {
-        const active = chip(rule.technical_status === 'active' ? ['Active', 'csms-chip--approved'] : ['Inactive', 'csms-chip--archived']);
-        if (rule.origin !== 'library') return active + '<span class="csms-sub">' + esc(rule.verification_status === 'verified' ? 'Source confirmed' : 'Source not confirmed: not checked') + '</span>';
-        const note = rule.evaluation_mode === 'evaluate' && rule.source_class === 'public_regulation' && rule.verification_status !== 'verified' ? 'Source not confirmed: not checked' : MODE_LABEL[rule.evaluation_mode];
-        return active + '<span class="csms-sub">' + esc(note) + '</span>';
+    // One status chip per rule; what it means (checked in runs, reference only, pending, source not confirmed) is its tooltip and is in the rule dialog.
+    function ruleUse(rule) {
+        if (rule.origin !== 'library') return rule.verification_status === 'verified' ? 'Checked in runs' : 'Source not confirmed: not checked';
+        return rule.evaluation_mode === 'evaluate' && rule.source_class === 'public_regulation' && rule.verification_status !== 'verified' ? 'Source not confirmed: not checked' : MODE_LABEL[rule.evaluation_mode] || '';
+    }
+    function ruleStatusChip(rule) {
+        const active = rule.origin === 'library' ? Number(rule.active) === 1 : rule.technical_status === 'active';
+        const use = ruleUse(rule);
+        const pair = !active ? ['Inactive', 'csms-chip--archived'] : rule.evaluation_mode === 'pending_bcp' ? ['Pending BCP', 'csms-chip--type'] : rule.evaluation_mode === 'display_only' ? ['Reference only', 'csms-chip--type']
+            : use.startsWith('Source not confirmed') ? ['Not checked', 'csms-chip--draft'] : ['Active', 'csms-chip--approved'];
+        return '<span class="csms-chip ' + pair[1] + '" title="' + esc(use) + '">' + esc(pair[0]) + '</span>';
     }
 
     // ---------- views and the address ----------
@@ -105,8 +120,7 @@
             link.setAttribute('aria-selected', active ? 'true' : 'false');
             if (active) link.removeAttribute('tabindex'); else link.setAttribute('tabindex', '-1');
         });
-        $('complianceContextBar').hidden = !['results', 'history'].includes(view);
-        // The add buttons live in the page header (like Create Elective Group in Electives Manager) and belong to one view each.
+        // The context bar stays on every tab (it drives Check version and Past checks). The add buttons sit at its right end, one per view.
         if ($('ruleAdd')) $('ruleAdd').hidden = view !== 'rules';
         if ($('sourceAdd')) $('sourceAdd').hidden = view !== 'sources';
         if (push) writeUrl({}, true);
@@ -115,37 +129,34 @@
     }
     document.querySelectorAll('#complianceViews [role="tab"]').forEach(link => link.addEventListener('click', event => { event.preventDefault(); if (link.dataset.view !== state.view) { Object.values(lists).forEach(list => list.reset()); showView(link.dataset.view, true); } }));
 
-    // ---------- generic server-side list (search 2 characters, filters, page size, paging, empty states) ----------
+    // ---------- generic server-side list (search 2 characters, filters, empty states; everything on one page) ----------
     function makeList(config) {
         const view = config.view, ids = config.ids;
-        const list = { page: 1, loaded: false, request: 0, records: new Map(), timer: null };
+        const list = { loaded: false, request: 0, records: new Map(), rows: [] };
         const el = key => $(ids[key]);
         function params() {
-            const out = { action: config.action, page: list.page, per_page: el('perPage').value };
+            const out = { action: config.action, page: 1, per_page: PAGE_ALL };
             const q = el('search')?.value.trim() || '';
             if (q.length >= SEARCH_MIN) out.search = q;
             Object.entries(config.filters(list)).forEach(([key, value]) => { if (value) out[key] = value; });
             return out;
         }
-        list.reset = () => { list.page = 1; };
+        list.reset = () => {};
         list.read = () => {
             const p = new URLSearchParams(window.location.search);
             if (p.get('view') !== view) return;
             if (el('search')) el('search').value = p.get('q') || '';
-            config.readFilters(p, el);
-            if (p.get('per_page') && ['10', '20', '50', '100'].includes(p.get('per_page'))) el('perPage').value = p.get('per_page');
-            list.page = Math.max(1, parseInt(p.get('page'), 10) || 1);
+            config.readFilters(p);
         };
         list.write = push => {
             const q = el('search')?.value.trim() || '';
-            writeUrl({ q, ...config.writeFilters(el), per_page: el('perPage').value, page: list.page }, push);
+            writeUrl({ q, ...config.writeFilters() }, push);
         };
         function states(which, message) {
             el('empty').hidden = which !== 'empty';
             el('noMatch').hidden = which !== 'nomatch';
             el('error').hidden = which !== 'error';
             el('wrap').hidden = which !== 'list';
-            el('pagination').hidden = which !== 'list';
             if (which === 'error') $(ids.errorText).textContent = message || '';
         }
         const filtering = () => Boolean((el('search')?.value.trim().length >= SEARCH_MIN) || Object.values(config.filters(list)).some(Boolean));
@@ -158,64 +169,98 @@
                 list.loaded = true;
                 list.records.clear();
                 const rows = payload[config.key] || [];
+                list.rows = rows;
                 rows.forEach(record => list.records.set(rowKey(record), record));
                 ui.setCount(el('count'), Number(payload.pagination.total_records));
-                if (Number(payload.pagination.page) !== list.page) { list.page = Number(payload.pagination.page); }
+                config.loaded?.(rows);
                 if (!rows.length) { states(filtering() ? 'nomatch' : 'empty'); return; }
-                el('rows').innerHTML = rows.map(config.row).join('');
-                ui.renderPagination(el('pagination'), payload.pagination, page => { list.page = page; list.write(true); list.load(); });
+                el('rows').innerHTML = (config.render ? config.render(rows) : rows.map(config.row).join(''));
                 states('list');
             } catch (error) {
                 if (ticket !== list.request) return;
                 states('error', error.message);
             }
         };
-        const reload = () => { list.page = 1; list.write(false); list.load(); };
+        const reload = () => { list.write(false); list.load(); };
         const later = ui.debounce(() => { if (el('search') && el('search').value.trim().length === 1) return; reload(); }, 300);
         el('search')?.addEventListener('input', later);
-        config.controls.forEach(id => $(id).addEventListener('change', reload));
-        el('rows').addEventListener('click', event => { const tr = event.target.closest('[data-row]'); if (tr) config.open(list.records.get(tr.dataset.row)); });
+        config.controls.forEach(id => $(id)?.addEventListener('change', reload));
+        el('rows').addEventListener('click', event => {
+            const link = event.target.closest('[data-source-id]');
+            if (link) { event.stopPropagation(); openSource(Number(link.dataset.sourceId)); return; }
+            const tr = event.target.closest('[data-row]');
+            if (tr) config.open(list.records.get(tr.dataset.row));
+        });
         el('rows').addEventListener('keydown', event => { if (event.target.matches?.('[data-row]') && ['Enter', ' '].includes(event.key)) { event.preventDefault(); config.open(list.records.get(event.target.dataset.row)); } });
         return list;
     }
     const rowKey = record => (record.origin ? record.origin + ':' : '') + record.id;
     const rowAttrs = (record, label) => 'class="csms-row-click" tabindex="0" data-row="' + esc(rowKey(record)) + '" aria-haspopup="dialog" aria-label="Open ' + esc(label) + '"';
+    const checked = id => Boolean($(id)?.checked);
+    const countChips = run => '<span class="compliance-mini">' + chip(['Met ' + Number(run.met_count ?? run.passed_count), 'csms-chip--approved']) + chip(['Not met ' + Number(run.not_met_count ?? run.failed_count), 'csms-chip--returned']) +
+        chip(['Cannot determine ' + Number(run.cannot_determine_count ?? run.not_evaluated_count), 'csms-chip--draft']) + '</span>';
+    // Past checks: consecutive identical checks (same version, same counts, same person, within 5 minutes of the previous one) are one row with ×N.
+    const SAME_RUN_WINDOW = 5 * 60 * 1000;
+    const runTime = run => new Date(String(run.created_at).replace(' ', 'T')).getTime();
+    const runSignature = run => [run.curriculum_version_id, run.rules_evaluated, run.passed_count, run.failed_count, run.not_evaluated_count, run.run_by ?? run.run_by_username].join('|');
+    function collapseRuns(runs) {
+        const groups = [];
+        runs.forEach(run => {
+            const last = groups[groups.length - 1];
+            const prev = last && last.runs[last.runs.length - 1];
+            if (prev && runSignature(prev) === runSignature(run) && Math.abs(runTime(prev) - runTime(run)) <= SAME_RUN_WINDOW) last.runs.push(run);
+            else groups.push({ run, runs: [run] });
+        });
+        return groups;
+    }
 
     const lists = {
         rules: makeList({
-            view: 'rules', action: 'rule_list', key: 'rules', controls: ['ruleType', 'ruleStatus', 'ruleOrigin', 'ruleApplies', 'ruleDemo', 'rulePerPage'],
-            ids: { search: 'ruleSearch', perPage: 'rulePerPage', count: 'ruleCount', rows: 'ruleRows', wrap: 'ruleWrap', pagination: 'rulePagination', empty: 'ruleEmpty', noMatch: 'ruleNoMatch', error: 'ruleError', errorText: 'ruleErrorText' },
-            filters: () => ({ rule_type: $('ruleType').value, technical_status: $('ruleStatus').value, origin: $('ruleOrigin').value, applies_to: $('ruleApplies').value, include_demo: $('ruleDemo').checked ? '1' : '' }),
-            readFilters: (p, el) => { $('ruleType').value = p.get('type') || ''; $('ruleStatus').value = p.get('status') || ''; $('ruleOrigin').value = p.get('origin') || ''; $('ruleApplies').value = p.get('applies') || ''; $('ruleDemo').checked = p.get('demo') === '1'; },
-            writeFilters: () => ({ type: $('ruleType').value, status: $('ruleStatus').value, origin: $('ruleOrigin').value, applies: $('ruleApplies').value, demo: $('ruleDemo').checked ? '1' : '' }),
-            row: rule => '<tr ' + rowAttrs(rule, rule.rule_name) + '><td><strong>' + esc(rule.rule_name) + '</strong><span class="csms-sub">' + esc(RULE_TYPES[rule.rule_type] || rule.rule_type) + '</span>' + (Number(rule.is_demo) ? demoChip : '') + '</td><td>' + esc(ORIGIN[rule.origin] || 'Custom') + '</td><td>' + esc(rule.origin === 'library' ? (SOURCE_CLASS[rule.source_class] || rule.source_class) : 'Custom rule') + '</td><td>' + sourceCell(rule) + '</td><td>' + esc(rule.origin === 'library' ? shorten(rule.requirement_text, 150) : requirementText(rule)) + '</td><td>' + esc(appliesTo(rule)) + '</td><td>' +
-                ruleStatusCell(rule) + '</td></tr>',
+            view: 'rules', action: 'rule_list', key: 'rules', controls: ['ruleStatus', 'ruleApplies', 'ruleDemo'],
+            ids: { search: 'ruleSearch', count: 'ruleCount', rows: 'ruleRows', wrap: 'ruleWrap', empty: 'ruleEmpty', noMatch: 'ruleNoMatch', error: 'ruleError', errorText: 'ruleErrorText' },
+            filters: () => ({ technical_status: $('ruleStatus').value, applies_to: $('ruleApplies').value, include_demo: checked('ruleDemo') ? '1' : '' }),
+            readFilters: p => { $('ruleStatus').value = p.get('status') || ''; $('ruleApplies').value = p.get('applies') || ''; if ($('ruleDemo')) $('ruleDemo').checked = p.get('demo') === '1'; },
+            writeFilters: () => ({ status: $('ruleStatus').value, applies: $('ruleApplies').value, demo: checked('ruleDemo') ? '1' : '' }),
+            row: rule => '<tr ' + rowAttrs(rule, rule.rule_name || rule.title) + '><td class="compliance-name"><strong title="' + esc(rule.rule_name || rule.title) + '">' + esc(rule.rule_name || rule.title) + '</strong><span class="csms-sub">' + esc(rule.rule_code || 'Custom rule') + '</span>' + (Number(rule.is_demo) ? demoChip : '') + '</td><td>' + sourceLink(rule) + '</td><td>' + esc(appliesTo(rule)) + '</td><td>' +
+                ruleStatusChip(rule) + '</td></tr>',
             open: rule => rule && (rule.origin === 'library' ? openLibraryRule(rule.id) : openRule(rule.id))
         }),
         sources: makeList({
-            view: 'sources', action: 'reference_list', key: 'references', controls: ['sourceType', 'sourceStatus', 'sourceDemo', 'sourcePerPage'],
-            ids: { search: 'sourceSearch', perPage: 'sourcePerPage', count: 'sourceCount', rows: 'sourceRows', wrap: 'sourceWrap', pagination: 'sourcePagination', empty: 'sourceEmpty', noMatch: 'sourceNoMatch', error: 'sourceError', errorText: 'sourceErrorText' },
-            filters: () => ({ reference_type: $('sourceType').value, verification_status: $('sourceStatus').value, include_demo: $('sourceDemo').checked ? '1' : '' }),
-            readFilters: p => { $('sourceType').value = p.get('type') || ''; $('sourceStatus').value = p.get('status') || ''; $('sourceDemo').checked = p.get('demo') === '1'; },
-            writeFilters: () => ({ type: $('sourceType').value, status: $('sourceStatus').value, demo: $('sourceDemo').checked ? '1' : '' }),
-            row: ref => '<tr ' + rowAttrs(ref, ref.reference_code || ref.title) + '><td><strong class="csms-ctable__code csms-code-cell">' + esc(ref.reference_code || '—') + '</strong><span class="csms-sub">' + esc(ref.title || '') + '</span>' + (Number(ref.is_demo) ? demoChip : '') + '</td><td>' + esc(ref.issuing_body) + '<span class="csms-sub">' + esc(CATEGORIES[ref.reference_type] || ref.reference_type) + '</span></td><td>' + esc(ref.reference_year || '—') + '</td><td>' + esc(SOURCE_KINDS[ref.source_kind] || ref.source_kind) + '</td><td>' +
-                chip(SOURCE_STATUS[ref.verification_status] || SOURCE_STATUS.draft) + '</td><td class="csms-ctable__num">' + Number(ref.rule_count || 0) + '</td></tr>',
+            view: 'sources', action: 'reference_list', key: 'references', controls: ['sourceType', 'sourceStatus', 'sourceDemo'],
+            ids: { search: 'sourceSearch', count: 'sourceCount', rows: 'sourceRows', wrap: 'sourceWrap', empty: 'sourceEmpty', noMatch: 'sourceNoMatch', error: 'sourceError', errorText: 'sourceErrorText' },
+            filters: () => ({ reference_type: $('sourceType').value, verification_status: $('sourceStatus').value, include_demo: checked('sourceDemo') ? '1' : '' }),
+            readFilters: p => { $('sourceType').value = p.get('type') || ''; $('sourceStatus').value = p.get('status') || ''; if ($('sourceDemo')) $('sourceDemo').checked = p.get('demo') === '1'; },
+            writeFilters: () => ({ type: $('sourceType').value, status: $('sourceStatus').value, demo: checked('sourceDemo') ? '1' : '' }),
+            // The status filter appears only when a source that is not confirmed exists (or a status is already chosen).
+            loaded: rows => { if (rows.some(ref => ref.verification_status !== 'verified') || $('sourceStatus').value) $('sourceStatus').hidden = false; },
+            row: ref => '<tr ' + rowAttrs(ref, ref.reference_code || ref.title) + '><td class="compliance-name"><span class="compliance-source-head"><span class="compliance-link csms-code-cell">' + esc(ref.reference_code || '—') + '</span>' + sourceStatusMark(ref) + '</span><span class="csms-sub compliance-clamp" title="' + esc(ref.title || '') + '">' + esc(ref.title || '') + '</span>' + (Number(ref.is_demo) ? demoChip : '') +
+                '</td><td class="compliance-oneline" title="' + esc(ref.issuing_body) + '">' + esc(ref.issuing_body) + '</td><td>' + esc(ref.reference_year || '—') + '</td><td>' + esc(SOURCE_KINDS[ref.source_kind] || ref.source_kind) + '</td><td class="compliance-center">' + Number(ref.rule_count || 0) + '</td></tr>',
             open: ref => ref && openSource(ref.id)
         }),
         history: makeList({
-            view: 'history', action: 'history_list', key: 'runs', controls: ['historyOnlyVersion', 'historyDemo', 'historyPerPage'],
-            ids: { search: 'historySearch', perPage: 'historyPerPage', count: 'historyCount', rows: 'historyRows', wrap: 'historyWrap', pagination: 'historyPagination', empty: 'historyEmpty', noMatch: 'historyNoMatch', error: 'historyError', errorText: 'historyErrorText' },
-            filters: () => ({ curriculum_version_id: $('historyOnlyVersion').checked ? versionId() : '', include_demo: $('historyDemo').checked ? '1' : '' }),
-            readFilters: p => { $('historyOnlyVersion').checked = p.get('only') === '1'; $('historyDemo').checked = p.get('demo') === '1'; },
-            writeFilters: () => ({ only: $('historyOnlyVersion').checked ? '1' : '', demo: $('historyDemo').checked ? '1' : '' }),
-            row: run => '<tr ' + rowAttrs(run, 'the run of ' + dateTime(run.created_at)) + '><td>' + esc(dateTime(run.created_at)) + '</td><td class="csms-code-cell">' + esc(run.program_code) + '</td><td>' + esc(run.curriculum_code) + '</td><td>' + esc(run.version_label) + '</td><td class="csms-ctable__num">' + Number(run.rules_evaluated) + '</td><td class="csms-ctable__num">' + Number(run.passed_count) + '</td><td class="csms-ctable__num">' + Number(run.failed_count) + '</td><td class="csms-ctable__num">' + Number(run.not_evaluated_count) + '</td><td>' + esc(personName(run)) + '</td></tr>',
+            view: 'history', action: 'history_list', key: 'runs', controls: ['historyOnlyVersion', 'historyDemo'],
+            ids: { search: 'historySearch', count: 'historyCount', rows: 'historyRows', wrap: 'historyWrap', empty: 'historyEmpty', noMatch: 'historyNoMatch', error: 'historyError', errorText: 'historyErrorText' },
+            filters: () => ({ curriculum_version_id: checked('historyOnlyVersion') ? versionId() : '', include_demo: checked('historyDemo') ? '1' : '' }),
+            // "Only the selected version" is on unless the address says only=0.
+            readFilters: p => { $('historyOnlyVersion').checked = p.get('only') !== '0'; if ($('historyDemo')) $('historyDemo').checked = p.get('demo') === '1'; },
+            writeFilters: () => ({ only: checked('historyOnlyVersion') ? '' : '0', demo: checked('historyDemo') ? '1' : '' }),
+            render: runs => collapseRuns(runs).map(group => {
+                const run = group.run, n = group.runs.length;
+                const version = (checked('historyOnlyVersion') ? '' : run.program_code + ' · ') + run.curriculum_code + ' · ' + run.version_label;
+                return '<tr ' + rowAttrs(run, 'the check of ' + dateTime(run.created_at)) + '><td class="compliance-oneline">' + esc(dateTime(run.created_at)) + (n > 1 ? ' <span class="csms-chip csms-chip--type compliance-times" title="' + n + ' identical checks within 5 minutes">×' + n + '</span>' : '') + '</td><td class="compliance-oneline" title="' + esc(version) + '">' + esc(version) + '</td><td>' + countChips(run) + '</td><td class="compliance-oneline">' + esc(personName(run)) + '</td></tr>';
+            }).join(''),
             open: run => run && openRun(run.id)
         })
     };
-    // The history view follows the selected version only when asked to.
-    document.addEventListener('csms:context-changed', () => { if (state.view === 'history' && $('historyOnlyVersion').checked) lists.history.load(); });
+    // Confirmed sources get a small green check; the others an amber chip with their status.
+    function sourceStatusMark(ref) {
+        if (ref.verification_status === 'verified') return '<span class="compliance-confirmed" title="Source confirmed" aria-label="Source confirmed" role="img"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>';
+        return '<span class="csms-chip csms-chip--warning">' + esc((SOURCE_STATUS[ref.verification_status] || SOURCE_STATUS.draft)[0]) + '</span>';
+    }
+    // Past checks follow the selected version when "Only the selected version" is on.
+    document.addEventListener('csms:context-changed', () => { if (state.view === 'history' && checked('historyOnlyVersion')) lists.history.load(); });
 
-    // ---------- Results ----------
+    // ---------- Check version ----------
     function scheduleContext() { clearTimeout(state.timer); state.timer = setTimeout(loadResultsContext, 250); }
     function resultsStates(which) {
         $('resultsLoading').hidden = which !== 'loading';
@@ -226,43 +271,48 @@
         $('resultsBody').hidden = which !== 'body';
         if ($('resultsReference')) $('resultsReference').hidden = which !== 'reference';
     }
-    function resultRow(result) {
-        const pair = RESULT_CHIP[result.result_status] || RESULT_CHIP.NOT_EVALUATED;
-        const demo = String(result.rule_name_snapshot || '').startsWith('DEV-DEMO');
-        return '<tr><td><strong>' + esc(result.rule_name_snapshot) + '</strong><span class="csms-sub">' + esc(RULE_TYPES[result.rule_type_snapshot] || result.rule_type_snapshot) + '</span>' + (demo ? demoChip : '') + '</td><td>' +
-            (result.reference_code || result.source_label ? sourceCell(result) : '<span class="csms-sub">' + esc(result.reference_identifier_snapshot) + '</span>') + '</td><td>' + esc(result.requirement_snapshot) + '</td><td>' + esc(result.actual_value_snapshot || '—') + '</td><td>' +
-            chip(pair) + '</td><td>' + esc(result.explanation) + (result.missing_data_text ? '<span class="csms-sub">Missing: ' + esc(result.missing_data_text) + '</span>' : '') + '</td></tr>';
+    // One compact list for Check version and for a past check: rule name, short source, result chip; a row opens the rule check.
+    const sortedResults = run => (run.results || []).slice().sort((a, b) => (RESULT_ORDER[a.result_status] ?? 1) - (RESULT_ORDER[b.result_status] ?? 1));
+    function resultsList(run, scope) {
+        const rows = sortedResults(run).map(result => {
+            const demo = String(result.rule_name_snapshot || '').startsWith('DEV-DEMO');
+            return '<tr class="csms-row-click" tabindex="0" data-result="' + esc(String(result.id)) + '" aria-haspopup="dialog" aria-label="Open the check of ' + esc(result.rule_name_snapshot) + '"><td class="compliance-name"><strong title="' + esc(result.rule_name_snapshot) + '">' + esc(result.rule_name_snapshot) + '</strong>' + (demo ? demoChip : '') + '</td><td>' + sourceLink(result) + '</td><td>' + resultChip(result.result_status) + '</td></tr>';
+        }).join('');
+        return '<table class="csms-ctable compliance-table compliance-table--results" data-results="' + scope + '"><thead><tr><th scope="col">Rule</th><th scope="col">Source</th><th scope="col">Result</th></tr></thead><tbody>' + rows + '</tbody></table>';
     }
     function countsHtml(run) {
-        return '<span class="compliance-counts__total">Rules checked: <strong>' + Number(run.rules_evaluated) + '</strong></span>' + chip(['Met ' + Number(run.met_count ?? run.passed_count), 'csms-chip--approved']) +
-            chip(['Not met ' + Number(run.not_met_count ?? run.failed_count), 'csms-chip--returned']) + chip(['Cannot determine ' + Number(run.cannot_determine_count ?? run.not_evaluated_count), 'csms-chip--draft']) +
+        return chip(['Met ' + Number(run.met_count ?? run.passed_count), 'csms-chip--approved']) + chip(['Not met ' + Number(run.not_met_count ?? run.failed_count), 'csms-chip--returned']) +
+            chip(['Cannot determine ' + Number(run.cannot_determine_count ?? run.not_evaluated_count), 'csms-chip--draft']) +
             (Number(run.pending_count) > 0 ? chip(['Pending BCP confirmation ' + Number(run.pending_count), 'csms-chip--type']) : '');
     }
-    function showRun(run, caption) {
+    const lastChecked = run => 'Last checked ' + dateTime(run.created_at) + ' by ' + personName(run);
+    function showRun(run) {
         state.run = run;
         $('resultsCounts').innerHTML = countsHtml(run);
-        $('resultsRows').innerHTML = (run.results || []).map(resultRow).join('');
-        $('resultsCaption').textContent = caption || '';
+        $('resultsCaption').textContent = lastChecked(run);
+        $('resultsList').innerHTML = resultsList(run, 'current');
         resultsStates('body');
         window.CSMSCIMF?.updateContext?.();
+    }
+    // The latest stored check of a version (or null): Past checks' first row for that version, then its results.
+    async function latestRun(version) {
+        const history = await ui.fetchJson(api, { action: 'history_list', curriculum_version_id: version, page: 1, per_page: 10 });
+        const latest = (history.runs || [])[0];
+        return latest ? (await ui.fetchJson(api, { action: 'run_get', id: latest.id })).run : null;
     }
     async function loadResultsContext() {
         const ticket = ++state.contextTicket, version = versionId();
         state.run = null;
-        if (!version) { resultsStates('noVersion'); if ($('runValidation')) $('runValidation').disabled = true; return; }
+        syncRunButton();
+        if (!version) { resultsStates('noVersion'); return; }
         // The CHED reference is shown and selectable but never validated: no run, no stored result.
-        if (isReference()) { resultsStates('reference'); if ($('runValidation')) $('runValidation').disabled = true; window.CSMSContextLoading?.contentLoaded(version); return; }
+        if (isReference()) { resultsStates('reference'); window.CSMSContextLoading?.contentLoaded(version); return; }
         resultsStates('loading');
-        if ($('runValidation')) $('runValidation').disabled = false;
         try {
-            // Show the latest stored run of this version when there is one, otherwise the "run validation" prompt.
-            const history = await ui.fetchJson(api, { action: 'history_list', curriculum_version_id: version, page: 1, per_page: 10 });
+            const run = await latestRun(version);
             if (ticket !== state.contextTicket) return;
-            const latest = (history.runs || [])[0];
-            if (!latest) { $('resultsCaption').textContent = ''; resultsStates('before'); return; }
-            const run = (await ui.fetchJson(api, { action: 'run_get', id: latest.id })).run;
-            if (ticket !== state.contextTicket) return;
-            showRun(run, 'Stored run from ' + dateTime(run.created_at) + ' by ' + personName(run));
+            if (!run) { resultsStates('before'); return; }
+            showRun(run);
         } catch (error) {
             if (ticket !== state.contextTicket) return;
             resultsStates('before');
@@ -272,31 +322,65 @@
             if (ticket === state.contextTicket) window.CSMSContextLoading?.contentLoaded(version);
         }
     }
+    // Check now: one request at a time (disabled with a spinner while it runs), then the latest check of the selected version is
+    // read back from the server and shown, with one toast of the counts. A failure shows the server's message.
+    const RUN_LABEL = '<i class="fa-solid fa-play" aria-hidden="true"></i> <span>Check now</span>';
+    const RUN_BUSY = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> <span>Checking…</span>';
+    function syncRunButton() {
+        const button = $('runValidation');
+        if (!button) return;
+        button.disabled = state.running || !versionId() || isReference();
+        button.setAttribute('aria-busy', state.running ? 'true' : 'false');
+        button.innerHTML = state.running ? RUN_BUSY : RUN_LABEL;
+    }
     $('runValidation')?.addEventListener('click', async () => {
         const version = versionId();
-        if (!version) return;
-        const button = $('runValidation');
-        button.disabled = true;
+        if (!version || state.running) return;
+        state.running = true;
+        syncRunButton();
         const data = new FormData();
         data.set('action', 'validation_run');
         data.set('curriculum_version_id', version);
         if ($('runIncludeDemo')?.checked) data.set('include_demo', '1');
         try {
             const payload = await ui.postForm(api, data);
-            // The empty state and the caption already carry the message, so no toast repeats it (a toast would also cover the title).
-            if (!payload.run) { state.run = null; $('resultsCaption').textContent = ''; resultsStates('norules'); }
-            else showRun(payload.run, 'Run just now. ' + payload.message);
-        } catch (error) { ui.showToast(error.message, 'error'); }
-        finally { button.disabled = !versionId() || isReference(); }
+            ++state.contextTicket;   // a context load that started earlier must not overwrite this result
+            if (!payload.run) { state.run = null; resultsStates('norules'); ui.showToast(payload.message, 'warning'); return; }
+            const run = versionId() === version ? await latestRun(version) : null;
+            if (run && versionId() === version) showRun(run);
+            const s = payload.summary || {};
+            ui.showToast('Checked ' + Number(s.rules_evaluated) + (Number(s.rules_evaluated) === 1 ? ' rule' : ' rules') + ' · ' + Number(s.passed) + ' met · ' + Number(s.failed) + ' not met · ' + Number(s.not_evaluated) + ' cannot determine', 'success');
+            if (lists.history.loaded) lists.history.load();
+        } catch (error) { ui.showToast(error.message || 'The version could not be checked.', 'error'); }
+        finally { state.running = false; syncRunButton(); }
     });
+    // A row opens the rule check; a source code opens the source.
+    function resultsClick(event, getRun) {
+        const link = event.target.closest('[data-source-id]');
+        if (link) { event.stopPropagation(); openSource(Number(link.dataset.sourceId)); return; }
+        const tr = event.target.closest('[data-result]');
+        const run = getRun();
+        if (tr && run) openRuleCheck((run.results || []).find(r => String(r.id) === tr.dataset.result), run);
+    }
+    function resultsKey(event, getRun) {
+        if (!event.target.matches?.('[data-result]') || !['Enter', ' '].includes(event.key)) return;
+        event.preventDefault();
+        resultsClick(event, getRun);
+    }
+    $('resultsList').addEventListener('click', event => resultsClick(event, () => state.run));
+    $('resultsList').addEventListener('keydown', event => resultsKey(event, () => state.run));
 
     // ---------- dialog shell (read-only details, and the create / edit forms) ----------
     const dialogEl = $('complianceDialog');
     const dialog = ui.createModal(dialogEl, { restoreFocus: () => $('complianceViews').querySelector('[role="tab"][aria-selected="true"]') });
     const form = $('complianceForm');
-    function setDialog(title, context, body, buttons, wide) {
-        $('complianceDialogTitle').textContent = title;
-        $('complianceDialogContext').innerHTML = context || '';
+    // Shared modal look: an eyebrow (kicker), the record as the title, its source or context underneath; body; footer buttons.
+    function setDialog(head, body, buttons, wide) {
+        $('complianceDialogKicker').textContent = head.kicker || '';
+        $('complianceDialogKicker').hidden = !head.kicker;
+        $('complianceDialogTitle').textContent = head.title;
+        $('complianceDialogContext').textContent = head.context || '';
+        $('complianceDialogContext').hidden = !head.context;
         $('complianceDialogBody').innerHTML = body;
         dialogEl.querySelector('.modal-dialog').classList.toggle('compliance-dialog--wide', Boolean(wide));
         const footer = $('complianceDialogFooter');
@@ -348,17 +432,17 @@
     // Library rules are read-only: a manager can only switch one off or on again; its numbers and text never change here.
     async function openLibraryRule(id) {
         try {
-            const rule = (await ui.fetchJson(api, { action: 'library_rule_get', id })).rule;
+            const rule = { ...(await ui.fetchJson(api, { action: 'library_rule_get', id })).rule, origin: 'library' };
             state.dialog = { kind: 'libraryRule', rule };
             const hasSource = Boolean(rule.reference_code || rule.reference_title);
             const source = hasSource ? [rule.reference_code || rule.reference_title, rule.issuing_body, rule.reference_year].filter(Boolean).join(' · ') : (rule.source_label || '');
             const toggle = Number(rule.active) === 1 ? ['Deactivate rule', '0', 'fa-ban'] : ['Activate rule', '1', 'fa-check'];
-            setDialog('Library rule', esc(rule.title), errorBox + detail([
+            setDialog({ kicker: 'Library rule', title: rule.title, context: shortSource(rule) }, errorBox + detail([
                 ['Rule', esc(rule.title)], ['Requirement', esc(rule.requirement_text)], ['Source', esc(source)],
                 hasSource ? ['Source status', chip(SOURCE_STATUS[rule.verification_status] || SOURCE_STATUS.draft)] : null,
                 ['Section', esc(rule.section_label)], ['Page', rule.source_page ? 'p. ' + esc(rule.source_page) : '<span class="csms-sub">Page not recorded</span>'],
                 ['Source class', esc(SOURCE_CLASS[rule.source_class] || rule.source_class)], ['Applies to', esc(appliesTo(rule))],
-                ['How it is used', esc(MODE_LABEL[rule.evaluation_mode] || rule.evaluation_mode)], ['Status', esc(Number(rule.active) === 1 ? 'Active' : 'Inactive')],
+                ['How it is used', esc(ruleUse(rule))], ['Status', esc(Number(rule.active) === 1 ? 'Active' : 'Inactive')],
                 rule.note ? ['Note', esc(rule.note)] : null
             ]) + '<p class="compliance-evidence-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Library rules are recorded from the sources listed above and are not edited here. Pending rules are never evaluated, and no overall verdict is given.</p>',
             [closeButton, canManage ? { html: '<i class="fa-solid ' + toggle[2] + '" aria-hidden="true"></i> ' + toggle[0], click: async () => {
@@ -374,10 +458,10 @@
             const rule = (await ui.fetchJson(api, { action: 'rule_get', id })).rule;
             state.dialog = { kind: 'rule', rule };
             const source = [rule.reference_code || rule.reference_title, rule.issuing_body, rule.reference_year].filter(Boolean).join(' · ');
-            setDialog('Rule', esc(rule.rule_name), errorBox + detail([
+            setDialog({ kicker: 'Rule', title: rule.rule_name, context: shortSource(rule) }, errorBox + detail([
                 ['Rule', esc(rule.rule_name) + (Number(rule.is_demo) ? ' ' + demoChip : '')], ['Type', esc(RULE_TYPES[rule.rule_type] || rule.rule_type)], ['Requirement', esc(requirementText(rule))],
                 ['Source', esc(source) + (rule.source_url ? ' <a href="' + esc(rule.source_url) + '" target="_blank" rel="noopener noreferrer">link</a>' : '')],
-                ['Source status', chip(SOURCE_STATUS[rule.verification_status] || SOURCE_STATUS.draft)], ['Applies to', esc(appliesTo(rule))], ['Status', esc(rule.technical_status === 'active' ? 'Active' : 'Inactive')],
+                ['Source status', chip(SOURCE_STATUS[rule.verification_status] || SOURCE_STATUS.draft)], ['Applies to', esc(appliesTo(rule))], ['Status', esc(rule.technical_status === 'active' ? 'Active' : 'Inactive')], ['How it is used', esc(ruleUse(rule))],
                 rule.description ? ['Description', esc(rule.description)] : null, ['Used in runs', Number(rule.has_history) ? 'Yes: its type, number, subject and scope can no longer be changed' : 'Not yet']
             ]) + '<p class="compliance-evidence-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> A rule is checked against a version only when it is active and its source is confirmed.</p>',
             [closeButton, canManage ? { html: '<i class="fa-solid fa-pen" aria-hidden="true"></i> Edit rule', click: () => openRuleForm(rule) } : null].filter(Boolean));
@@ -389,7 +473,7 @@
         const edit = Boolean(rule);
         const locked = edit && Number(rule.has_history);
         state.dialog = { kind: 'ruleForm', rule, submit: () => submitForm(edit ? 'rule_update' : 'rule_create', edit ? { id: rule.id } : {}) };
-        setDialog(edit ? 'Edit rule' : 'Add rule', '', errorBox + (locked ? '<p class="compliance-evidence-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> This rule has validation history. Its source, scope, type, subject and number can no longer be changed; create a new rule instead.</p>' : '') +
+        setDialog({ kicker: 'Rules', title: edit ? 'Edit rule' : 'Add rule', context: edit ? rule.rule_name : '' }, errorBox + (locked ? '<p class="compliance-evidence-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> This rule has validation history. Its source, scope, type, subject and number can no longer be changed; create a new rule instead.</p>' : '') +
             '<div class="compliance-form-grid">' + picker('compliance_reference_id', 'Source', 'Search code or title', 'Only rules from a confirmed source are checked.') +
             field('Rule name', '<input type="text" name="rule_name" maxlength="180" value="' + esc(rule?.rule_name || '') + '"/>') +
             field('Rule type', select('rule_type', RULE_TYPES, rule?.rule_type || 'MIN_TOTAL_UNITS')) +
@@ -434,7 +518,7 @@
             state.dialog = { kind: 'source', reference: ref };
             const events = (ref.evidence_events || []).map(e => '<tr><td>' + esc(dateTime(e.created_at)) + '</td><td>' + esc(SUBJECTS[e.verification_subject] || e.verification_subject) + '</td><td>' + chip(EVIDENCE_RESULT[e.result] || EVIDENCE_RESULT.not_assessed) + '</td><td>' + (e.evidence_locator ? esc(e.evidence_locator) : '—') +
                 (e.evidence_sha256 ? '<span class="csms-sub">SHA-256 ' + esc(e.evidence_sha256) + '</span>' : '') + '</td><td>' + esc(e.rationale) + '<span class="csms-sub">' + esc(e.recorded_by_username || '') + '</span></td></tr>').join('');
-            setDialog('Source', esc(ref.reference_code || ref.title), errorBox + detail([
+            setDialog({ kicker: 'Source', title: ref.reference_code || ref.title, context: ref.reference_code ? ref.title : '' }, errorBox + detail([
                 ['Code', esc(ref.reference_code || '—') + (Number(ref.is_demo) ? ' ' + demoChip : '')], ['Title', esc(ref.title || '—')], ['Issuing body', esc(ref.issuing_body) + ' (' + esc(CATEGORIES[ref.reference_type] || ref.reference_type) + ')'],
                 ['Year', esc(ref.reference_year || '—') + (ref.effective_date ? ' <span class="csms-sub">effective ' + esc(ref.effective_date) + '</span>' : '')], ['Kind', esc(SOURCE_KINDS[ref.source_kind] || ref.source_kind)],
                 ['Source status', chip(SOURCE_STATUS[ref.verification_status] || SOURCE_STATUS.draft)], ['Link', ref.source_url ? '<a href="' + esc(ref.source_url) + '" target="_blank" rel="noopener noreferrer">' + esc(ref.source_url) + '</a>' : '—'],
@@ -450,7 +534,7 @@
         const edit = Boolean(ref);
         const statuses = edit ? { draft: 'Draft', verified: 'Source confirmed', inactive: 'Inactive' } : { draft: 'Draft', inactive: 'Inactive' };
         state.dialog = { kind: 'sourceForm', reference: ref, submit: () => submitForm(edit ? 'reference_update' : 'reference_create', edit ? { id: ref.id, supersedes_reference_id: ref.supersedes_reference_id || '' } : {}) };
-        setDialog(edit ? 'Edit source' : 'Add source', '', errorBox + evidenceHead('evidenceTipForm', 'About evidence') + '<p class="compliance-evidence-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> A new source starts as Draft. "Source confirmed" is reached by recording a confirmed document-identity evidence assessment.</p>' +
+        setDialog({ kicker: 'Sources', title: edit ? 'Edit source' : 'Add source', context: edit ? ref.reference_code || ref.title : '' }, errorBox + evidenceHead('evidenceTipForm', 'About evidence') + '<p class="compliance-evidence-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> A new source starts as Draft. "Source confirmed" is reached by recording a confirmed document-identity evidence assessment.</p>' +
             '<div class="compliance-form-grid">' + field('Category', select('reference_type', CATEGORIES, ref?.reference_type || 'CHED')) + '<label class="form-field"><span>Document kind</span>' + kindSelect(ref?.source_kind || 'regulatory_document') + '<small id="sourceKindHelp">' + esc(sourceLabels.KIND_HELP) + '</small></label>' +
             field('Code (for example CMO 25 s.2015)', '<input type="text" name="reference_code" maxlength="120" value="' + esc(ref?.reference_code || '') + '"/>') + field('Title', '<input type="text" name="title" maxlength="255" value="' + esc(ref?.title || '') + '"/>') +
             field('Issuing body', '<input type="text" name="issuing_body" maxlength="180" value="' + esc(ref?.issuing_body || '') + '"/>') + field('Effective date (optional)', '<input type="date" name="effective_date" value="' + esc(ref?.effective_date || '') + '"/>') +
@@ -462,7 +546,7 @@
     $('sourceAdd')?.addEventListener('click', () => openSourceForm(null));
     function openEvidenceForm(ref) {
         state.dialog = { kind: 'evidence', reference: ref, submit: () => submitForm('reference_evidence', { id: ref.id }) };
-        setDialog('Record evidence', esc(ref.reference_code || ref.title), errorBox + '<p class="compliance-evidence-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Evidence is a locator and fingerprint recorded by a person. It is not a stored document. Nothing is uploaded.</p>' +
+        setDialog({ kicker: 'Source', title: 'Record evidence', context: ref.reference_code || ref.title }, errorBox + '<p class="compliance-evidence-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Evidence is a locator and fingerprint recorded by a person. It is not a stored document. Nothing is uploaded.</p>' +
             '<div class="compliance-form-grid">' + '<label class="form-field"><span>About</span>' + select('verification_subject', SUBJECTS, 'document_identity') + '<small id="evidenceAboutHelp" aria-live="polite"></small></label>' + field('Result', select('result', { confirmed: 'Confirmed', not_confirmed: 'Not confirmed', not_assessed: 'Not assessed' }, 'confirmed')) +
             '<div class="form-field-wide">' + field('Locator (file name, address or page)', '<input type="text" name="evidence_locator" maxlength="1000"/>') + '</div>' + '<div class="form-field-wide">' + field('SHA-256 fingerprint (64 hexadecimal characters, optional)', '<input type="text" name="evidence_sha256" maxlength="64" autocomplete="off"/>') + '</div>' +
             '<div class="form-field-wide">' + field('Rationale', '<textarea name="rationale" rows="3" maxlength="2000"></textarea>') + '</div></div>',
@@ -476,16 +560,33 @@
         dialog.open();
     }
 
-    // ---------- run dialog (History) ----------
+    // ---------- past check dialog, and the rule check (opened from Check version or from a past check) ----------
     async function openRun(id) {
         try {
             const run = (await ui.fetchJson(api, { action: 'run_get', id })).run;
             state.dialog = { kind: 'run', run };
-            setDialog('Validation run', esc(run.program_code + ' · ' + run.curriculum_code + ' · ' + run.version_label), detail([['Run', esc(dateTime(run.created_at)) + ' by ' + esc(personName(run))]]) + '<div class="compliance-counts">' + countsHtml(run) + '</div>' +
-                '<div class="csms-page-table table-scroll" tabindex="0" aria-label="Results of this run"><table class="csms-ctable"><thead><tr><th>Rule</th><th>Source</th><th>Requirement</th><th>Actual</th><th>Result</th><th>Explanation</th></tr></thead><tbody>' + (run.results || []).map(resultRow).join('') + '</tbody></table></div>', [closeButton], true);
+            setDialog({ kicker: 'Past check', title: run.curriculum_code + ' · ' + run.version_label, context: run.program_code + ' · checked ' + dateTime(run.created_at) + ' by ' + personName(run) },
+                '<p class="compliance-summary"><span class="compliance-summary__chips">' + countsHtml(run) + '</span></p><div class="csms-page-table" id="runResultsList">' + resultsList(run, 'run') + '</div>', [closeButton], true);
+            $('runResultsList').addEventListener('click', event => resultsClick(event, () => state.dialog?.run));
+            $('runResultsList').addEventListener('keydown', event => resultsKey(event, () => state.dialog?.run));
             dialog.open();
             window.CSMSCIMF?.updateContext?.();
         } catch (error) { ui.showToast(error.message, 'error'); }
+    }
+    const ruleCheckEl = $('ruleCheckDialog');
+    const ruleCheck = ui.createModal(ruleCheckEl, { restoreFocus: () => $('complianceViews').querySelector('[role="tab"][aria-selected="true"]') });
+    // Its own Escape: closes only the rule check, not a past-check dialog under it.
+    ruleCheckEl.addEventListener('keydown', event => { if (event.key === 'Escape') event.stopPropagation(); });
+    function openRuleCheck(result) {
+        if (!result) return;
+        const section = (label, html) => '<section class="compliance-check-section"><h3 class="csms-modal-heading">' + label + '</h3>' + html + '</section>';
+        const text = value => '<p>' + esc(value || '—') + '</p>';
+        const missing = result.result_status === 'NOT_EVALUATED' ? section('Missing data', text(result.missing_data_text || 'The stored data does not show what this rule needs.')) : '';
+        $('ruleCheckTitle').textContent = result.rule_name_snapshot;
+        $('ruleCheckSource').textContent = [result.reference_code || result.source_label || result.reference_identifier_snapshot, result.section_label, result.source_page ? 'p. ' + result.source_page : ''].filter(Boolean).join(' · ');
+        $('ruleCheckBody').innerHTML = section('Requirement', text(result.requirement_snapshot)) + section('Actual', text(result.actual_value_snapshot)) + section('Result', '<p>' + resultChip(result.result_status) + '</p>') +
+            section('Explanation', text(result.explanation)) + missing;
+        ruleCheck.open();
     }
 
     // ---------- CIMF reads what the page shows; it never runs or changes validation ----------

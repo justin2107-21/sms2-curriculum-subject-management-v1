@@ -83,17 +83,26 @@ try {
     $body = $page['body'];
     ok($page['status'] === 200 && str_contains($body, 'CHED/DepEd Compliance Validator'), 'Page: title');
     foreach (['results', 'rules', 'sources', 'history'] as $view) ok(str_contains($body, 'data-view="' . $view . '"'), "Page: segmented view $view");
-    ok(str_contains($body, 'Rules come from the sources listed on each rule. Results show what the stored curriculum data does or does not show. They are not an official CHED, DepEd or institutional determination.'), 'Page: csms-info text');
+    foreach (['Check version', 'Rules', 'Sources', 'Past checks'] as $label) ok(str_contains($body, 'role="tab"') && preg_match('/role="tab"[^>]*>' . preg_quote($label, '/') . '<\/button>/', $body) === 1, "Page: tab label $label");
+    ok(str_contains($body, 'They are not an official CHED, DepEd or institutional determination.'), 'Page: the determination note stays under the results');
     $headerHtml = substr($body, strpos($body, 'mapping-workspace-header'), strpos($body, 'mapping-workspace-shell') - strpos($body, 'mapping-workspace-header'));
-    ok(str_contains($headerHtml, 'CHED/DepEd Compliance Validator') && str_contains($headerHtml, 'csms-info__tip') && str_contains($headerHtml, 'They are not an official CHED, DepEd or institutional determination.') && str_contains($headerHtml, 'id="ruleAdd"') && str_contains($headerHtml, 'id="sourceAdd"'), 'Header: title, (i) tooltip with the determination text, and the Add rule / Add source buttons at the top right');
-    ok(!str_contains($headerHtml, 'csms-tabs') && strpos($body, 'class="csms-tabs"') !== false && strpos($body, 'class="csms-tabs"') < strpos($body, 'id="complianceContextBar"'), 'Tabs are not inside the header and come before the context bar');
+    ok(str_contains($headerHtml, 'CHED/DepEd Compliance Validator') && !str_contains($headerHtml, 'csms-info') && !str_contains($headerHtml, 'id="ruleAdd"'), 'Header: title without the (i); the add buttons are not in the header');
+    $ctxAt = strpos($body, 'id="complianceContextBar"'); $tabsAt = strpos($body, 'class="csms-tabs"'); $actionsAt = strpos($body, 'id="complianceActions"');
+    ok($ctxAt !== false && $tabsAt !== false && $ctxAt < $tabsAt && !str_contains($headerHtml, 'csms-tabs') && $actionsAt > $ctxAt && $actionsAt < $tabsAt && strpos($body, 'id="ruleAdd"') > $actionsAt && strpos($body, 'id="sourceAdd"') > $actionsAt, 'Context bar above the tabs (same order as other modules); Add rule / Add source in the context-row actions');
+    ok(!preg_match('/id="complianceContextBar"[^>]*hidden/', $body) && !str_contains(file_get_contents(__DIR__ . '/../modules/curriculum/assets/compliance-validator.js'), "$('complianceContextBar').hidden"), 'The context bar is never hidden: it shows on every tab');
     ok(!str_contains($body, 'Results are internal decision-support output only') && !str_contains($body, 'Evidence is a locator'), 'The long disclaimer line and the evidence line are gone from the page');
     ok(!preg_match('/\bcompliant\b/i', $body), 'Page: no verdict word');
     ok(!stripos($body, 'official BCP'), 'Page: no "official BCP policy"');
     ok(!preg_match('/mapping-filter-card|read-only-pill|curriculum-notice|list-toolbar/', $body) && !preg_match('/domain-card|domain-table/', file_get_contents(__DIR__ . '/../modules/curriculum/pages/compliance_validator.php')), 'Page: no retired classes');
-    ok(str_contains($body, 'Run validation') && str_contains($body, 'Run validation to see results for this version') && str_contains($body, 'No rules apply to this program'), 'Page: run button and the two Results empty states');
+    ok(str_contains($body, '<span>Check now</span>') && !str_contains($body, 'Run validation') && str_contains($body, 'This version has not been checked yet') && str_contains($body, 'No rules apply to this program'), 'Page: Check now button and the two Check version empty states');
+    foreach (['ruleType', 'ruleOrigin', 'rulePerPage', 'sourcePerPage', 'historyPerPage', 'rulePagination', 'sourcePagination', 'historyPagination', '>All types<', '>All origins<'] as $gone) ok(!str_contains($body, $gone), "Page: $gone removed");
+    ok(preg_match('/id="sourceStatus"[^>]*hidden/', $body) === 1 && preg_match('/id="historyOnlyVersion" checked/', $body) === 1, 'Sources status filter starts hidden; "Only the selected version" is on by default');
+    ok(!preg_match('/id="(runIncludeDemo|ruleDemo|sourceDemo|historyDemo)"/', $body), 'Include demo checkboxes are hidden without rbac.manage (manager fixture)');
+    $pageSrc = file_get_contents(__DIR__ . '/../modules/curriculum/pages/compliance_validator.php');
+    ok(str_contains($pageSrc, "\$canDemo = \$userId !== null && user_can(\$userId, 'rbac.manage');") && preg_match_all('/<\?php if \(\$(?:canRun && \$)?canDemo\): \?><label class="compliance-check"><input type="checkbox" id="(runIncludeDemo|ruleDemo|sourceDemo|historyDemo)"/', $pageSrc) === 4, 'Each Include demo checkbox (all four tabs) renders only for rbac.manage');
+    foreach (['Results', 'Requirement', 'Actual', 'Explanation'] as $col) ok(!preg_match('/<th[^>]*>' . $col . '<\/th>/', $body), "Check version: no wide $col column");
     $vpage = $viewer->request('modules/curriculum/pages/compliance_validator.php');
-    ok($vpage['status'] === 200 && !str_contains($vpage['body'], 'id="runValidation"') && !str_contains($vpage['body'], 'id="ruleAdd"') && str_contains($vpage['body'], 'View only'), 'View-only role: no run, add rule or add source controls');
+    ok($vpage['status'] === 200 && !str_contains($vpage['body'], 'id="runValidation"') && !str_contains($vpage['body'], 'id="ruleAdd"') && str_contains($vpage['body'], 'csms-access-chip--readonly'), 'View-only role: no Check now, add rule or add source controls; read-only chip');
     ok($none->request('modules/curriculum/pages/compliance_validator.php')['status'] === 403, 'No compliance.view: page refused');
     foreach (['validate_curriculum' => 'results', 'compliance_rules' => 'rules', 'compliance_references' => 'sources', 'validation_history' => 'history'] as $old => $view) {
         $r = $manager->request("modules/curriculum/pages/$old.php?curriculum_version_id=1");
@@ -309,8 +318,8 @@ try {
     $js = file_get_contents(__DIR__ . '/../modules/curriculum/assets/compliance-validator.js');
     ok(!preg_match('/Internal Compliance Status|\bcompliant\b|official BCP/i', $js . file_get_contents(__DIR__ . '/../modules/curriculum/pages/compliance_validator.php')), 'Page code: no old status wording, no verdict word');
     $css = file_get_contents(__DIR__ . '/../modules/curriculum/assets/compliance-validator.css');
-    ok(str_contains($css, '.csms-tabs + .mapping-context-bar { margin-top: 16px; }') && str_contains(file_get_contents(__DIR__ . '/../modules/curriculum/assets/electives-manager.css'), '.mapping-context-bar + .csms-tabs { margin-top: 16px; }'), 'Tabs and context bar keep a 16px gap, the same value Electives Manager uses (the screenshot check measures the bounding boxes)');
-    ok(str_contains($js, 'Cannot determine from stored data') && str_contains($js, 'Source confirmed'), 'JS uses the new wording');
+    ok(!str_contains($css, '.csms-tabs + .mapping-context-bar') && str_contains($css, '.compliance-table { table-layout: fixed; width: 100%; }'), 'Context row then tabs (shared spacing); compact fixed-layout tables, no sideways scroll');
+    ok(str_contains($js, "NOT_EVALUATED: ['Cannot determine'") && str_contains($js, 'Source confirmed'), 'JS uses the result chip wording (Met / Not met / Cannot determine)');
     ok(str_contains($js, "const EVIDENCE_TEXT = 'Evidence is a locator and fingerprint recorded by a person. It is not a stored document.'") && str_contains($js, "evidenceHead('evidenceTipDetail'") && str_contains($js, "evidenceHead('evidenceTipForm'"), 'The evidence sentence lives in the source detail dialog and the add/edit source dialog as a csms-info');
 } finally {
     foreach ($clients as $c) $c->close();

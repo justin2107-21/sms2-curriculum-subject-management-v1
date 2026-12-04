@@ -152,7 +152,7 @@ class ComplianceValidationRepository
                     results.reference_identifier_snapshot, results.reference_url_snapshot, results.requirement_snapshot,
                     results.actual_value_snapshot, results.result_status, results.explanation, results.created_at,
                     refs.reference_code, refs.issuing_body, YEAR(refs.effective_date) AS reference_year, refs.reference_type,
-                    refs.verification_status AS reference_status, refs.source_kind
+                    refs.verification_status AS reference_status, refs.source_kind, rules.compliance_reference_id
              FROM compliance_validation_results AS results
              LEFT JOIN compliance_rules AS rules ON rules.id = results.compliance_rule_id
              LEFT JOIN compliance_references AS refs ON refs.id = rules.compliance_reference_id

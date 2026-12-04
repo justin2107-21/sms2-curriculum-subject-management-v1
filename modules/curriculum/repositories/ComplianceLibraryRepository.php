@@ -123,7 +123,7 @@ class ComplianceLibraryRepository
     public function resultsForRun(int $runId): array
     {
         return $this->rows('SELECT res.id, res.library_rule_id, res.status, res.actual_text, res.explanation, res.missing_data_text, res.created_at,
-                    lib.rule_code, lib.title, lib.requirement_text, lib.section_label, lib.source_page, lib.computation_key, lib.source_class, lib.source_label, lib.evaluation_mode,
+                    lib.rule_code, lib.compliance_reference_id, lib.title, lib.requirement_text, lib.section_label, lib.source_page, lib.computation_key, lib.source_class, lib.source_label, lib.evaluation_mode,
                     refs.reference_code, refs.issuing_body, YEAR(refs.effective_date) AS reference_year, refs.reference_type, refs.verification_status AS reference_status, refs.source_kind
                 FROM compliance_library_results AS res
                 INNER JOIN compliance_library_rules AS lib ON lib.id = res.library_rule_id

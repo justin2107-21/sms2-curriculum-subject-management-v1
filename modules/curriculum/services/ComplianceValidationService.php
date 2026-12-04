@@ -109,6 +109,7 @@ class ComplianceValidationService
                     'section_label' => $row['section_label'], 'source_page' => $row['source_page'], 'source_class' => $row['source_class'], 'source_label' => $row['source_label'],
                     'reference_code' => $row['reference_code'], 'issuing_body' => $row['issuing_body'], 'reference_year' => $row['reference_year'], 'reference_type' => $row['reference_type'],
                     'reference_status' => $row['reference_status'], 'source_kind' => $row['source_kind'], 'created_at' => $row['created_at'],
+                    'compliance_reference_id' => $row['compliance_reference_id'] ?? null,
                 ];
             }
             $results = array_merge($libraryResults, $results);
