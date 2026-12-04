@@ -14,12 +14,23 @@
         noplacement: ['Group has no placement', 'A group with no year or semester, or no subject placed in that term'],
         mismatch: ['Pool subject placed in a different term', 'A pool subject whose placement in the Builder differs from the group\'s term']
     };
-    const state = {data:null, request:0, tab:'groups', selected:null, edit:null, members:[], busy:false};
+    const state = {data:null, request:0, tab:'groups', selected:null, edit:null, members:[], busy:false, lockKey:'', tried:false};
     window.CSMSPageCIMFContext = () => ({academic_program_id:$('programId').value,curriculum_id:$('curriculumId').value,curriculum_version_id:$('versionId').value,group_id:state.selected?.id || state.selected || ''});
     const view = ui.createModal($('viewGroupModal')), editor = ui.createModal($('groupFormModal')), archive = ui.createModal($('archiveGroupModal'));
     const form = $('groupForm');
     const warnModal = ui.createModal($('warnGroupModal'));
-    const rowMenu = window.CsmsMenu.create($('electiveRowMenu'), { esc, onSelect: (action, data) => { const g = groupById(data.group); if (!g) return; if (action === 'view') openView(g); else if (action === 'edit') openEdit(g); else if (action === 'archive') requestArchive(g); } });
+    // Lock: the selected version's one status, reported by the context bar ('csms:context-version-state', as the access chip reads it).
+    // Elective groups change only on a Draft or Returned version; the server refuses the rest (CurriculumVersionEditPolicy).
+    const LOCKED = { in_review: 'In review', approved: 'Approved', archived: 'Archived', reference: 'Reference', ched_reference: 'Reference' };
+    const lockText = () => { const label = state.data?.reference ? 'Reference' : LOCKED[state.lockKey] || ''; return label ? 'Locked: ' + label + '. Elective groups can only change on a Draft or Returned version.' : ''; };
+    document.addEventListener('csms:context-version-state', event => { state.lockKey = String(event.detail?.key || ''); applyLock(); });
+    // A disabled button shows no tooltip of its own: the span around it carries the lock text.
+    function lockButton(id, locked, text) { const b = $(id); if (!b) return; b.disabled = locked; const wrap = b.parentElement; if (wrap?.classList?.contains('elective-lock-tip')) { wrap.title = locked ? text : ''; if (locked && text) { wrap.tabIndex = 0; wrap.setAttribute('aria-label', text); } else { wrap.removeAttribute?.('tabindex'); wrap.removeAttribute?.('aria-label'); } } }
+    function applyLock() {
+        const text = lockText();
+        lockButton('createElectiveGroupButton', !state.data || Boolean(text), text);
+        if (state.selected && !$('viewGroupModal').hidden) { const locked = Boolean(text); lockButton('viewEdit', locked, text); lockButton('viewArchive', locked, text); }
+    }
     const groupById = id => state.data?.groups.find(item => Number(item.id) === Number(id));
     const context = () => ({program_id:$('programId').value,curriculum_id:$('curriculumId').value,curriculum_version_id:$('versionId').value});
     const link = (page, subject) => page + '?' + new URLSearchParams({...context(),version_id:$('versionId').value,...(subject ? {subject_id:subject} : {})});
@@ -40,9 +51,9 @@
         format:item => ({label:[item.code,item.title].filter(Boolean).join(' — '),code:item.code,title:item.title || ''})
     })),onChange:() => {
         state.request++; state.data=null; state.selected=null;
-        view?.close(); editor?.close(); archive?.close(); warnModal.close(); rowMenu.close(false);
+        view?.close(); editor?.close(); archive?.close(); warnModal.close();
         ['groupSearch','yearFilter','termFilter','statusFilter'].forEach(id => { $(id).value=''; });
-        if ($('createElectiveGroupButton')) $('createElectiveGroupButton').disabled=true;
+        applyLock();
         render();
         if (cascade.hasSelection()) load();
     }});
@@ -56,12 +67,12 @@
             state.data=data;
             $('yearFilter').innerHTML=option('','All Years')+data.years.map(v=>option(v,yearText(v))).join('');
             $('termFilter').innerHTML=option('','All Semesters')+data.terms.map(v=>option(v)).join('');
-            if ($('createElectiveGroupButton')) $('createElectiveGroupButton').disabled=!!data.reference;
+            applyLock();
             render();
         } catch(error) {
             if(ticket!==state.request) return;
             state.data=null; $('electiveState').hidden=false; stateBox(error.message,'','fa-triangle-exclamation');
-            if ($('createElectiveGroupButton')) $('createElectiveGroupButton').disabled=true;
+            applyLock();
             window.CSMSContextLoading?.contentFailed();
         } finally {
             if (ticket===state.request) window.CSMSContextLoading?.contentLoaded(version);
@@ -72,7 +83,6 @@
         ['groups','review'].forEach(key=>{ const active=key===tab; $(key+'Tab').setAttribute('aria-selected',String(active));$(key+'Tab').tabIndex=active?0:-1; });
         render();
     }
-    const rule = g => '<div class="elective-rule"><strong>Choose '+Number(g.required_selections)+'</strong> of '+g.members.length+' available subjects</div>'+(g.members.length >= 2 && Number(g.required_selections)===g.members.length?'<p class="elective-rule-warning">All available subjects are currently required. This group does not provide an alternative choice.</p>':'');
     // Groups by Year / Semester; a group with no term goes last. The warning icon opens that group's issues.
     function checkData() {
         const groups = state.data.groups.filter(g => g.status !== 'archived'), active = groups.filter(g => g.status === 'active'), out = { empty: [], small: [], shared: [], inactive: [], noplacement: [], mismatch: [] };
@@ -99,33 +109,32 @@
         Object.entries(data).forEach(([key, rows]) => rows.forEach(r => { if (Number(r.g.id) === Number(g.id) || (r.groups || []).some(x => Number(x.id) === Number(g.id))) list.push({ kind: meta[key][0], text: r.detail }); }));
         return list;
     }
-    function groupTables(groups) {
-        const cmp = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }).compare, last = (a, b) => (a === '') - (b === '') || cmp(a, b);
-        const buckets = new Map();
-        groups.slice().sort((a, b) => last(a.year_level || '', b.year_level || '') || last(a.semester || '', b.semester || '') || cmp(a.group_name, b.group_name) || a.id - b.id).forEach(g => {
-            const key = (g.year_level || '') + '\u0000' + (g.semester || '');
-            if (!buckets.has(key)) buckets.set(key, { year: g.year_level || '', term: g.semester || '', rows: [] });
-            buckets.get(key).rows.push(g);
-        });
-        const showType = groups.some(g => 'elective_type' in g);
-        let html = '';
-        buckets.forEach(b => {
-            html += '<div class="csms-term"><header><strong>' + esc(b.year ? yearText(b.year) : 'Year level not specified') + ' \u00b7 ' + esc(b.term || 'Semester not specified') + '</strong><span class="csms-term__count">' + b.rows.length + (b.rows.length === 1 ? ' group' : ' groups') + '</span></header><div class="csms-table-scroll"><table class="csms-ctable elective-table"><thead><tr><th class="csms-ctable__code" scope="col">Group</th>' + (showType ? '<th scope="col">Type</th>' : '') + '<th scope="col">Required</th><th scope="col">Pool</th><th class="csms-ctable__action" scope="col"><span class="sr-only">Issues</span></th><th class="csms-ctable__action" scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>';
-            b.rows.forEach(g => {
-                const id = Number(g.id), issues = issuesFor(g), n = g.members.length;
-                html += '<tr class="csms-row-click" tabindex="0" data-row="' + id + '" aria-haspopup="dialog" aria-label="View pool for ' + esc(g.group_name) + '"><td class="csms-ctable__code">' + esc(g.group_name) + (g.status !== 'active' ? ' ' + statusChip(g.status) : '') + '</td>' + (showType ? '<td>' + typeChip(g) + '</td>' : '') +
-                    '<td>Choose ' + Number(g.required_selections) + '</td><td>' + n + (n === 1 ? ' subject' : ' subjects') + ' \u00b7 ' + esc(ui.formatUnits(unitsOf(g.members))) + ' units</td>' +
-                    '<td class="csms-ctable__action">' + (issues.length ? '<button type="button" class="csms-warn" data-warn="' + id + '" aria-label="' + issues.length + (issues.length === 1 ? ' issue' : ' issues') + ' for ' + esc(g.group_name) + '" title="' + issues.length + (issues.length === 1 ? ' issue' : ' issues') + '"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></button>' : '') + '</td>' +
-                    '<td class="csms-ctable__action"><button type="button" class="csms-rowmenu" data-menu="' + id + '" aria-haspopup="menu" aria-expanded="false" aria-label="Actions for ' + esc(g.group_name) + '"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button></td></tr>';
-            });
-            html += '</tbody></table></div></div>';
-        });
-        return '<div class="csms-plan">' + html + '</div>';
+    // Groups in the Curriculum Builder's year blocks (CurriculumPlacementView.renderYears): per year 1st and 2nd Semester side by side
+    // (stacked below 1100px), any other term full width below; a group with no term goes last. Row click (or Enter / Space) opens the group.
+    const groupStatusChip = status => status === 'active' ? '<span class="csms-chip csms-chip--approved">Active</span>' : status === 'archived' ? '<span class="csms-chip csms-chip--archived">Archived</span>' : '<span class="csms-chip csms-chip--inactive">Inactive</span>';
+    const poolText = members => members.length + (members.length === 1 ? ' subject' : ' subjects') + ' · ' + ui.formatUnits(unitsOf(members)) + ' units';
+    function groupTable(groups) {
+        return '<div class="csms-table-scroll"><table class="csms-ctable csms-ctable--plan elective-table"><colgroup><col><col class="elective-col-required"><col class="elective-col-pool"><col class="elective-col-status"></colgroup><thead><tr><th scope="col">Group</th><th scope="col">Required</th><th scope="col">Pool</th><th scope="col" class="csms-ctable__center">Status</th></tr></thead><tbody>'
+            + groups.map(g => {
+                const id = Number(g.id), issues = issuesFor(g);
+                return '<tr class="csms-row-click" tabindex="0" data-row="' + id + '" aria-haspopup="dialog" aria-label="Open ' + esc(g.group_name) + '">'
+                    + '<td class="csms-ctable__code"><a class="csms-code-cell elective-group-link" href="#" tabindex="-1">' + esc(g.group_name) + '</a>'
+                    + (issues.length ? ' <button type="button" class="csms-warn elective-warn" data-warn="' + id + '" aria-label="' + issues.length + (issues.length === 1 ? ' issue' : ' issues') + ' for ' + esc(g.group_name) + '" title="' + issues.length + (issues.length === 1 ? ' issue' : ' issues') + '"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></button>' : '') + '</td>'
+                    + '<td>Choose ' + Number(g.required_selections) + '</td><td>' + esc(poolText(g.members)) + '</td><td class="csms-ctable__center">' + groupStatusChip(g.status) + '</td></tr>';
+            }).join('') + '</tbody></table></div>';
     }
-    function openMenu(button) {
-        const g = groupById(button.dataset.menu); if (!g) return;
-        const data = { group: g.id }, edit = canManage && g.status !== 'archived';
-        rowMenu.open(button, [{ action: 'view', label: 'View pool', data }, ...(edit ? [{ action: 'edit', label: 'Edit group', data }, { action: 'archive', label: 'Archive group', data, danger: true }] : [])]);
+    function groupTables(groups, narrowed) {
+        const view = window.CurriculumPlacementView;
+        const count = n => n + (n === 1 ? ' group' : ' groups');
+        // The shared grouping sorts by subject_code: the group name stands in for it.
+        const rows = groups.map(g => ({ id: g.id, year_level: g.year_level ? view.yearLabel(g.year_level) : '', semester: g.semester || '', subject_code: g.group_name, units: 0, __g: g }));
+        const termCard = (year, yearName, name, term, extraClass) => '<article class="csms-term builder-term' + extraClass + '"><header><strong><span class="sr-only">' + esc(yearName) + ' · </span>' + esc(name || 'Semester not specified') + '</strong>'
+            + '<span class="csms-term__count">' + (term ? count(term.rows.length) : '') + '</span></header>' + (term ? groupTable(term.rows.map(r => r.__g)) : '<p class="builder-term__empty">No elective groups</p>') + '</article>';
+        const grouped = view.group(rows);
+        // A group with no year goes last.
+        const years = [...grouped.years.entries()].sort((a, b) => (a[0] === '') - (b[0] === ''));
+        grouped.years = new Map(years);
+        return '<div class="csms-plan elective-plan">' + view.renderYears(grouped, termCard, n => count(n), { emptySlots: !narrowed }) + '</div>';
     }
     function openWarn(g) {
         const issues = issuesFor(g); state.selected = g;
@@ -158,7 +167,7 @@
         if (filtersActive() && state.data.groups.length) return '<div class="csms-empty"><i class="fa-solid fa-filter" aria-hidden="true"></i><strong>No groups match these filters</strong><button type="button" class="secondary-action-button" data-clear-filters>Clear filters</button></div>';
         return '<div class="csms-empty"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><strong>No elective groups yet</strong><span>An elective group lets a curriculum require N subjects from a pool in one term.</span>'+(canManage?'<button type="button" class="primary-action-button" data-create-group>Create Elective Group</button>':'<span>Ask someone who can manage electives to create one.</span>')+'</div>';
     }
-    const reviewUi = window.CsmsReview.create($('reviewChecks'), { esc, onAction: (action, id) => { const g = groupById(id); if (!g) return; if (action === 'edit' && g.status !== 'archived') openEdit(g); else openView(g); } });
+    const reviewUi = window.CsmsReview.create($('reviewChecks'), { esc, layout: 'tiles', onAction: (action, id) => { const g = groupById(id); if (!g) return; if (action === 'edit' && g.status !== 'archived') openEdit(g); else openView(g); } });
     const groupAction = (g, label) => '<button type="button" class="csms-link" data-review-action="' + (canManage && g.status !== 'archived' ? 'edit' : 'view') + '" data-review-id="' + Number(g.id) + '">' + (canManage && g.status !== 'archived' ? 'Edit' : 'View') + ' group<span class="sr-only"> ' + esc(g.group_name) + '</span></button>';
     function renderReview() {
         const data = checkData(), builder = ' <a class="csms-link" href="' + esc(link('curriculum_builder.php')) + '">Open in Builder</a>';
@@ -172,9 +181,10 @@
             mismatch: { columns: [groupCol, subjectCol, detailCol], actions: r => groupAction(r.g) + builder }
         };
         const checks = Object.keys(meta).map(key => ({ key, label: meta[key][0], hint: meta[key][1], rows: data[key], ...defs[key] }));
-        reviewUi.render([{ title: 'Group checks', note: 'Selected version only; archived groups are not checked', checks }]);
+        reviewUi.render([{ title: 'Checks', note: 'Selected version only; archived groups are not checked.', checks }]);
         const hasGroups = state.data.groups.some(g => g.status !== 'archived');
-        $('reviewResult').innerHTML = reviewUi.total() ? '' : !hasGroups ? '<div class="csms-empty"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><strong>No elective groups to check</strong><span>Validation Review checks the groups of the selected version. This version has no active or inactive elective groups yet.</span></div>' : '<div class="csms-empty"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><strong>No elective group issues detected.</strong><span>Checks cover empty and short pools, shared and inactive subjects, and placement.</span></div>';
+        // The summary line says "All n checks passed"; a version with no groups also says why there is nothing to check.
+        $('reviewResult').innerHTML = hasGroups ? '' : '<div class="csms-empty"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><strong>No elective groups to check</strong><span>Validation Review checks the groups of the selected version. This version has no active or inactive elective groups yet.</span></div>';
     }
     function render() {
         const ready=!!state.data;
@@ -196,27 +206,33 @@
             $('reviewChecks').innerHTML=''; $('reviewResult').innerHTML='<div class="csms-reference-empty">The review checks apply to BCP elective groups only.</div>';
             return;
         }
-        $('groupCards').innerHTML=groups.length?groupTables(groups):emptyGroups();
+        $('groupCards').innerHTML=groups.length?groupTables(groups,filtersActive()):emptyGroups();
         renderReview();
     }
+    const termLine = g => [g.year_level ? yearText(g.year_level) : 'Year level not specified', g.semester || 'Semester not specified'].join(' · ');
+    const subjectChip = m => ui.subjectReferenceChip(m) || (m.subject_status === 'active' ? '<span class="csms-chip csms-chip--approved">Active</span>' : m.subject_status ? '<span class="csms-chip csms-chip--inactive">Inactive</span>' : '—');
     function openView(g) {
-        state.selected=g; $('viewGroupTitle').textContent=g.group_name;
-        const members=g.members;
-        $('viewGroupBody').innerHTML='<div class="elective-meta">'+(('elective_type' in g)?typeChip(g):'')+'<span>'+esc(placement(g))+'</span>'+statusChip(g.status)+'</div>'+rule(g)+
-            '<div class="csms-table-scroll"><table class="csms-ctable elective-pool"><thead><tr><th class="csms-ctable__code" scope="col">Code</th><th scope="col">Subject</th><th class="csms-ctable__num" scope="col">Units</th><th scope="col">Placement</th><th scope="col">Status</th></tr></thead><tbody>'+
-            (members.map(m=>'<tr><td class="csms-ctable__code csms-code-cell">'+esc(m.subject_code||'Missing subject')+'</td><td>'+esc(m.subject_title||'')+'</td><td class="csms-ctable__num">'+esc(ui.formatUnits(m.units))+'</td><td>'+esc(placement(m))+'</td><td>'+esc(m.subject_status||'')+'</td></tr>').join('')||'<tr><td colspan="5" class="csms-ctable__muted">No subjects in this pool.</td></tr>')+
-            '</tbody></table></div><p class="elective-muted">Placements are edited in the <a class="csms-link" href="'+esc(link('curriculum_builder.php'))+'">Curriculum Builder</a>.</p>';
-        if($('viewArchive')) $('viewArchive').hidden=g.status==='archived';
-        if($('viewEdit')) $('viewEdit').hidden=g.status==='archived';
-        view.open();
+        state.selected=g; $('viewGroupTitle').textContent=g.group_name; $('viewGroupContext').textContent=termLine(g);
+        const members=g.members, n=members.length;
+        const chips='<span class="mapping-detail-chips usage-chips">'+groupStatusChip(g.status)+'<span class="csms-chip csms-chip--type">Choose '+Number(g.required_selections)+' of '+n+'</span></span>';
+        const head='<div class="usage-section__head"><h3 class="csms-modal-heading mapping-detail-section" id="viewPoolTitle">Subject pool</h3><span class="csms-chip csms-chip--type usage-count" role="status">'+n+'</span>'+chips+'</div>';
+        const table=n?'<div class="usage-scroll"><table class="csms-ctable usage-table elective-pool" aria-labelledby="viewPoolTitle"><thead><tr><th class="csms-ctable__code" scope="col">Code</th><th scope="col">Subject</th><th class="csms-ctable__num" scope="col">Units</th><th class="csms-ctable__center" scope="col">Status</th></tr></thead><tbody>'+
+            members.map(m=>'<tr><td class="csms-ctable__code">'+(m.subject_id?'<a class="csms-code-cell" href="subjects.php?subject_id='+Number(m.subject_id)+'">'+esc(m.subject_code||'Missing subject')+'</a>':'<strong class="csms-code-cell">'+esc(m.subject_code||'Missing subject')+'</strong>')+'</td><td>'+esc(m.subject_title||'')+'</td><td class="csms-ctable__num">'+esc(ui.formatUnits(m.units))+'</td><td class="csms-ctable__center">'+subjectChip(m)+'</td></tr>').join('')+'</tbody></table></div>'
+            :'<p class="usage-empty">No subjects in this pool.</p>';
+        const warning=n>=2 && Number(g.required_selections)===n?'<p class="elective-rule-warning">All available subjects are currently required. This group does not provide an alternative choice.</p>':'';
+        $('viewGroupBody').innerHTML=(('elective_type' in g)?'<p class="elective-meta">'+typeChip(g)+'</p>':'')+'<section class="usage-section" aria-labelledby="viewPoolTitle">'+head+warning+table+'</section>';
+        const archived=g.status==='archived';
+        if($('viewArchiveWrap')) $('viewArchiveWrap').hidden=archived;
+        if($('viewEditWrap')) $('viewEditWrap').hidden=archived;
+        view.open(); applyLock();
     }
     function openEdit(g=null) {
-        if(!canManage || !state.data || state.busy || g?.status==='archived') return;
-        view.close(); state.edit=g; state.members=g?g.members.map(s=>({...s})):[];
+        if(!canManage || !state.data || state.busy || g?.status==='archived' || lockText()) return;
+        view.close(); state.edit=g; state.tried=false; state.members=g?g.members.map(s=>({...s})):[];
         form.reset(); ui.clearFormError(form);
         $('groupFormTitle').textContent=g?'Edit Elective Group':'Create Elective Group';
-        form.elements.year_level.innerHTML=option('','Select year / grade')+[...new Set([...state.data.years,...(g?.year_level?[g.year_level]:[])])].map(v=>option(v)).join('');
-        form.elements.semester.innerHTML=option('','Select year / grade first');
+        form.elements.year_level.innerHTML=option('','Select year level')+[...new Set([...state.data.years,...(g?.year_level?[g.year_level]:[])])].map(v=>option(v)).join('');
+        form.elements.semester.innerHTML=option('','Select year level first');
         form.elements.status.innerHTML=option('active','Active')+option('inactive','Inactive')+(g?.status==='archived'?option('archived','Archived'):'');
         if(g) ['group_name','year_level','semester','required_selections','status'].forEach(key=>{ form.elements[key].value=g[key] ?? ''; });
         updateTermOptions(g?.semester || '');
@@ -225,20 +241,34 @@
     function updateTermOptions(previous='') {
         const year=form.elements.year_level.value;
         const terms=state.data?.terms_by_year?.[year] || (state.data?.placements || []).filter(p=>p.year_level===year).map(p=>p.semester);
-        form.elements.semester.innerHTML=option('',year?'Select semester / term':'Select year / grade first')+[...new Set(terms.filter(Boolean))].map(v=>option(v)).join('');
+        form.elements.semester.innerHTML=option('',year?'Select semester':'Select year level first')+[...new Set(terms.filter(Boolean))].map(v=>option(v)).join('');
         if(terms.includes(previous)) form.elements.semester.value=previous;
     }
+    // Inline checks: Subjects to choose is 1 to the pool size; the pool has at least two subjects. Save stays disabled until both hold
+    // (and no pool subject is placed in another term). The pool error shows once a subject is added or Save was tried.
+    function poolProblems() {
+        const size=state.members.length, raw=String(form.elements.required_selections.value).trim(), wanted=Number(raw);
+        return {
+            required: !raw || !Number.isInteger(wanted) || wanted<1 ? 'Enter a whole number of 1 or more.' : size>=1 && wanted>size ? 'Cannot be more than the ' + size + (size===1?' subject':' subjects') + ' in the pool.' : '',
+            pool: size<2 ? (size ? 'Add at least one more subject: a group needs two or more.' : 'Add at least two subjects to the pool.') : ''
+        };
+    }
+    function showFieldError(id, text) { const box=$(id); if(!box) return; box.textContent=text; box.hidden=!text; }
     function renderMembers() {
         $('subjectSearch').disabled=!form.elements.year_level.value || !form.elements.semester.value;
-        // Pool: removable chips (one tab stop each) and a compact table with the units.
-        $('selectedSubjects').innerHTML=state.members.length?'<ul class="elective-chips" aria-label="Subjects in the pool">'+state.members.map(s=>'<li class="elective-chip"><span>'+esc(s.subject_code||'')+'</span><button type="button" data-remove="'+Number(s.subject_id)+'" aria-label="Remove '+esc(s.subject_code||'subject')+' from the pool"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></li>').join('')+'</ul>'+
-            '<div class="csms-table-scroll"><table class="csms-ctable elective-pool"><thead><tr><th class="csms-ctable__code" scope="col">Code</th><th scope="col">Subject</th><th class="csms-ctable__num" scope="col">Units</th></tr></thead><tbody>'+state.members.map(s=>'<tr><td class="csms-ctable__code csms-code-cell">'+esc(s.subject_code||'')+'</td><td>'+esc(s.subject_title||'')+'</td><td class="csms-ctable__num">'+esc(ui.formatUnits(s.units))+'</td></tr>').join('')+'</tbody></table></div>':'';
-        form.elements.required_selections.max=String(Math.max(1,state.members.length));
-        const wanted=Number(form.elements.required_selections.value), size=state.members.length, message=$('poolMessage');
-        message.hidden=false;
-        message.className='elective-pool-message'+(size<2||wanted>size?' is-warning':'');
-        message.textContent=size<2?(size?'Add at least one more subject: a group needs two or more.':'Add at least two subjects to form a group.'):wanted>size?'The pool has '+size+' subjects but students must choose '+wanted+'. Add subjects or lower the number to choose.':'Pool: '+size+' subjects · '+ui.formatUnits(unitsOf(state.members))+' units. Students choose '+wanted+'.';
-        $('allRequiredWarning').hidden=state.members.length<2 || Number(form.elements.required_selections.value)!==state.members.length;
+        const size=state.members.length, wanted=Number(form.elements.required_selections.value), units=ui.formatUnits(unitsOf(state.members));
+        $('poolCount').textContent=String(size);
+        // One table: Code, Subject, Units and a remove button per row.
+        $('selectedSubjects').innerHTML=size?'<div class="usage-scroll"><table class="csms-ctable usage-table elective-pool" aria-label="Subjects in the pool"><thead><tr><th class="csms-ctable__code" scope="col">Code</th><th scope="col">Subject</th><th class="csms-ctable__num" scope="col">Units</th><th class="csms-ctable__action" scope="col"><span class="sr-only">Remove</span></th></tr></thead><tbody>'+
+            state.members.map(s=>'<tr><td class="csms-ctable__code"><strong class="csms-code-cell">'+esc(s.subject_code||'')+'</strong></td><td>'+esc(s.subject_title||'')+'</td><td class="csms-ctable__num">'+esc(ui.formatUnits(s.units))+'</td><td class="csms-ctable__action"><button type="button" class="csms-rowmenu elective-remove" data-remove="'+Number(s.subject_id)+'" aria-label="Remove '+esc(s.subject_code||'subject')+' from the pool" title="Remove"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></td></tr>').join('')+'</tbody></table></div>':'';
+        $('poolSummary').textContent=size?'Students choose '+(Number.isFinite(wanted)?wanted:0)+' of '+size+' subjects · '+size+(size===1?' subject':' subjects')+' · '+units+' units':'';
+        $('poolSummary').hidden=!size;
+        form.elements.required_selections.max=String(Math.max(1,size));
+        const problems=poolProblems();
+        showFieldError('requiredError', problems.required);
+        form.elements.required_selections.setAttribute('aria-invalid', problems.required ? 'true' : 'false');
+        showFieldError('poolError', (size>0 || state.tried) ? problems.pool : '');
+        $('allRequiredWarning').hidden=size<2 || wanted!==size;
         const year=form.elements.year_level.value,term=form.elements.semester.value;
         const mismatch=state.members.find(s=>s.year_level!==year || s.semester!==term || !s.year_level || !s.semester);
         $('placementWarning').hidden=!mismatch || !year || !term;
@@ -246,21 +276,19 @@
             $('placementWarningText').textContent=(mismatch.subject_code || 'Subject')+' is currently placed in '+placement(mismatch)+' but this elective group is configured for '+year+' / '+term+'.';
             $('mappingLink').href=link('curriculum_builder.php');
         }
-        form.querySelector('[type="submit"]').disabled=!!mismatch || state.members.length<2;
-    }
-    const subjectAutocomplete=ui.createAutocomplete({input:$('subjectSearch'),valueInput:$('subjectId'),list:$('subjectOptions'),minimumLength:0,showSuggestionsOnFocus:true,maxSuggestions:5,noResultsText:'No matching subjects found.',
+        $('groupFormSave').disabled=!!mismatch || Boolean(problems.required || problems.pool);
+    }    const subjectAutocomplete=ui.createAutocomplete({input:$('subjectSearch'),valueInput:$('subjectId'),list:$('subjectOptions'),minimumLength:0,showSuggestionsOnFocus:true,maxSuggestions:5,noResultsText:'No matching subjects found.',
         search:async query=>ui.searchRecords((state.data?.placements || []).filter(s=>s.subject_status==='active' && s.year_level && s.semester && s.year_level===form.elements.year_level.value && s.semester===form.elements.semester.value && !state.members.some(m=>Number(m.subject_id)===Number(s.subject_id))),query,s=>[s.subject_code,s.subject_title]),
         getId:s=>s.subject_id,format:s=>({label:s.subject_code+' — '+s.subject_title,code:s.subject_code,title:s.subject_title,meta:ui.formatUnits(s.units)+' Units · '+placement(s)}),
         onSelect:s=>{ if(!state.members.some(m=>Number(m.subject_id)===Number(s.subject_id))) state.members.push(s); subjectAutocomplete.clear(false);renderMembers(); }
     });
-    function requestArchive(g) { if(!canManage || state.busy) return;view.close();state.selected=g;$('archiveGroupName').textContent=g.group_name;ui.clearFormError($('archiveGroupModal'));archive.open(); }
+    function requestArchive(g) { if(!canManage || state.busy || lockText()) return;view.close();state.selected=g;$('archiveGroupName').textContent=g.group_name;ui.clearFormError($('archiveGroupModal'));archive.open(); }
     root.addEventListener('click',event=>{
         if(event.target.closest('[data-create-group]')) { openEdit(); return; }
         if(event.target.closest('[data-clear-filters]')) { ['groupSearch','yearFilter','termFilter','statusFilter'].forEach(id => { $(id).value=''; }); render(); return; }
         if(!state.data) return;
         const warn=event.target.closest('[data-warn]'); if(warn) { const g=groupById(warn.dataset.warn); if(g) openWarn(g); return; }
-        const menuButton=event.target.closest('[data-menu]'); if(menuButton) { openMenu(menuButton); return; }
-        const rowEl=event.target.closest('[data-row]'); if(rowEl) { const g=groupById(rowEl.dataset.row); if(g) openView(g); return; }
+        const rowEl=event.target.closest('[data-row]'); if(rowEl) { event.preventDefault?.(); const g=groupById(rowEl.dataset.row); if(g) openView(g); return; }
         const button=event.target.closest('[data-view],[data-edit],[data-archive]'); if(!button) return;
         const kind=['view','edit','archive'].find(key=>button.dataset[key]);
         const g=state.data.groups.find(item=>Number(item.id)===Number(button.dataset[kind]));if(!g)return;
@@ -283,8 +311,8 @@
     form?.addEventListener('submit',async event=>{
         event.preventDefault(); if(state.busy || !cascade.hasSelection())return;
         const count=Number(form.elements.required_selections.value);
-        if(state.members.length<2){ui.showFormError(form,'Choose at least two available subjects to form an elective group.');return;}
-        if(!Number.isInteger(count)||count<1||count>state.members.length){ui.showFormError(form,'Number of subjects to choose must be at least 1 and cannot exceed the available subjects.');return;}
+        const problems=poolProblems();
+        if(problems.pool||problems.required||!Number.isInteger(count)){state.tried=true;renderMembers();ui.showFormError(form,problems.pool||problems.required||'Check the highlighted fields.');return;}
         const data=new FormData(form);data.set('action',state.edit?'update':'create');if(state.edit)data.set('id',state.edit.id);
         Object.entries(context()).forEach(([key,value])=>data.set(key,value));state.members.forEach(s=>data.append('subject_ids[]',s.subject_id));
         state.busy=true;ui.setFormSubmitting(form,true);ui.clearFormError(form);

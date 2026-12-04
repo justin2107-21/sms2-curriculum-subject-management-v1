@@ -678,6 +678,43 @@ body .main .module-views a:focus-visible { outline: 3px solid var(--csms-focus, 
 .csms-check__list .csms-ctable td { overflow-wrap: break-word; word-break: normal; }
 .csms-ctable__action .csms-link + .csms-link { margin-left: 12px; }
 @media (max-width: 600px) { .csms-check__list .csms-ctable { min-width: 30rem; } }
+/* Shared validation checks (CsmsReview layout 'tiles'): summary line, a heading with its scope in an (i) tooltip, a tile grid
+   (3 per row from 1100 px, 2 from 700 px, 1 below), and one list of affected records under the grid. Electives, Pre-requisite and
+   Subject Mapping use it. */
+.csms-check-summary { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; font-weight: 600; font-size: 15px; color: var(--csms-text, #1f2937); }
+.csms-check-summary i { font-size: 18px; }
+.csms-check-summary.is-passed i, .csms-check-tile.is-ok .csms-check-tile__icon { color: #1f7a4d; }
+.csms-check-summary.is-attention i, .csms-check-tile.is-warning .csms-check-tile__icon { color: #b26b00; }
+.csms-check-tile.is-error .csms-check-tile__icon { color: #b42318; }
+.csms-checkset + .csms-checkset, .csms-checkset + *, * + .csms-checkset { margin-top: 20px; }
+.csms-check-summary + .csms-checkset { margin-top: 0; }
+.csms-checkset__head { display: flex; align-items: center; gap: 2px; margin-bottom: 10px; }
+.csms-checkset__head .csms-modal-heading { margin: 0; }
+.csms-check-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+@media (min-width: 700px) { .csms-check-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .csms-check-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.csms-check-tile { position: relative; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 10px 12px; background: var(--csms-surface, #fff); border: 1px solid var(--csms-border, #dfe4ee); border-radius: 10px; }
+.csms-check-tile:not(.is-muted):hover { background: var(--csms-surface-muted, #f4f6fb); }
+.csms-check-tile.is-open { border-color: var(--csms-code-blue, #2163c5); box-shadow: inset 0 0 0 1px var(--csms-code-blue, #2163c5); }
+.csms-check-tile.is-muted { background: var(--csms-surface-muted, #f8f9fc); }
+.csms-check-tile.is-muted .csms-check-tile__btn { color: var(--csms-text-secondary, #374151); }
+.csms-check-tile__icon { flex: none; font-size: 16px; line-height: 1; }
+.csms-check-tile__btn { flex: 0 1 auto; min-width: 0; padding: 0; background: none; border: 0; font: inherit; font-size: 14px; font-weight: 700; line-height: 1.35; color: var(--csms-text, #1f2937); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.csms-check-tile__btn::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.csms-check-tile__btn:disabled { cursor: default; }
+.csms-check-tile__btn:focus-visible { outline: none; }
+.csms-check-tile:has(.csms-check-tile__btn:focus-visible) { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: 1px; }
+.csms-check-tip { position: relative; z-index: 1; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; background: none; border: 0; border-radius: 50%; color: var(--csms-text-secondary, #374151); font-size: 14px; cursor: help; }
+.csms-check-tip:hover, .csms-check-tip:focus-visible { color: var(--csms-navy, #1a3a8c); }
+.csms-check-tip:focus-visible { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: 1px; }
+.csms-check-tile__count { margin-left: auto; }
+.csms-check-tile.is-error .csms-check__count.has-issues { background: #fde7e5; color: #8f1d17; }
+.csms-check-panel { margin-top: 14px; border: 1px solid var(--csms-border, #dfe4ee); border-radius: 10px; overflow: hidden; }
+.csms-check-panel__head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: var(--csms-surface-muted, #f4f6fb); border-bottom: 1px solid var(--csms-border, #dfe4ee); }
+.csms-check-panel__head .csms-modal-heading { margin: 0; }
+.csms-check-panel .csms-ctable { width: 100%; }
+.csms-check-panel .csms-ctable td { overflow-wrap: break-word; word-break: normal; }
+@media (max-width: 600px) { .csms-check-panel .csms-ctable { min-width: 30rem; } }
 
 /* ---- Modal section heading: one style for the headings inside a dialog body (Pre-requisite rule, Subject Mapping Placement details,
    Academic Strand/Course Assignment Where used). Body font, not the serif h-element font; the blue header titles are not affected. ---- */

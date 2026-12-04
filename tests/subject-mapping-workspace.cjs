@@ -311,10 +311,13 @@ const terms = () => [...el('mappingMap').innerHTML.matchAll(/<tr class="map-tabl
     assert.ok(!review().includes('outcomes never') && !/never reach/i.test(review()), 'no level-based check');
     assert.equal(count('missingYear'), 0); assert.equal(count('outcomesNoSubject'), 0, 'IT01 is mapped'); assert.equal(count('subjectsNoOutcome'), 1, 'S3 has no mapping');
     assert.ok(review().includes('aria-expanded="false"')); assert.ok(!/<td class="csms-ctable__code csms-code-cell">S3/.test(review()));
+    assert.match(review(), /1 check needs attention · 1 item<\/p>/);
     toggle('subjectsNoOutcome');
     assert.match(review(), /aria-expanded="true"[^>]*aria-controls="reviewList-subjectsNoOutcome"/);
     assert.match(review(), /<td class="csms-ctable__code csms-code-cell">S3<\/td><td>Subject 3<\/td>/);
-    toggle('outcomesNoSubject'); assert.ok(!/reviewList-outcomesNoSubject"[^>]*>\s*<table/.test(review()), 'an empty check does not expand');
+    assert.match(review(), /data-review-issue="outcomesNoSubject" aria-expanded="false" aria-controls="reviewList-outcomesNoSubject" disabled>/, 'a check with 0 is a muted tile, not clickable');
+    el('mappingReviewCards').handlers.click({ target: { closest: sel => sel === '[data-review-issue]' ? { dataset: { reviewIssue: 'outcomesNoSubject' }, disabled: true, getAttribute: () => null } : null } });
+    assert.ok(!review().includes('id="reviewList-outcomesNoSubject"') && review().includes('id="reviewList-subjectsNoOutcome"'), 'an empty check does not expand');
     toggle('subjectsNoOutcome'); assert.ok(!/<td class="csms-ctable__code csms-code-cell">S3/.test(review()), 'second click collapses');
     // Nothing is mapped: every outcome is unsupported and every placement unmapped.
     outcomeLinks = []; selectors.mappingVersionInput.setSelected(version); await settle();
@@ -323,7 +326,8 @@ const terms = () => [...el('mappingMap').innerHTML.matchAll(/<tr class="map-tabl
     outcomeLinks = [{ id: 501, placement_id: 101, outcome_id: 1 }, { id: 502, placement_id: 102, outcome_id: 1 }, { id: 503, placement_id: 103, outcome_id: 1 }];
     selectors.mappingVersionInput.setSelected(version); await settle();
     assert.equal(count('subjectsNoOutcome'), 0); assert.equal(count('outcomesNoSubject'), 0);
-    assert.match(el('mappingReviewResults').innerHTML, /No mapping issues detected/);
+    assert.match(review(), /<p class="csms-check-summary is-passed" role="status"><i class="fa-solid fa-circle-check" aria-hidden="true"><\/i>All 6 checks passed<\/p>/); assert.equal(el('mappingReviewResults').innerHTML, '');
+    assert.match(review(), /<h3 class="csms-modal-heading">Structural checks<\/h3><button type="button" class="csms-check-tip"[^>]*data-tip="Selected version only\. Checks cover stored labels/, 'scope note in the heading tooltip');
     // ---- Graduate Outcomes tab: one description line, status chips with counts, one compact table; Course outcomes in its own tab.
     const tabClick = id => el('mappingWorkspaceTabs').handlers.click({ target: { closest: () => ({ id }) } });
     const rowsShown = () => (el('outcomeMatrix').innerHTML.match(/<tr class="csms-row-click/g) || []).length;

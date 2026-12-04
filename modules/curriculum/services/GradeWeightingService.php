@@ -87,6 +87,7 @@ class GradeWeightingService
             'record' => $record + $this->editState($record),
             'years' => $years, 'semesters' => $semesters,
             'coverage' => $this->weighting->coverage((int)$record['version_id']),
+            'templates' => self::bcpTemplates(),
             // For roles that can edit weights: is there any version they may open and change? (page message when not)
             'can_manage' => $canManage,
             'editable_version_exists' => !$canManage || $this->weighting->editableVersionExists(CurriculumReadScope::sql('versions')),
@@ -462,128 +463,7 @@ class GradeWeightingService
                 throw new DomainValidationException('The selected subject is not mapped to this curriculum version.');
             }
 
-            $scheme = $this->weighting->findSchemeByPlacement($placementId, true);
-            if (!$scheme) {
-                $schemeId = $this->weighting->createScheme([
-                    'curriculum_version_subject_id' => $placementId,
-                    'description' => null,
-                ], $actorId);
-                audit_log_required(
-                    'GRADE_WEIGHTING_SCHEME_CREATE',
-                    'grade_weighting_scheme',
-                    $schemeId,
-                    'Grade weighting configuration created.',
-                    $this->weightingAuditContext($placement)
-                );
-                $existing = [];
-            } else {
-                $schemeId = (int)$scheme['id'];
-                $scheme = $this->weighting->findSchemeById($schemeId, true);
-                if (!$scheme) {
-                    throw new DomainNotFoundException('Grade weighting scheme not found.');
-                }
-                $existing = $this->weighting->allComponents($schemeId, true);
-            }
-
-            $oldList = $this->auditComponents($existing);
-            $byId = [];
-            foreach ($existing as $component) $byId[(int)$component['id']] = $component;
-            $incomingIds = [];
-            foreach ($components as $component) {
-                if ($component['id'] === null) continue;
-                if (!isset($byId[$component['id']])) {
-                    throw new DomainValidationException('A component does not belong to this configuration.');
-                }
-                $incomingIds[$component['id']] = true;
-            }
-
-            // Remove omitted rows first so their unique names can be reused in this save.
-            foreach ($byId as $componentId => $old) {
-                if (isset($incomingIds[$componentId])) continue;
-                $this->weighting->deleteComponent($componentId);
-                audit_log_required(
-                    'GRADE_WEIGHTING_COMPONENT_REMOVE',
-                    'grade_weighting_component',
-                    $componentId,
-                    'Grade weighting component removed.',
-                    $this->weightingAuditContext($placement) + [
-                        'component_name' => (string)$old['component_name'],
-                        'weight_percentage' => (string)$old['weight_percentage'],
-                    ]
-                );
-            }
-
-            // Temporary names allow two existing component names to be swapped atomically.
-            foreach ($components as $index => $component) {
-                $componentId = $component['id'];
-                if ($componentId === null) continue;
-                $old = $byId[$componentId];
-                if (trim((string)$old['component_name']) === $component['component_name']) continue;
-                $temporary = '__csms_tmp_' . $componentId . '_' . bin2hex(random_bytes(8));
-                $this->weighting->updateComponent($componentId, [
-                    'component_name' => $temporary,
-                    'weight_percentage' => (string)$old['weight_percentage'],
-                    'sequence_order' => (int)($old['sequence_order'] ?? ($index + 1)),
-                ]);
-            }
-
-            foreach ($components as $index => $component) {
-                $componentId = $component['id'];
-                $weight = $component['weight_percentage'];
-                unset($component['_weight_hundredths'], $component['id']);
-                $component['scheme_id'] = $schemeId;
-                $component['sequence_order'] = $index + 1;
-                if ($componentId !== null) {
-                    $old = $byId[$componentId];
-                    $changed = trim((string)$old['component_name']) !== $component['component_name']
-                        || $this->decimalToHundredths((string)$old['weight_percentage']) !== $this->decimalToHundredths($weight)
-                        || (int)($old['sequence_order'] ?? 0) !== $component['sequence_order'];
-                    if ($changed) {
-                        $this->weighting->updateComponent($componentId, $component);
-                        audit_log_required(
-                            'GRADE_WEIGHTING_COMPONENT_UPDATE',
-                            'grade_weighting_component',
-                            $componentId,
-                            'Grade weighting component updated.',
-                            $this->weightingAuditContext($placement) + [
-                                'component_name' => $component['component_name'],
-                                'weight_percentage' => $component['weight_percentage'],
-                                'old_component_name' => trim((string)$old['component_name']),
-                                'old_weight_percentage' => (string)$old['weight_percentage'],
-                            ]
-                        );
-                    }
-                } else {
-                    $componentId = $this->weighting->createComponent($component, $actorId);
-                    audit_log_required(
-                        'GRADE_WEIGHTING_COMPONENT_CREATE',
-                        'grade_weighting_component',
-                        $componentId,
-                        'Grade weighting component added.',
-                        $this->weightingAuditContext($placement) + [
-                            'component_name' => $component['component_name'],
-                            'weight_percentage' => $component['weight_percentage'],
-                        ]
-                    );
-                }
-            }
-
-            // Touch the configuration row so its last-updated timestamp tracks each save.
-            $this->weighting->updateScheme($schemeId, $scheme['description'] ?? null);
-            audit_log_required(
-                'GRADE_WEIGHTING_CONFIGURATION_SAVE',
-                'grade_weighting_scheme',
-                $schemeId,
-                'Grade weighting configuration saved at exactly 100%.',
-                $this->weightingAuditContext($placement) + [
-                    'component_count' => count($components),
-                    // Old and new lists (names and weights) and totals, so a reader can see exactly what changed.
-                    'old_components' => $oldList,
-                    'old_total' => $this->formatHundredths(array_sum(array_map(fn(array $c): int => $this->decimalToHundredths((string)$c['weight_percentage']), $existing))),
-                    'new_components' => array_map(static fn(array $c): array => ['component_name' => $c['component_name'], 'weight_percentage' => $c['weight_percentage']], $components),
-                    'new_total' => $this->formatHundredths($total),
-                ]
-            );
+            $schemeId = $this->persistConfiguration($placement, $components, $actorId);
             $savedScheme = $this->weighting->findDetailedSchemeById($schemeId);
             $savedComponents = $this->weighting->allComponents($schemeId);
             if (!$savedScheme) throw new RuntimeException('Saved weighting configuration could not be loaded.');
@@ -599,6 +479,224 @@ class GradeWeightingService
             'scheme' => $this->decorateScheme($savedScheme),
             'components' => $savedComponents,
         ];
+    }
+
+    /**
+     * Writes one placement's components (rows with an id are updated, the rest created, omitted ones removed) and audits each change.
+     * Runs inside the caller's transaction, after the caller has checked that the version is editable and the placement belongs to it.
+     * $description: null keeps the scheme's description; a string replaces it (the BCP template stores its source label there).
+     */
+    private function persistConfiguration(array $placement, array $components, int $actorId, ?string $description = null): int
+    {
+        $placementId = (int)$placement['id'];
+        $total = array_sum(array_column($components, '_weight_hundredths'));
+        $scheme = $this->weighting->findSchemeByPlacement($placementId, true);
+        if (!$scheme) {
+            $schemeId = $this->weighting->createScheme([
+                'curriculum_version_subject_id' => $placementId,
+                'description' => $description,
+            ], $actorId);
+            audit_log_required(
+                'GRADE_WEIGHTING_SCHEME_CREATE',
+                'grade_weighting_scheme',
+                $schemeId,
+                'Grade weighting configuration created.',
+                $this->weightingAuditContext($placement)
+            );
+            $existing = [];
+        } else {
+            $schemeId = (int)$scheme['id'];
+            $scheme = $this->weighting->findSchemeById($schemeId, true);
+            if (!$scheme) {
+                throw new DomainNotFoundException('Grade weighting scheme not found.');
+            }
+            $existing = $this->weighting->allComponents($schemeId, true);
+        }
+
+        $oldList = $this->auditComponents($existing);
+        $byId = [];
+        foreach ($existing as $component) $byId[(int)$component['id']] = $component;
+        $incomingIds = [];
+        foreach ($components as $component) {
+            if ($component['id'] === null) continue;
+            if (!isset($byId[$component['id']])) {
+                throw new DomainValidationException('A component does not belong to this configuration.');
+            }
+            $incomingIds[$component['id']] = true;
+        }
+
+        // Remove omitted rows first so their unique names can be reused in this save.
+        foreach ($byId as $componentId => $old) {
+            if (isset($incomingIds[$componentId])) continue;
+            $this->weighting->deleteComponent($componentId);
+            audit_log_required(
+                'GRADE_WEIGHTING_COMPONENT_REMOVE',
+                'grade_weighting_component',
+                $componentId,
+                'Grade weighting component removed.',
+                $this->weightingAuditContext($placement) + [
+                    'component_name' => (string)$old['component_name'],
+                    'weight_percentage' => (string)$old['weight_percentage'],
+                ]
+            );
+        }
+
+        // Temporary names allow two existing component names to be swapped atomically.
+        foreach ($components as $index => $component) {
+            $componentId = $component['id'];
+            if ($componentId === null) continue;
+            $old = $byId[$componentId];
+            if (trim((string)$old['component_name']) === $component['component_name']) continue;
+            $temporary = '__csms_tmp_' . $componentId . '_' . bin2hex(random_bytes(8));
+            $this->weighting->updateComponent($componentId, [
+                'component_name' => $temporary,
+                'weight_percentage' => (string)$old['weight_percentage'],
+                'sequence_order' => (int)($old['sequence_order'] ?? ($index + 1)),
+            ]);
+        }
+
+        foreach ($components as $index => $component) {
+            $componentId = $component['id'];
+            $weight = $component['weight_percentage'];
+            unset($component['_weight_hundredths'], $component['id']);
+            $component['scheme_id'] = $schemeId;
+            $component['sequence_order'] = $index + 1;
+            if ($componentId !== null) {
+                $old = $byId[$componentId];
+                $changed = trim((string)$old['component_name']) !== $component['component_name']
+                    || $this->decimalToHundredths((string)$old['weight_percentage']) !== $this->decimalToHundredths($weight)
+                    || (int)($old['sequence_order'] ?? 0) !== $component['sequence_order'];
+                if ($changed) {
+                    $this->weighting->updateComponent($componentId, $component);
+                    audit_log_required(
+                        'GRADE_WEIGHTING_COMPONENT_UPDATE',
+                        'grade_weighting_component',
+                        $componentId,
+                        'Grade weighting component updated.',
+                        $this->weightingAuditContext($placement) + [
+                            'component_name' => $component['component_name'],
+                            'weight_percentage' => $component['weight_percentage'],
+                            'old_component_name' => trim((string)$old['component_name']),
+                            'old_weight_percentage' => (string)$old['weight_percentage'],
+                        ]
+                    );
+                }
+            } else {
+                $componentId = $this->weighting->createComponent($component, $actorId);
+                audit_log_required(
+                    'GRADE_WEIGHTING_COMPONENT_CREATE',
+                    'grade_weighting_component',
+                    $componentId,
+                    'Grade weighting component added.',
+                    $this->weightingAuditContext($placement) + [
+                        'component_name' => $component['component_name'],
+                        'weight_percentage' => $component['weight_percentage'],
+                    ]
+                );
+            }
+        }
+
+        // Touch the configuration row so its last-updated timestamp tracks each save.
+        $this->weighting->updateScheme($schemeId, $description ?? ($scheme['description'] ?? null));
+        audit_log_required(
+            'GRADE_WEIGHTING_CONFIGURATION_SAVE',
+            'grade_weighting_scheme',
+            $schemeId,
+            'Grade weighting configuration saved at exactly 100%.',
+            $this->weightingAuditContext($placement) + [
+                'component_count' => count($components),
+                // Old and new lists (names and weights) and totals, so a reader can see exactly what changed.
+                'old_components' => $oldList,
+                'old_total' => $this->formatHundredths(array_sum(array_map(fn(array $c): int => $this->decimalToHundredths((string)$c['weight_percentage']), $existing))),
+                'new_components' => array_map(static fn(array $c): array => ['component_name' => $c['component_name'], 'weight_percentage' => $c['weight_percentage']], $components),
+                'new_total' => $this->formatHundredths($total),
+            ]
+        );
+        return $schemeId;
+    }
+
+    // ---------- BCP template: the group shares of the BCP Student Handbook 2025, Table 3 (Class standing / Project / Exam) ----------
+    // The weighting model is flat (one list of components per subject), so only the three group shares are applied; the inner
+    // weights of each group (attendance, written work ...) are not stored. "Board", "Non-Board" and "OC" rows are not templates.
+    public const BCP_TEMPLATE_SOURCE = 'BCP Student Handbook 2025, Table 3';
+    public const BCP_TEMPLATES = [
+        'general_education' => ['General Education', [40, 25, 35]],
+        'professional_lab' => ['Professional – Laboratory', [35, 40, 25]],
+        'professional_nonlab' => ['Professional – Non-Laboratory', [40, 35, 25]],
+        'nstp1' => ['NSTP 1', [40, 30, 30]],
+        'nstp2' => ['NSTP 2', [30, 40, 30]],
+        'research' => ['Research', [25, 40, 35]],
+        'ojt' => ['OJT/Practicum', [50, 35, 15]],
+    ];
+    public const BCP_TEMPLATE_GROUPS = ['Class standing', 'Project', 'Exam'];
+
+    /** The templates for the page: key, label and the components each applies (every total is 100). */
+    public static function bcpTemplates(): array
+    {
+        $out = [];
+        foreach (self::BCP_TEMPLATES as $key => [$label, $shares]) {
+            $out[] = ['key' => $key, 'label' => $label, 'source' => self::BCP_TEMPLATE_SOURCE,
+                'components' => array_map(fn(string $name, int $weight): array => ['component_name' => $name, 'weight_percentage' => $weight . '.00'], self::BCP_TEMPLATE_GROUPS, $shares)];
+        }
+        return $out;
+    }
+
+    /**
+     * Applies one BCP template to the selected placements of one Draft or Returned version, in one transaction.
+     * A placement that already has components is skipped unless $replace. One summary audit row, plus the usual per-subject rows.
+     */
+    public function applyTemplate(int $versionId, string $area, mixed $rawPlacementIds, bool $replace, int $actorId): array
+    {
+        if (!isset(self::BCP_TEMPLATES[$area])) throw new DomainValidationException('Choose a subject area for the template.');
+        if (is_string($rawPlacementIds)) $rawPlacementIds = json_decode($rawPlacementIds, true);
+        if (!is_array($rawPlacementIds) || !$rawPlacementIds || count($rawPlacementIds) > 500) {
+            throw new DomainValidationException('Select between 1 and 500 subjects.');
+        }
+        $placementIds = array_values(array_unique(array_map(fn($id): int => DomainValidator::positiveId($id, 'Curriculum subject placement'), $rawPlacementIds)));
+        [$label, $shares] = self::BCP_TEMPLATES[$area];
+        $components = $this->validatedConfigurationComponents(array_map(
+            fn(string $name, int $weight): array => ['component_name' => $name, 'weight_percentage' => (string)$weight],
+            self::BCP_TEMPLATE_GROUPS, $shares));
+        if (array_sum(array_column($components, '_weight_hundredths')) !== 10000) throw new RuntimeException('Template weights must total 100%.');
+
+        $applied = []; $skipped = [];
+        $this->db->begin_transaction();
+        try {
+            $version = (new CurriculumVersionEditPolicy($this->db))->assertEditable($versionId);
+            foreach ($placementIds as $placementId) {
+                $placement = $this->placements->findDetailedById($placementId);
+                if (!$placement || (int)$placement['curriculum_version_id'] !== $versionId) {
+                    throw new DomainValidationException('A selected subject is not mapped to this curriculum version.');
+                }
+                $scheme = $this->weighting->findSchemeByPlacement($placementId, true);
+                $existing = $scheme ? $this->weighting->allComponents((int)$scheme['id'], true) : [];
+                if ($existing && !$replace) { $skipped[] = (string)$placement['subject_code']; continue; }
+                $this->persistConfiguration($placement, $components, $actorId, self::BCP_TEMPLATE_SOURCE);
+                $applied[] = ['id' => $placementId, 'subject_code' => (string)$placement['subject_code'], 'replaced' => (bool)$existing];
+            }
+            if ($applied) {
+                audit_log_required(
+                    'GRADE_WEIGHTING_TEMPLATE_APPLY',
+                    'curriculum_version',
+                    $versionId,
+                    'Applied BCP template ' . $label . ' to ' . count($applied) . (count($applied) === 1 ? ' subject' : ' subjects'),
+                    [
+                        'curriculum_version_id' => $versionId,
+                        'version_label' => (string)($version['version_label'] ?? ''),
+                        'template' => $area, 'template_label' => $label, 'source' => self::BCP_TEMPLATE_SOURCE,
+                        'components' => array_map(static fn(array $c): array => ['component_name' => $c['component_name'], 'weight_percentage' => $c['weight_percentage']], $components),
+                        'replace' => $replace,
+                        'applied' => $applied,
+                        'skipped' => $skipped,
+                    ]
+                );
+            }
+            $this->db->commit();
+        } catch (Throwable $error) {
+            $this->db->rollback();
+            throw $error;
+        }
+        return ['template' => $area, 'label' => $label, 'applied' => count($applied), 'skipped' => count($skipped), 'skipped_codes' => $skipped];
     }
 
     private function validatedConfigurationComponents(mixed $raw): array

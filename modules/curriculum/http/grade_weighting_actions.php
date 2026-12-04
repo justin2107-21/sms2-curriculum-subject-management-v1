@@ -47,6 +47,14 @@ try {
             $result = $service->saveConfiguration($placementId, $versionId, $_POST, curriculum_actor_id());
             json_response(true, 'Grade weighting configuration saved.', $result);
 
+        case 'template_apply': // BCP Student Handbook 2025, Table 3 group shares, to the selected subjects of one Draft or Returned version
+            curriculum_require_mutation('grade_weighting.manage');
+            $versionId = DomainValidator::positiveId($_POST['curriculum_version_id'] ?? null, 'Curriculum version');
+            $result = $service->applyTemplate($versionId, (string)($_POST['template'] ?? ''), $_POST['placement_ids'] ?? null, ($_POST['replace'] ?? '') === '1', curriculum_actor_id());
+            $message = 'Applied BCP template ' . $result['label'] . ' to ' . $result['applied'] . ($result['applied'] === 1 ? ' subject.' : ' subjects.')
+                . ($result['skipped'] ? ' Skipped ' . $result['skipped'] . ' already configured.' : '');
+            json_response(true, $message, $result);
+
         case 'configuration_remove':
             curriculum_require_mutation('grade_weighting.manage');
             $placementId = DomainValidator::positiveId($_POST['curriculum_version_subject_id'] ?? null, 'Curriculum subject placement');

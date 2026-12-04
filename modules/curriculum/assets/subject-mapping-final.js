@@ -653,7 +653,7 @@
     const outcomeCheckKeys = ['outcomesNoSubject', 'subjectsNoOutcome'];
     const structuralKeys = ['placement', 'duplicates', 'missingYear', 'missingSemester'];
     // The shared review component (js/csms-review.js) draws the rows; this page supplies the checks as data.
-    const reviewUi = window.CsmsReview.create(el('mappingReviewCards'), { esc, onAction: (action, id) => openMappingDetails(state.mappings.get(id)) });
+    const reviewUi = window.CsmsReview.create(el('mappingReviewCards'), { esc, layout: 'tiles', onAction: (action, id) => openMappingDetails(state.mappings.get(id)) });
     const placementColumns = [{ header: 'Code', code: true, cell: r => esc(r.subject_code).replaceAll('/', '/<wbr>') }, { header: 'Subject', cell: r => esc(r.subject_title) },
         { header: 'Year / Semester', cell: r => esc((r.year_level || 'No year / grade') + ' · ' + (r.semester || 'No semester')) }];
     const viewDetails = r => '<button type="button" class="csms-link" data-review-action="view" data-review-id="' + Number(r.placement_id || r.id) + '">View details<span class="sr-only"> for ' + esc(r.subject_code) + '</span></button>';
@@ -672,14 +672,15 @@
     function renderReviewCards() {
         if (!reviewIssues) return;
         const issues = reviewState(), matrix = state.matrix;
-        const sections = [{ title: 'Structural checks', note: 'Selected version only', checks: structuralKeys.map(key => makeCheck(key, issues[key])) }];
+        const sections = [{ title: 'Structural checks', note: 'Selected version only. Checks cover stored labels, indicators and recorded mappings; academic correctness or compliance is not evaluated.', checks: structuralKeys.map(key => makeCheck(key, issues[key])) }];
         if (matrix && matrix.status === 'nocatalog') sections.push({ empty: emptyBox('No outcome catalog for this program yet.', 'Graduate outcomes are loaded for BSIT only.') });
         else if (matrix && matrix.status === 'error') sections.push({ empty: '<p class="mapping-state is-error">' + esc(matrix.message) + '</p>' });
         else if (!matrix || matrix.status === 'loading') sections.push({ empty: '<p class="mapping-state">Loading outcome checks…</p>' });
         else if (!matrix.outcomes.length) sections.push({ empty: emptyBox('No graduate outcomes are loaded for this program.') });
-        else sections.push({ title: 'Outcome coverage', note: 'From recorded mappings', checks: outcomeCheckKeys.map(key => makeCheck(key, issues[key])) });
+        else sections.push({ title: 'Outcome coverage', note: 'From recorded mappings.', checks: outcomeCheckKeys.map(key => makeCheck(key, issues[key])) });
         reviewUi.render(sections);
-        el('mappingReviewResults').innerHTML = reviewUi.total() ? '' : '<div class="mapping-state mapping-review-success"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><div><strong>No mapping issues detected.</strong><small>Checks cover stored labels, indicators and recorded mappings. Academic correctness or compliance is not evaluated.</small>' + (!state.allMappings.length ? '<p>This version currently has no mapped subjects.</p>' : '') + '</div></div>';
+        // The summary line reports "All n checks passed" or what needs attention; an unmapped version says so.
+        el('mappingReviewResults').innerHTML = state.allMappings.length ? '' : '<p class="mapping-state">This version currently has no mapped subjects.</p>';
     }
 
     function setTab(name, persist = true) {

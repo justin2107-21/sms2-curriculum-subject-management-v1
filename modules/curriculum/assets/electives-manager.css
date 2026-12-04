@@ -2,12 +2,25 @@
 .elective-context { position: relative; z-index: 5; overflow: visible; }
 #groupFormModal .record-autocomplete-options { max-height: 194px; overflow-y: auto; }
 #groupFormModal .record-autocomplete-option { min-height: 64px; }
-.elective-rule { background: #f2f6fe; border-radius: 8px; padding: 12px; margin: 12px 0 18px; color: #64748b; }
-.elective-rule strong { color: #1d5ed0; }
-.elective-rule-warning { color: #92400e; background: #fffbeb; border: 1px solid #f3d69b; border-radius: 8px; font-size: 12px; padding: 9px 11px; margin: -8px 0 12px; }
+.elective-rule-warning { color: #92400e; background: #fffbeb; border: 1px solid #f3d69b; border-radius: 8px; font-size: 12px; padding: 9px 11px; margin: 0 0 10px; }
 .elective-modal-body { padding: 0 24px 20px; }
 .elective-warning { padding: 14px; border: 1px solid #efcf87; background: #fffbeb; border-radius: 8px; margin-top: 12px; }
-#groupFormModal .modal-dialog, #viewGroupModal .modal-dialog { max-width: 700px; max-height: min(90vh, 850px); overflow-y: auto; }
+/* Group and create / edit dialogs: the shared .csms-usage-dialog with the Placement details header. Header and footer stay put (Save
+   always visible); only the body scrolls; the dialog fits the viewport with a 24px margin. */
+.elective-dialog .modal-dialog { display: flex; flex-direction: column; width: min(760px, 92vw); max-width: 760px; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); overflow: hidden; }
+.elective-dialog__form { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; margin: 0; }
+.elective-dialog__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.elective-dialog__footer { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.elective-dialog .usage-scroll { max-height: none; overflow: visible; }
+.elective-dialog .usage-table td { height: auto; padding-top: 8px; padding-bottom: 8px; }
+.elective-dialog .usage-section + .usage-section { margin-top: 20px; }
+.elective-pool th:nth-child(1) { width: 9rem; }
+.elective-pool th:nth-child(3) { width: 5rem; }
+#viewGroupModal .elective-pool th:nth-child(4) { width: 8rem; }
+#groupFormModal .elective-pool th:nth-child(4) { width: 3rem; }
+.elective-lock-tip { display: inline-flex; border-radius: 8px; }
+.elective-lock-tip:focus-visible { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: 1px; }
+.elective-lock-tip > button:disabled { pointer-events: none; }
 
 /* Slice 1: shared chrome (tabs, filter row, panel) as on Subject Mapping */
 .electives-content .mapping-context-bar + .csms-tabs { margin-top: 16px; }
@@ -20,29 +33,34 @@
 .electives-content #reviewResult .csms-reference-empty { margin-top: 0; }
 .mapping-workspace-header .csms-chip { align-self: center; }
 
-/* Slice 2: grouped table, detail dialog, issues dialog */
-#groupCards .csms-plan { gap: 16px; }
+/* Groups: the shared year blocks (.csms-plan, .builder-year); the group name takes the remaining width, Status centred. */
 .elective-table td, .elective-pool td { vertical-align: middle; }
-.elective-table td.csms-ctable__code .csms-chip { margin-left: 8px; vertical-align: 1px; }
-.elective-table .csms-ctable__action { width: 1%; white-space: nowrap; text-align: right; }
-.elective-table { min-width: 34rem; }
-.elective-pool { min-width: 30rem; }
+.elective-table .elective-col-required { width: 5.75rem; }
+.elective-table .elective-col-pool { width: 7.5rem; }
+.elective-table .elective-col-status { width: 6rem; }
+/* The group name wraps inside its cell (the shared .csms-code-cell is nowrap); it never runs into Required. */
+.csms-ctable--plan .elective-group-link { white-space: normal; overflow-wrap: anywhere; }
+.elective-table th:nth-child(2), .elective-table td:nth-child(2), .elective-table td:nth-child(4) { white-space: nowrap; }
+.elective-table .elective-warn { width: 26px; height: 26px; margin-left: 6px; vertical-align: middle; }
 .elective-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; color: var(--csms-text-secondary, #374151); font-size: 14px; }
 .elective-muted { color: var(--csms-text-secondary, #374151); font-size: 13px; }
 #warnGroupModal [hidden], #viewGroupModal [hidden] { display: none !important; }
-.elective-table td.csms-ctable__code { min-width: 14rem; white-space: normal; }
 @media (max-width: 700px) { .elective-modal-body { padding: 0 16px 16px; } }
 
-/* Slice 4: create/edit dialog pool picker */
+/* Create / edit: Group details (name full width; Year + Semester; Subjects to choose + Status) and Subject pool (search, summary, table). */
+.elective-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.elective-form-grid .form-field { display: flex; flex-direction: column; gap: 4px; margin: 0; min-width: 0; }
+.elective-form-grid .form-field.is-full { grid-column: 1 / -1; }
+.elective-form-grid .form-field > span { font-size: 13px; font-weight: 600; color: var(--csms-text-secondary, #374151); }
+.elective-form-grid input, .elective-form-grid select { box-sizing: border-box; width: 100%; }
+.elective-form-grid small, .elective-pool-field > small { font-size: 13px; color: var(--csms-text-muted, #4b5563); }
 .elective-pool-field { display: grid; gap: 8px; }
-.elective-pool-message { margin: 0; font-size: 14px; color: var(--csms-text-secondary, #374151); }
-.elective-pool-message.is-warning { padding: 8px 12px; background: #fffbeb; border: 1px solid #efcf87; border-radius: 8px; color: #7a4a00; }
-.elective-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.elective-chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 10px; background: #e8eefb; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--csms-navy, #1a3a8c); }
-.elective-chip button { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; background: none; border: 0; border-radius: 50%; color: inherit; cursor: pointer; }
-.elective-chip button:hover { background: rgba(26, 58, 140, .14); }
-.elective-chip button:focus-visible { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: 1px; }
+.elective-field-error { color: var(--csms-danger, #8f1d17) !important; font-weight: 600; }
+.elective-form-grid input[aria-invalid="true"] { border-color: var(--csms-danger, #8f1d17); }
+.elective-pool-summary { margin: 0; font-size: 14px; font-weight: 600; color: var(--csms-text, #1f2937); }
 #groupFormModal .elective-pool { min-width: 0; }
+#groupFormModal .elective-remove { width: 28px; height: 28px; }
+@media (max-width: 600px) { .elective-form-grid { grid-template-columns: 1fr; } }
 #groupFormModal .form-error { margin-bottom: 12px; }
 
 /* CHED reference: one-line note, then one read-only group card, both 20px apart (the toolbar-to-card gap of the page). */

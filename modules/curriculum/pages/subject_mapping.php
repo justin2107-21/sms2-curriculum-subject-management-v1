@@ -109,8 +109,8 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <div class="csms-plan" id="mappingMap"><p class="mapping-state">Select a curriculum version to view its map.</p></div>
       </section>
       <section id="mappingPanelReview" class="mapping-workspace-panel csms-panel" role="tabpanel" aria-labelledby="mappingTabReview" <?= $activeTab === 'review' ? '' : 'hidden' ?>>
-        <div class="mapping-review-cards" id="mappingReviewCards"><p class="mapping-state">Loading mapping checks…</p></div>
-        <div id="mappingReviewResults"><p class="mapping-state">Select a check to inspect affected records.</p></div>
+        <div class="csms-review-checks" id="mappingReviewCards"><p class="mapping-state">Loading mapping checks…</p></div>
+        <div id="mappingReviewResults"></div>
       </section>
       <section id="mappingPanelOutcomes" class="mapping-workspace-panel csms-panel" role="tabpanel" aria-labelledby="mappingTabOutcomes" <?= $activeTab === 'outcomes' ? '' : 'hidden' ?>>
                 <div class="csms-filter-row outcome-toolbar" id="outcomeToolbar">

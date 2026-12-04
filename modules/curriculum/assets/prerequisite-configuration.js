@@ -326,7 +326,7 @@
         missing: ['Missing Placement', 'A rule whose subject has no year or semester'],
         inactive: ['Rule uses a non-active subject', 'A rule whose subject, or its prerequisite, is not active in Subject Master']
     };
-    const reviewUi = window.CsmsReview.create($('reviewChecks'), { esc, onAction: (action, id) => (action === 'edit' && manage ? openEditor : details)(id) });
+    const reviewUi = window.CsmsReview.create($('reviewChecks'), { esc, layout: 'tiles', onAction: (action, id) => (action === 'edit' && manage ? openEditor : details)(id) });
     const codeOf = id => esc(row(id)?.subject_code || id);
     const ruleAction = (id, extra = '') => '<button type="button" class="csms-link" data-review-action="' + (manage ? 'edit' : 'view') + '" data-review-id="' + Number(id) + '">' + (manage ? 'Edit rule' : 'View rule') + '<span class="sr-only"> for ' + codeOf(id) + '</span></button>' + extra;
     // Rules that touch a subject whose status is not "active"; the row shows the real status.
@@ -351,8 +351,9 @@
     }
     function renderReview() {
         if (!state.loaded) { $('reviewChecks').innerHTML = ''; $('reviewResult').innerHTML = ''; return; }
-        reviewUi.render([{ title: 'Rule checks', note: 'Selected version only', checks: reviewChecks() }]);
-        $('reviewResult').innerHTML = reviewUi.total() ? '' : '<div class="csms-empty"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><strong>No prerequisite conflicts detected.</strong><span>Checks cover duplicate, circular, sequencing, missing-placement and non-active-subject rules.</span></div>';
+        // The summary line reports "All n checks passed" or what needs attention.
+        reviewUi.render([{ title: 'Checks', note: 'Selected version only.', checks: reviewChecks() }]);
+        $('reviewResult').innerHTML = '';
     }
     document.addEventListener('click', event => {
         const b=event.target.closest('button,[data-details],[data-row]'); if(!b)return;

@@ -83,9 +83,9 @@ try {
     // ---- Page, wording, permissions ----
     $page = $manager->request('modules/curriculum/pages/grade_weighting_setup.php');
     ok($page['status'] === 200 && substr_count($page['body'], 'class="mapping-context-bar') === 1, 'Page: the shared Program / Curriculum / Version bar');
-    ok(str_contains($page['body'], 'Configure assessment component weights per subject in a curriculum version.') && str_contains($page['body'], 'Weights are configured by the institution. No CHED or DepEd weights are applied automatically. Totals must equal 100%.'), 'Page: subtitle and csms-info wording');
+    ok(str_contains($page['body'], 'Configure assessment component weights per subject in a curriculum version.') && !str_contains($page['body'], 'weightingInfoTip') && !str_contains($page['body'], 'weightingVersionNotice'), 'Page: subtitle; no (i) next to the title and no version banner (the access chip shows the lock)');
     ok(!str_contains($page['body'], 'Demo data') && !stripos($page['body'], 'official BCP') && !str_contains($page['body'], 'weightingPlacementSearch') && !str_contains($page['body'], 'grade-weighting-context-card'), 'Page: no demo sentence, no "official BCP policy", no separate Subject picker, no old context card');
-    ok(str_contains($page['body'], 'csms-empty') && str_contains($page['body'], 'csms-filter-row') && str_contains($page['body'], 'class="csms-ctable"') && str_contains($page['body'], 'id="weightingSave"'), 'Page: shared empty state, filter row, table; manager has the editor controls');
+    ok(str_contains($page['body'], 'csms-empty') && str_contains($page['body'], 'csms-filter-row') && str_contains($page['body'], 'class="csms-plan weighting-plan"') && str_contains($page['body'], 'id="weightingSave"'), 'Page: shared empty state, filter row, year blocks; manager has the editor controls');
     $vpage = $viewer->request('modules/curriculum/pages/grade_weighting_setup.php');
     ok($vpage['status'] === 200 && !str_contains($vpage['body'], 'id="weightingSave"') && str_contains($vpage['body'], 'Read-only for your role'), 'Viewer: page without save and remove controls, read-only chip');
     ok($faculty->request('modules/curriculum/pages/grade_weighting_setup.php')['status'] === 403 && $api($faculty, 'overview', ['curriculum_version_id' => 1])['status'] === 403, 'No grade_weighting.view: page and overview refused');
@@ -187,9 +187,46 @@ try {
     ok($total($list($manager)) === 29, 'The version now has 29 placements');
     $r = $remove($manager, 3, 1); ok($r['status'] === 200 && $total($list($manager, ['status' => 'incomplete'])) === 0, 'A legacy incomplete scheme can be removed too');
 
+    // ---- BCP template (Student Handbook 2025, Table 3 group shares): one transaction per apply, skip configured unless replace ----
+    $apply = fn(FoundationHttpClient $cl, int $version, string $template, array $ids, bool $replace = false, ?string $token = null) => $api($cl, 'template_apply', ['curriculum_version_id' => $version, 'template' => $template, 'placement_ids' => json_encode($ids), 'replace' => $replace ? '1' : '0'], 'POST', $token);
+    $weights = fn(int $placement): array => $db->query("SELECT c.component_name, c.weight_percentage FROM grade_weighting_components c JOIN grade_weighting_schemes g ON g.id=c.scheme_id WHERE g.curriculum_version_subject_id=$placement ORDER BY c.sequence_order")->fetch_all(MYSQLI_NUM);
+    $context = $api($manager, 'context', $ctx + ['curriculum_version_id' => 1]);
+    $templates = array_column($context['json']['templates'] ?? [], null, 'key');
+    ok(count($templates) === 7 && !isset($templates['board']) && !isset($templates['oc']), 'Seven templates, no Board / Non-Board / OC rows');
+    foreach ($templates as $key => $t) ok(array_sum(array_map(fn($c) => (float)$c['weight_percentage'], $t['components'])) === 100.0 && array_column($t['components'], 'component_name') === ['Class standing', 'Project', 'Exam'], "Template $key totals 100 (Class standing / Project / Exam)");
+    ok(array_column($templates['ojt']['components'], 'weight_percentage') === ['50.00', '35.00', '15.00'] && array_column($templates['nstp2']['components'], 'weight_percentage') === ['30.00', '40.00', '30.00'], 'Stated group shares (OJT 50/35/15, NSTP 2 30/40/30)');
+    ok($save($manager, 22, 1, [['component_name' => 'Own', 'weight_percentage' => '100']])['status'] === 200, 'Fixture: G22 already configured by hand');
+    $templateAudit = $audit('GRADE_WEIGHTING_TEMPLATE_APPLY');
+    $r = $apply($manager, 1, 'general_education', [21, 22, 23]);
+    ok($r['status'] === 200 && $r['json']['applied'] === 2 && $r['json']['skipped'] === 1 && $r['json']['skipped_codes'] === ['G22'], 'Applies to the not-configured subjects and skips a configured one');
+    ok($weights(21) === [['Class standing', '40.00'], ['Project', '25.00'], ['Exam', '35.00']] && $weights(23) === $weights(21) && $weights(22) === [['Own', '100.00']], 'GE shares stored; the configured subject is untouched');
+    ok($total($list($manager, ['status' => 'configured', 'search' => 'G21'])) === 1, 'The applied subject reads as Configured (exactly 100)');
+    ok((string)$db->query('SELECT description FROM grade_weighting_schemes WHERE curriculum_version_subject_id=21')->fetch_row()[0] === 'BCP Student Handbook 2025, Table 3', 'The source label is stored with the configuration');
+    ok($audit('GRADE_WEIGHTING_TEMPLATE_APPLY') === $templateAudit + 1, 'One template audit row per apply');
+    $row = $db->query("SELECT description, entity_type, entity_id, metadata_json FROM audit_logs WHERE action='GRADE_WEIGHTING_TEMPLATE_APPLY' ORDER BY id DESC LIMIT 1")->fetch_assoc();
+    $meta = json_decode($row['metadata_json'], true);
+    ok($row['description'] === 'Applied BCP template General Education to 2 subjects' && $row['entity_type'] === 'curriculum_version' && (int)$row['entity_id'] === 1 && $meta['source'] === 'BCP Student Handbook 2025, Table 3' && $meta['skipped'] === ['G22'] && count($meta['applied']) === 2, 'Audit row: description, version, source, applied and skipped');
+    $r = $apply($manager, 1, 'research', [22, 24], true);
+    ok($r['status'] === 200 && $r['json']['applied'] === 2 && $r['json']['skipped'] === 0 && $weights(22) === [['Class standing', '25.00'], ['Project', '40.00'], ['Exam', '35.00']], 'Replace existing weights overwrites a configured subject');
+    // Refusals write nothing.
+    $before = (int)$db->query('SELECT COUNT(*) FROM grade_weighting_components')->fetch_row()[0];
+    ok($apply($manager, 2, 'ojt', [101], true)['status'] === 409, 'Locked (approved) version: 409');
+    ok($apply($manager, 4, 'ojt', [104])['status'] === 409 && $apply($manager, 5, 'ojt', [105])['status'] === 409 && $apply($manager, 3, 'ojt', [103])['status'] === 409, 'Under review, reference and archived versions: 409');
+    ok($apply($viewer, 1, 'ojt', [25])['status'] === 403 && $apply($faculty, 1, 'ojt', [25])['status'] === 403, 'Without grade_weighting.manage: 403');
+    ok($apply($manager, 1, 'board', [25])['status'] >= 400 && $apply($manager, 1, 'ojt', [101])['status'] >= 400 && $apply($manager, 1, 'ojt', [25], false, 'bad-token')['status'] === 403, 'Unknown template, a subject of another version, a bad CSRF token: refused');
+    ok((int)$db->query('SELECT COUNT(*) FROM grade_weighting_components')->fetch_row()[0] === $before && $weights(25) === [], 'Refused applies write nothing');
+    ok($apply($manager, 1, 'professional_lab', [25, 26])['status'] === 200 && $weights(26) === [['Class standing', '35.00'], ['Project', '40.00'], ['Exam', '25.00']], 'Professional – Laboratory shares');
     // ---- Dead paths are gone ----
     foreach (['placement_options', 'program_options', 'curriculum_options', 'version_options'] as $dead) ok($api($manager, $dead, ['curriculum_version_id' => 1])['status'] === 400, "Old endpoint $dead is retired");
     $js = file_get_contents(__DIR__ . '/../modules/curriculum/assets/grade-weighting.js');
+    // ---- Page layout (UI source): Checkbox, Code, Title, Weights; the template dialog applies every area with one button ----
+    $page = file_get_contents(__DIR__ . '/../modules/curriculum/pages/grade_weighting_setup.php');
+    ok(str_contains($js, "<th scope=\"col\" class=\"csms-ctable__code\">Code</th><th scope=\"col\">Title</th><th scope=\"col\">Weights</th>") && !preg_match('/>(Components|Total %|Status)<\/th>/', $js) && !str_contains($page, 'weightingPerPage') && !str_contains($page, 'value="incomplete"'), 'Table columns Checkbox / Code / Title / Weights; no paging, no Incomplete filter');
+    ok(str_contains($js, "matchTemplate(components)") && str_contains($js, "'Custom'") && str_contains($js, "action: 'scheme_get'"), 'Weights chip: template area name or Custom, from the existing scheme_get endpoint');
+    ok(str_contains($js, 'actions.hidden = !selectable()') && str_contains($js, 'const pick = selectable()'), 'Locked version or no manage permission: no checkboxes, no select-all, no Apply');
+    ok(str_contains($page, 'Also overwrite subjects that already have weights') && str_contains($page, 'id="templateApply"') && !str_contains($js, 'data-template-apply') && !preg_match('/id="templateModal".*?modal-footer[^>]*>\s*<button type="button" class="button-muted" data-modal-close>Close/s', $page), 'Template dialog: one Apply for all areas, no footer Close, renamed overwrite checkbox');
+    ok(str_contains($js, "'Weights applied to ' + plural(applied") && str_contains($js, 'Choose Laboratory or Non-Laboratory') && str_contains($js, "'Move to ' + AREA_NAMES[area]"), 'One summary message; Professional needs a choice; chips move between areas');
+    ok(str_contains($page, 'id="weightingStart"') && !str_contains($page, 'weightingTotalChip') && !str_contains($page, 'weightingUnsaved') && str_contains($page, 'id="weightingClose">Cancel</button>') && str_contains($js, "\$('weightingCimf').hidden = !("), 'Subject dialog: Start from template, no Incomplete / Unsaved pills, Cancel + Save, CIMF hidden until a component exists');
     ok(!preg_match('/\b(?:20|30|40)\s*,\s*(?:30|40)|PRELIM|DO 015|DM 074/', $js . file_get_contents(__DIR__ . '/../modules/curriculum/pages/grade_weighting_setup.php')), 'No default weights or DO 015 / DM 074 values in the page code');
 } finally {
     foreach ($clients as $c) $c->close();

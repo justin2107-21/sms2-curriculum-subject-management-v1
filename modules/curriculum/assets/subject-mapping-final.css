@@ -91,11 +91,6 @@
 #addMappingButton[hidden], #mappingDetailsRemove[hidden] { display: none !important; }
 .mapping-issue-row { grid-template-columns: minmax(70px, .3fr) minmax(0, 1fr) auto; }
 .mapping-issue-row > span > small { display: block; margin-top: 5px; }
-.mapping-review-success { display: flex; gap: 14px; align-items: start; }
-.mapping-review-success > i { color: #059669; font-size: var(--csms-icon-lg, 20px); }
-.mapping-review-success strong { color: #263b58; }
-.mapping-review-success p { margin: 5px 0; }
-.mapping-review-success small { display: block; font-size: var(--csms-text-xs, .75rem); }
 .mapping-relationship-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .mapping-relationship-toolbar .search-control { flex: 1 1 290px; }
 .mapping-relationship-toolbar .form-field { min-width: 130px; margin: 0; }
@@ -156,7 +151,6 @@
   .mapping-card-main { grid-template-columns: 1fr; gap: 4px; }
   .mapping-semester-panel:has(.mapping-code-long) .mapping-card-main { grid-template-columns: 1fr; }
   .mapping-semester-panel > header { padding: 16px 14px; }
-  .mapping-review-cards { grid-template-columns: 1fr; }
   .mapping-usage-card dl { grid-template-columns: 1fr; }
   .mapping-detail-facts > div { grid-template-columns: 1fr; gap: 4px; }
   .mapping-details-modal .modal-body { padding: 16px; }
