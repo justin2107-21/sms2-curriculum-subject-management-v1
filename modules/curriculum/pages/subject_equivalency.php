@@ -47,19 +47,23 @@ require __DIR__ . '/../../../shared/sidebar.php';
         data-reason-min="<?= $reasonMin ?>" data-reason-max="<?= $reasonMax ?>">
     <div class="page-title-bar curriculum-title-bar">
       <div>
-        <h1 class="page-title"><i class="fa-solid fa-right-left" aria-hidden="true"></i> Subject Equivalency Tool <span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About the Subject Equivalency Tool" aria-describedby="equivalencyInfoTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="equivalencyInfoTip">Advisory record. A decision never changes placements or credits automatically. Mutual: the A and B order carries no meaning.</span></span></h1>
+        <h1 class="page-title"><i class="fa-solid fa-right-left" aria-hidden="true"></i> Subject Equivalency Tool</h1>
         <p class="page-subtitle">Record and review a mutual equivalency decision between two Subject Master records.</p>
       </div>
       <div class="card-header-actions">
         <?= ui_access_chip(['equivalency.manage']) ?>
-        <?php if ($canManage): ?><button type="button" class="primary-action-button" id="recordDecisionButton"><i class="fa-solid fa-plus" aria-hidden="true"></i> Record decision</button><?php endif; ?>
       </div>
     </div>
 
     <section class="mapping-workspace-shell">
+      <!-- Page actions: the shared action row under the header, right-aligned above the content (as on Builder and Subject Mapping). -->
+      <div class="builder-context-row csms-ctx-row equivalency-action-row"><div class="builder-header__actions">
+        <button type="button" class="button-muted" data-find-equivalents><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Find possible equivalents</button>
+        <?php if ($canManage): ?><button type="button" class="primary-action-button" id="recordDecisionButton"><i class="fa-solid fa-plus" aria-hidden="true"></i> Record decision</button><?php endif; ?>
+      </div></div>
       <section class="mapping-workspace-panel csms-panel" aria-label="Equivalency records">
         <div class="csms-empty" id="equivalencyLoading" role="status"><i class="fa-solid fa-spinner" aria-hidden="true"></i><strong>Loading equivalency records…</strong></div>
-        <div class="csms-empty" id="equivalencyEmpty" role="status" hidden><i class="fa-solid fa-right-left" aria-hidden="true"></i><strong>No decisions recorded yet</strong><span><?= $canManage ? 'Record the first decision between two Subject Master records.' : 'Decisions appear here once an authorized reviewer records them.' ?></span><?php if ($canManage): ?><button type="button" class="primary-action-button" data-record-decision><i class="fa-solid fa-plus" aria-hidden="true"></i> Record decision</button><?php endif; ?></div>
+        <div class="csms-empty" id="equivalencyEmpty" role="status" hidden><i class="fa-solid fa-right-left" aria-hidden="true"></i><span>No decisions recorded yet. Find possible equivalents, or record your own.</span></div>
         <div class="csms-empty" id="equivalencyError" role="alert" hidden><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><strong>Records could not be loaded</strong><span id="equivalencyErrorText"></span><button type="button" class="button-muted" id="equivalencyRetry">Try again</button></div>
         <div id="equivalencyList" hidden>
           <div class="csms-filter-row">
@@ -112,7 +116,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <dl class="csms-detail-list equivalency-summary" id="equivalencyViewDetails" hidden></dl>
 
         <section class="usage-section" aria-labelledby="equivalencySubjectsTitle">
-          <div class="usage-section__head"><h3 id="equivalencySubjectsTitle">Choose subjects</h3><span class="csms-chip csms-chip--type usage-count" id="equivalencySubjectsCount">0 of 2 chosen</span></div>
+          <div class="usage-section__head"><h3 class="csms-modal-heading" id="equivalencySubjectsTitle">Choose subjects</h3></div>
           <div class="equivalency-pickers" id="equivalencyPickers">
             <?php foreach (['A' => 1, 'B' => 2] as $side => $step): $label = 'Subject ' . $side; ?>
             <div class="equivalency-picker">
@@ -127,7 +131,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
 
         <p class="equivalency-empty-line" id="comparisonEmpty" role="status"><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i> <span id="comparisonEmptyText">Pick two subjects to compare.</span></p>
         <section class="usage-section" id="comparisonCard" aria-labelledby="comparisonTitle" hidden>
-          <div class="usage-section__head"><h3 id="comparisonTitle">Compare</h3><span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About the evidence" aria-describedby="evidenceInfoTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="evidenceInfoTip">Values come from the Subject Master and from curriculum versions. "Differs" and "Same" compare stored values only; there is no similarity score, and similar usage is not proof of equivalency.</span></span><span class="csms-chip csms-chip--type usage-count" id="comparisonCount" hidden></span></div>
+          <div class="usage-section__head"><h3 class="csms-modal-heading" id="comparisonTitle">Compare</h3><span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About the evidence" aria-describedby="evidenceInfoTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="evidenceInfoTip">Values come from the Subject Master and from curriculum versions. "Differs" and "Same" compare stored values only; there is no similarity score, and similar usage is not proof of equivalency.</span></span><span class="csms-chip csms-chip--type usage-count" id="comparisonCount" hidden></span></div>
           <p class="equivalency-state" id="comparisonLoading" role="status" hidden><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Loading stored evidence…</p>
           <div class="equivalency-state equivalency-state--error" id="comparisonError" role="alert" hidden><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> <span id="comparisonErrorText"></span> <button type="button" class="button-muted" id="comparisonRetry">Retry</button></div>
           <div id="comparisonResult" hidden>
@@ -143,7 +147,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
         </section>
 
         <section class="usage-section" id="equivalencyDecisionFields" aria-labelledby="equivalencyDecisionTitle" hidden>
-          <div class="usage-section__head"><h3 id="equivalencyDecisionTitle">Your decision</h3><span class="csms-chip csms-chip--type usage-count" id="equivalencyDecisionState">Incomplete</span></div>
+          <div class="usage-section__head"><h3 class="csms-modal-heading" id="equivalencyDecisionTitle">Your decision</h3></div>
           <div class="equivalency-decision">
             <p class="equivalency-changed" id="equivalencyChanged" role="status" hidden><i class="fa-solid fa-rotate" aria-hidden="true"></i> Evidence changed. Check your decision and reason.</p>
             <fieldset class="equivalency-options" id="equivalencyDecision" aria-describedby="equivalencyDecisionError">
@@ -176,6 +180,31 @@ require __DIR__ . '/../../../shared/sidebar.php';
     </form>
   </section>
 </div>
+<div class="curriculum-modal csms-usage-dialog" id="equivalencyFindDialog" hidden>
+  <div class="modal-backdrop" data-modal-close></div>
+  <section class="modal-dialog equivalency-find-dialog" role="dialog" aria-modal="true" aria-labelledby="equivalencyFindTitle" tabindex="-1">
+    <div class="modal-header"><div><h2 id="equivalencyFindTitle">Find possible equivalents</h2></div><button type="button" class="modal-close-button" data-modal-close aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+    <div class="modal-body">
+      <p class="equivalency-state" id="equivalencyFindLoading" role="status" hidden><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Looking for possible equivalents…</p>
+      <div class="equivalency-state equivalency-state--error" id="equivalencyFindError" role="alert" hidden><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> <span id="equivalencyFindErrorText"></span> <button type="button" class="button-muted" id="equivalencyFindRetry">Retry</button></div>
+      <?php foreach (['exact' => ['Exact matches', 'Rule-based, from active BCP subjects only: same title and units with a different code, or a code that is one part of a combined code. A reviewer decides.', 'No exact matches among BCP subjects.'],
+                      'similar' => ['Similar subjects to review', 'Similar titles, not necessarily equivalent. A reviewer decides.', 'No similar subjects among BCP subjects.']] as $key => [$heading, $tip, $empty]): $id = 'equivalencyFind' . ucfirst($key); ?>
+      <section class="usage-section" id="<?= $id ?>" aria-labelledby="<?= $id ?>Title" hidden>
+        <div class="usage-section__head"><h3 class="csms-modal-heading" id="<?= $id ?>Title"><?= $e($heading) ?> <span id="<?= $id ?>Count">(0)</span></h3><span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About <?= $e(strtolower($heading)) ?>" aria-describedby="equivalencyFindTip" data-tip="<?= $e($tip) ?>"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button></span></div>
+        <p class="equivalency-state" id="<?= $id ?>Empty" role="status" hidden><?= $e($empty) ?></p>
+        <div class="usage-scroll" id="<?= $id ?>Wrap" tabindex="0" aria-label="<?= $e($heading) ?>" hidden>
+          <table class="csms-ctable usage-table equivalency-find-table">
+            <thead><tr><th scope="col">Subject</th><th scope="col" class="csms-ctable__center"><span class="sr-only">Pairs with</span></th><th scope="col">Subject</th><th scope="col" class="csms-ctable__num">Units</th><th scope="col">Rule</th><th scope="col" class="csms-ctable__action"><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody id="<?= $id ?>Rows" data-find-section="<?= $key ?>"></tbody>
+          </table>
+        </div>
+        <button type="button" class="csms-link equivalency-find-more" id="<?= $id ?>More" data-find-more="<?= $key ?>" hidden>Show all</button>
+      </section>
+      <?php endforeach; ?>
+    </div>
+    <div class="modal-actions modal-actions-padded"><button type="button" class="button-muted" data-modal-close>Close</button></div>
+  </section>
+</div>
 <?php if ($canManage): ?>
 <div class="curriculum-modal" id="equivalencyArchiveDialog" hidden>
   <div class="modal-backdrop" data-modal-close></div>
@@ -191,6 +220,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
 <script src="../assets/curriculum-common.js?v=<?= $v('../assets/curriculum-common.js') ?>"></script>
 <script src="../../../js/csms-menu.js?v=<?= $v('../../../js/csms-menu.js') ?>"></script>
 <script src="../../../js/csms-program-picker.js?v=<?= $v('../../../js/csms-program-picker.js') ?>"></script>
+<script src="../../../js/csms-viewport-tip.js?v=<?= $v('../../../js/csms-viewport-tip.js') ?>"></script>
 <script src="../assets/subject-equivalency.js?v=<?= $v('../assets/subject-equivalency.js') ?>"></script>
 </body>
 </html>

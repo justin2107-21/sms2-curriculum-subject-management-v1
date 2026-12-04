@@ -166,7 +166,7 @@ assert.equal(issues.missingYear.length, 1); assert.equal(issues.missingSemester.
 assert.equal(data.edges(mappings, [edge, edge, { ...edge, requirement_type: 'corequisite' }, { ...edge, subject_id: 999 }]).length, 1);
 vm.runInNewContext(fs.readFileSync('modules/curriculum/assets/outcomes-presentation.js', 'utf8'), context);
 // Scripts the page loads before subject-mapping-final.js (same order as subject_mapping.php and tests/subject-mapping-workspace.cjs).
-for (const file of ['modules/curriculum/assets/placement-groups.js', 'modules/curriculum/assets/subject-mapping-matrix.js', 'js/csms-review.js'])
+for (const file of ['modules/curriculum/assets/placement-groups.js', 'modules/curriculum/assets/subject-mapping-matrix.js', 'js/csms-review.js', 'js/csms-viewport-tip.js'])
     vm.runInNewContext(fs.readFileSync(file, 'utf8'), context);
 vm.runInNewContext(options.source || fs.readFileSync('modules/curriculum/assets/subject-mapping-final.js', 'utf8'), context);
 const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); };

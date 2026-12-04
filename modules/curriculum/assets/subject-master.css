@@ -35,8 +35,11 @@
 .csms-ctable .csms-sub { display: block; font-size: 12px; color: #667085; margin-top: 2px; }
 .csms-row-click { cursor: pointer; }
 .csms-ctable__num .csms-sub { white-space: nowrap; }
-.subject-year-tables { display: flex; flex-direction: column; gap: 18px; margin-top: 12px; }
-.subject-year-group__title { margin: 0 0 8px; font-size: 16px; font-weight: 700; color: var(--csms-text, #1f2937); }
+/* Program view: the shared year blocks (.csms-plan, .builder-year). Title takes the remaining width; Type and Status centred. */
+.subject-plan { margin-top: 16px; }
+.subject-plan-table .subject-col-units { width: 4rem; }
+.subject-plan-table .subject-col-type { width: 6.5rem; }
+.subject-plan-table .subject-col-status { width: 8rem; }
 .subject-title-cell { max-width: 32rem; overflow-wrap: anywhere; }
 
 /* One row: the search box (capped width) and the level tabs directly beside it (the shared .program-tabs of Academic Programs). It wraps below 1024px. */
@@ -79,9 +82,28 @@
 #cardLoading { margin-top: 0; }
 #cardLevel { flex: 0 0 auto; }
 
-/* Dialog. */
-.subject-dialog { max-width: 640px; width: 100%; }
-.subject-dialog.subject-dialog--wide { max-width: 760px; }
+/* Dialog: the shared .csms-usage-dialog with the Placement details header (.mapping-details-modal). Header and footer stay put and only
+   the body scrolls; the dialog fits the viewport with a 24px margin. Details are up to 960px wide, create and edit 760px. */
+#subjectDialog .subject-dialog { display: flex; flex-direction: column; width: min(760px, 92vw); max-width: 760px; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); overflow: hidden; }
+#subjectDialog .subject-dialog.subject-dialog--wide { width: min(960px, 92vw); max-width: 960px; }
+#subjectDialog .subject-dialog__form { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; margin: 0; }
+#subjectDialog .subject-dialog__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#subjectDialog .subject-dialog__footer { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+#subjectDialog .usage-scroll { max-height: none; overflow: visible; }
+#subjectDialog .usage-table td { height: auto; padding-top: 8px; padding-bottom: 8px; }
+#subjectDialog .usage-table .csms-sub { display: block; }
+.subject-used-table th:nth-child(1) { width: 34%; }
+.subject-used-table th:nth-child(3) { width: 7rem; }
+.subject-used-table th:nth-child(4) { width: 8rem; }
+.subject-used-table th:nth-child(5) { width: 3.5rem; }
+.subject-builder-link { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; }
+.subject-disabled-tip { display: inline-flex; border-radius: 8px; }
+.subject-disabled-tip:focus-visible { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: 1px; }
+.subject-disabled-tip > button:disabled { pointer-events: none; }
+.subject-description { margin: 0 0 14px; color: var(--csms-text-secondary, #374151); font-size: 14px; line-height: 1.5; }
+/* Lock note: compact amber. */
+.subject-lock { display: flex; align-items: baseline; gap: 6px; margin: 0 0 12px; padding: 6px 10px; background: #fff4df; border: 1px solid #f5d9a8; border-radius: 8px; color: var(--csms-warning, #6b4600); font-size: 13px; line-height: 1.4; }
+.subject-lock i { color: inherit; }
 .subject-form-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px 14px; }
 .subject-form-grid .form-field { grid-column: span 3; margin: 0; }
 .subject-form-grid .form-field.is-third { grid-column: span 2; }
@@ -89,7 +111,6 @@
 .subject-form-grid .form-field > span, .subject-form-grid .form-field > label > span { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 600; color: var(--csms-text-secondary, #374151); }
 .subject-form-grid input, .subject-form-grid select, .subject-form-grid textarea { width: 100%; box-sizing: border-box; }
 .subject-form-grid textarea { min-height: 52px; resize: vertical; }
-.subject-detail { margin: 0 0 8px; }
 .subject-section-toggle { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; padding: 6px 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--csms-navy, #1a3a8c); cursor: pointer; }
 .subject-section-toggle:focus-visible { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: 2px; border-radius: 4px; }
 .subject-placement-fields { margin-top: 6px; }
@@ -97,18 +118,8 @@
 .subject-placement-bar .form-field { margin: 0; min-width: 0; }
 .subject-placement-bar .form-field > label > span { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 600; color: var(--csms-text-secondary, #374151); }
 .subject-placement-bar .record-autocomplete { display: block; position: relative; }
-.subject-lock { margin: 0 0 10px; font-size: 13px; color: #475467; }
-.subject-lock i { color: #2163c5; margin-right: 6px; }
-.subject-section-title { margin: 14px 0 6px; font-size: 14px; }
 @media (max-width: 720px) { .subject-form-grid { grid-template-columns: 1fr; } .subject-form-grid .form-field, .subject-form-grid .form-field.is-third { grid-column: 1 / -1; } }
 
-/* Year tables share one column grid so the columns line up from one year to the next. */
-.subject-year-group .csms-ctable { table-layout: fixed; width: 100%; }
-.subject-year-group .csms-ctable th:nth-child(1) { width: 15%; }
-.subject-year-group .csms-ctable th:nth-child(2) { width: 14%; }
-.subject-year-group .csms-ctable th:nth-child(4) { width: 8%; }
-.subject-year-group .csms-ctable th:nth-child(5) { width: 12%; }
-.subject-year-group .csms-ctable th:nth-child(6) { width: 12%; }
 .subject-drill + .mapping-workspace-panel { margin-top: 0; }
 #viewProgram .csms-filter-row { margin-top: 0; }
 

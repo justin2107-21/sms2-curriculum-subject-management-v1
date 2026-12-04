@@ -489,24 +489,26 @@
         fill($('programYear'), 'All year levels', years, state.pendingYear); fill($('programSemester'), 'All semesters', sems, state.pendingSemester);
         state.pendingYear = state.pendingSemester = null;
     }
+    // The Curriculum Builder Plan tab's year blocks (CurriculumPlacementView.renderVersionGroups), as on Offering History and Assignment:
+    // per year 1st and 2nd Semester side by side (stacked below 1100px), any other term full width below. Columns: Code, Title, Units,
+    // Type, Status. While the search or a filter is on, empty semester columns are left out.
+    const placementView = window.CurriculumPlacementView;
+    const placementRow = r => '<tr class="csms-row-click" tabindex="0" data-subject="' + Number(r.id) + '" aria-haspopup="dialog" aria-label="Open ' + esc(r.subject_code) + '">' +
+        '<td class="csms-ctable__code"><strong class="csms-code-cell">' + ui.codeHtml(r.subject_code) + '</strong></td><td class="subject-title-cell">' + esc(r.subject_title) + '</td>' +
+        '<td class="csms-ctable__num">' + esc(num(r.units)) + '</td><td class="csms-ctable__center">' + ui.typeChip(r.is_required) + '</td><td class="csms-ctable__center">' + statusChip(r) + '</td></tr>';
+    const placementTable = rows => '<div class="csms-table-scroll"><table class="csms-ctable csms-ctable--plan subject-plan-table"><colgroup><col class="csms-col-code"><col><col class="subject-col-units"><col class="subject-col-type"><col class="subject-col-status"></colgroup>' +
+        '<thead><tr><th scope="col" class="csms-ctable__code">Code</th><th scope="col">Title</th><th scope="col" class="csms-ctable__num">Units</th><th scope="col" class="csms-ctable__center">Type</th><th scope="col" class="csms-ctable__center">Status</th></tr></thead><tbody>' +
+        rows.map(placementRow).join('') + '</tbody></table></div>';
     function renderPlacements() {
         const q = $('programSearch2').value.trim().toLowerCase();
         const year = $('programYear').value, sem = $('programSemester').value, status = $('programStatus').value;
+        const narrowed = Boolean(year || sem || status || q.length >= SEARCH_MIN);
         const rows = placements.rows.filter(r => (!year || r._year.label === year) && (!sem || r._sem.label === sem) && (!status || ui.subjectStatusKind(r) === status)
             && (q.length < SEARCH_MIN || String(r.subject_code).toLowerCase().includes(q) || String(r.subject_title).toLowerCase().includes(q)));
         $('programEmpty').hidden = placements.rows.length !== 0;
         $('programNoMatch').hidden = !(placements.rows.length && rows.length === 0);
         $('programTableWrap').hidden = rows.length === 0;
-        // One table per year level (rows are already sorted by year, then semester).
-        const groups = [];
-        rows.forEach(r => { const g = groups[groups.length - 1]; if (g && g.label === r._year.label) g.rows.push(r); else groups.push({ label: r._year.label, rows: [r] }); });
-        const rowHtml = r => '<tr class="csms-row-click" tabindex="0" data-subject="' + Number(r.id) + '" aria-haspopup="dialog" aria-label="Open ' + esc(r.subject_code) + '">' +
-            '<td title="' + esc(r.semester ?? '') + '">' + esc(r._sem.label) + '</td>' +
-            '<td><strong class="csms-ctable__code csms-code-cell">' + esc(r.subject_code) + '</strong></td><td class="subject-title-cell">' + esc(r.subject_title) + '</td>' +
-            '<td class="csms-ctable__num">' + esc(num(r.units)) + '</td><td>' + (Number(r.is_required) === 1 ? 'Required' : 'Optional') + '</td><td>' + statusChip(r) + '</td></tr>';
-        $('programTableWrap').innerHTML = groups.map(g => '<section class="subject-year-group" aria-label="' + esc(g.label) + '"><h3 class="subject-year-group__title">' + esc(g.label) + '</h3>' +
-            '<div class="csms-page-table table-scroll" tabindex="0" aria-label="Scrollable placements, ' + esc(g.label) + '"><table class="csms-ctable"><thead><tr><th>Semester</th><th>Code</th><th>Title</th><th class="csms-ctable__num">Units</th><th>Type in curriculum</th><th>Status</th></tr></thead><tbody>' +
-            g.rows.map(rowHtml).join('') + '</tbody></table></div></section>').join('');
+        $('programTableWrap').innerHTML = rows.length ? placementView.renderVersionGroups(rows, { placement: r => ({ year_level: r.year_level, semester: r.semester }), id: r => r.id, table: placementTable, emptySlots: !narrowed }) : '';
         if (placements.loaded) writeCurrent(false);
     }
     $('programSearch2').addEventListener('input', ui.debounce(renderPlacements, 300));
@@ -520,7 +522,11 @@
     const dialog = ui.createModal(dialogEl, { restoreFocus: () => document.querySelector('#subjectViews [aria-selected="true"]') });
     const form = $('subjectForm');
     const errorBox = '<div class="form-error" role="alert" hidden></div>';
-    function setDialog(title, context, body, buttons, wide) {
+    // kicker: the small line above the title ("Subject" for details; none for create and edit). A disabled button with a reason is wrapped
+    // in a span carrying the tooltip (a disabled button shows none of its own).
+    function setDialog(title, context, body, buttons, wide, kicker) {
+        $('subjectDialogKicker').textContent = kicker || '';
+        $('subjectDialogKicker').hidden = !kicker;
         $('subjectDialogTitle').textContent = title;
         $('subjectDialogContext').textContent = context || '';
         $('subjectDialogBody').innerHTML = body;
@@ -533,9 +539,15 @@
             button.className = spec.cls || 'button-muted';
             button.innerHTML = spec.html;
             if (spec.disabled) button.disabled = true;
-            if (spec.title) button.title = spec.title;
             if (spec.click) button.addEventListener('click', spec.click);
-            footer.appendChild(button);
+            if (spec.disabled && spec.title) {
+                const wrap = document.createElement('span');
+                wrap.className = 'subject-disabled-tip'; wrap.title = spec.title; wrap.tabIndex = 0; wrap.setAttribute('aria-label', spec.title);
+                wrap.appendChild(button); footer.appendChild(wrap);
+            } else {
+                if (spec.title) button.title = spec.title;
+                footer.appendChild(button);
+            }
         });
     }
     const closeButton = { html: 'Close', click: () => closeDialog() };
@@ -543,33 +555,64 @@
     $('subjectDialogX').addEventListener('click', closeDialog);
     $('subjectBackdrop').addEventListener('click', closeDialog);
     dialogEl.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeDialog(); } }, true);
-    const detail = rows => '<dl class="csms-detail-list subject-detail">' + rows.filter(Boolean).map(([label, value]) => '<dt>' + esc(label) + '</dt><dd>' + value + '</dd>').join('') + '</dl>';
     const field = (label, control, cls) => '<label class="form-field ' + (cls || '') + '"><span>' + esc(label) + '</span>' + control + '</label>';
     const input = (name, value, extra) => '<input name="' + name + '" value="' + esc(value ?? '') + '" ' + (extra || '') + '/>';
 
     async function fetchSubject(id) { return (await ui.fetchJson(api, { action: 'get', id })).subject; }
 
+    // "Used in": BCP versions first, newest first (the higher version id is the newer record); the CHED sample last, marked Reference.
+    function usedInRows(used) {
+        return used.slice().sort((a, b) => Number(Boolean(a.reference)) - Number(Boolean(b.reference)) || Number(b.curriculum_version_id) - Number(a.curriculum_version_id) || Number(a.placement_id) - Number(b.placement_id));
+    }
+    // The Builder, opened at that version with the subject selected.
+    const builderHref = p => 'curriculum_builder.php?' + new URLSearchParams({ program_id: String(p.academic_program_id), curriculum_id: String(p.curriculum_id), version_id: String(p.curriculum_version_id), subject: String(p.subject_id) }).toString();
+    function usedInHtml(subject) {
+        const rows = usedInRows(subject.placements || []).map(p => Object.assign({}, p, { subject_id: subject.id }));
+        const chips = '<span class="mapping-detail-chips usage-chips"><span>' + esc(num(subject.units)) + ' Units</span>' + statusChip(subject) + '</span>';
+        const head = '<div class="usage-section__head"><h3 class="csms-modal-heading mapping-detail-section" id="subjectUsedTitle">Used in</h3><span class="csms-chip csms-chip--type usage-count" role="status">' + rows.length + '</span>' + chips + '</div>';
+        if (!canBrowse) return '<section class="usage-section" aria-labelledby="subjectUsedTitle">' + head + '</section>';
+        const term = p => [yearInfo(p.year_level).label, semesterInfo(p.semester).label].join(' · ');
+        const body = rows.length
+            ? '<div class="usage-scroll"><table class="csms-ctable usage-table subject-used-table" aria-labelledby="subjectUsedTitle"><thead><tr><th scope="col">Curriculum · Version</th><th scope="col">Year &amp; Semester</th><th scope="col" class="csms-ctable__center">Type</th><th scope="col" class="csms-ctable__center">Status</th><th scope="col" class="csms-ctable__action"><span class="sr-only">Open in Builder</span></th></tr></thead><tbody>' +
+                rows.map(p => '<tr>' +
+                    '<td data-label="Curriculum · Version"><strong class="csms-code-cell">' + esc(p.curriculum_code) + '</strong> · ' + esc(p.version_label) + '<span class="csms-sub">' + esc(p.program_code) + '</span></td>' +
+                    '<td data-label="Year & Semester">' + esc(term(p)) + '</td>' +
+                    '<td data-label="Type" class="csms-ctable__center">' + ui.typeChip(p.is_required) + '</td>' +
+                    '<td data-label="Status" class="csms-ctable__center">' + (p.reference ? '<span class="csms-chip csms-chip--reference" title="' + esc(USED_IN_REFERENCE_TIP) + '">Reference</span>' : ui.versionStatusChip(p)) + '</td>' +
+                    '<td class="csms-ctable__action">' + (p.curriculum_id ? '<a class="button-muted subject-builder-link" href="' + esc(builderHref(p)) + '" title="Open in Builder" aria-label="Open ' + esc(p.curriculum_code + ' ' + p.version_label) + ' in Builder"><i class="fa-solid fa-table-list" aria-hidden="true"></i></a>' : '') + '</td></tr>').join('') +
+                '</tbody></table></div>'
+            : '<p class="usage-empty">Not placed in any curriculum version you can see.</p>';
+        return '<section class="usage-section" aria-labelledby="subjectUsedTitle">' + head + body + '</section>';
+    }
+    // Locked: name only the BCP versions that cause the lock (placed there and not editable; the CHED sample never locks). The server's
+    // reason is used when none of those versions is visible to this reader, or when the subject itself is archived.
+    function lockNote(subject) {
+        if (subject.editable !== false) return '';
+        const locking = usedInRows(subject.placements || []).filter(p => !p.reference && !p.version_editable);
+        const seen = new Set(), names = [];
+        locking.forEach(p => { const name = p.curriculum_code + ' / ' + p.version_label; if (!seen.has(name)) { seen.add(name); names.push(name); } });
+        const approved = locking.length && locking.every(p => p.review_status === 'approved');
+        const text = subject.reason_code === 'protected_version' && names.length
+            ? 'Locked: used in ' + (approved ? 'an approved version' : 'a version that cannot be edited') + ' (' + names.join('; ') + ').'
+            : (subject.reason_text || 'Locked.');
+        return '<p class="subject-lock" role="note"><i class="fa-solid fa-lock" aria-hidden="true"></i> ' + esc(text) + '</p>';
+    }
+
     async function openDetails(id, mode) {
         try {
             const subject = await fetchSubject(id);
             state.dialog = { kind: 'details', subject };
-            const used = subject.placements || [];
-            const usedHtml = !canBrowse ? '' : '<h3 class="subject-section-title">Used in</h3>' + (used.length
-                ? '<div class="csms-page-table table-scroll" tabindex="0" aria-label="Where this subject is placed"><table class="csms-ctable"><thead><tr><th>Program</th><th>Curriculum</th><th>Version</th><th>Year</th><th>Semester</th><th>Type</th><th>Version status</th><th><span class="sr-only">Open</span></th></tr></thead><tbody>' +
-                    used.map(p => '<tr><td>' + esc(p.program_code) + '</td><td>' + esc(p.curriculum_code) + '</td><td>' + esc(p.version_label) + '</td><td>' + esc(yearInfo(p.year_level).label) + '</td><td>' + esc(semesterInfo(p.semester).label) + '</td><td>' + (Number(p.is_required) === 1 ? 'Required' : Number(p.is_required) === 0 ? 'Optional' : '—') + '</td><td>' + (p.reference ? '<span class="csms-chip csms-chip--reference" title="' + esc(USED_IN_REFERENCE_TIP) + '">Reference</span>' : esc(p.version_editable ? 'Editable' : p.version_status === 'archived' ? 'Archived' : 'Locked')) + '</td><td>' + (p.curriculum_id ? '<a class="csms-link" href="curriculum_builder.php?' + new URLSearchParams({ program_id: String(p.academic_program_id), curriculum_id: String(p.curriculum_id), version_id: String(p.curriculum_version_id) }).toString().replaceAll('&', '&amp;') + '">Open in Builder<span class="sr-only"> for ' + esc(p.program_code + ' ' + p.version_label) + '</span></a>' : '') + '</td></tr>').join('') + '</tbody></table></div>'
-                : '<p class="csms-sub">Not placed in any curriculum version you can see.</p>');
-            const lock = subject.editable === false && subject.reason_text ? '<p class="subject-lock" role="note"><i class="fa-solid fa-lock" aria-hidden="true"></i>' + esc(subject.reason_text) + '</p>' : '';
-            const buttons = [closeButton];
+            const locked = subject.editable === false;
+            const reason = locked ? (subject.reason_text || 'Locked.') : '';
+            // Footer, left to right: Archive, Edit (permitted users; disabled with the reason when locked), then Close last.
+            const buttons = [];
             if (canUpdate) {
-                buttons.push({ html: '<i class="fa-solid fa-pen" aria-hidden="true"></i> Edit', disabled: subject.editable === false, title: subject.editable === false ? subject.reason_text : '', click: () => openEdit(id, subject) });
-                if (subject.status === 'active') buttons.push({ html: '<i class="fa-solid fa-box-archive" aria-hidden="true"></i> Archive', cls: 'button-danger', disabled: subject.editable === false, title: subject.editable === false ? subject.reason_text : '', click: () => confirmArchive(subject) });
+                if (subject.status === 'active') buttons.push({ html: '<i class="fa-solid fa-box-archive" aria-hidden="true"></i> Archive', cls: 'button-danger', disabled: locked, title: reason, click: () => confirmArchive(subject) });
+                buttons.push({ html: '<i class="fa-solid fa-pen" aria-hidden="true"></i> Edit', cls: 'button-muted', disabled: locked, title: reason, click: () => openEdit(id, subject) });
             }
-            setDialog(subject.subject_code, subject.subject_title, errorBox + lock + detail([
-                ['Code', esc(subject.subject_code)], ['Title', esc(subject.subject_title)], ['Units', esc(num(subject.units))],
-                subject.lecture_units !== null && subject.lecture_units !== undefined ? ['Lecture units', esc(num(subject.lecture_units))] : null,
-                subject.laboratory_units !== null && subject.laboratory_units !== undefined ? ['Laboratory units', esc(num(subject.laboratory_units))] : null,
-                ['Status', statusChip(subject)], subject.description ? ['Description', esc(subject.description)] : null
-            ]) + usedHtml, buttons, true);
+            buttons.push(closeButton);
+            const description = subject.description ? '<p class="subject-description">' + esc(subject.description) + '</p>' : '';
+            setDialog(subject.subject_code, subject.subject_title, errorBox + lockNote(subject) + description + usedInHtml(subject), buttons, true, 'Subject');
             dialog.open();
             window.CSMSCIMF?.updateContext?.();
             if (mode === 'archive') confirmArchive(subject);

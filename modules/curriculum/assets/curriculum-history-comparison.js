@@ -5,7 +5,7 @@
     function values(record) {
         if (!record) return 'Not present';
         return '<dl class="history-details-grid">' + Object.entries(record).filter(([key]) => names[key]).map(([key,value]) =>
-            '<div><dt>' + esc(names[key]) + '</dt><dd>' + esc(key === 'is_required' ? (Number(value) ? 'Required' : 'Optional') : (Array.isArray(value) ? value.join(', ') : value)) + '</dd></div>').join('') + '</dl>' +
+            '<div><dt>' + esc(names[key]) + '</dt><dd>' + (key === 'is_required' ? window.CurriculumUI.typeChip(value) : esc(Array.isArray(value) ? value.join(', ') : value)) + '</dd></div>').join('') + '</dl>' +
             (record.details_available === false ? '<p>Historical subject details unavailable</p>' : '') +
             (record.provenance ? '<small>' + esc(record.provenance) + (record.captured_at ? ' · ' + esc(record.captured_at) : '') + '</small>' : '');
     }

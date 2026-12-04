@@ -17,6 +17,10 @@ try {
             curriculum_require_read('equivalency.view');
             json_response(true, 'Equivalency filter options loaded.', $service->filterOptions($_GET));
 
+        case 'suggestions':
+            curriculum_require_read('equivalency.view');
+            json_response(true, 'Possible equivalents loaded.', $service->suggestions());
+
         case 'reviewer_search':
             curriculum_require_read('equivalency.view');
             json_response(true, 'Reviewers loaded.', $service->reviewerSearch($_GET));

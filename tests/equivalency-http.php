@@ -235,6 +235,43 @@ try {
     $c = $manager->api('equivalency', 'compare', ['subject_a_id' => 1, 'subject_b_id' => 2])['json'];
     ok(count($c['prerequisites']['subject_a']['rows']) <= 3 && isset($c['prerequisites']['subject_a']['total']), 'Prerequisites: at most 3 rows plus a total');
     ok(count($c['usage']['subject_a']['records']) <= 10, 'Usage contexts are capped at 10');
+    // ---- Find possible equivalents: rule-based pairs among ACTIVE BCP subjects only (CHED reference subjects never used), nothing saved ----
+    // id => [code, title, units, CHED reference?]
+    foreach ([61 => ['BCP-CP1', 'Computer Programming 1', 3, false], 67 => ['BCP-CP1B', 'COMPUTER-programming,  1', 3, false],
+              62 => ['CMO25-CP1', 'Computer Programming 1', 3, true],
+              68 => ['CC102', 'Programming Basics', 3, false], 69 => ['CCS1102/CC102', 'Programming One', 3, false],
+              70 => ['CC103', 'Data Structures', 3, true], 71 => ['CCS1103/CC103', 'Data Structures and Algorithms', 3, false],
+              63 => ['BCP-NET1', 'Networking 1', 3, false], 64 => ['BCP-NET1X', 'Networking 1', 2, false],
+              65 => ['BCP-WS1', 'Web Systems', 3, false], 66 => ['BCP-WS2', 'Web Systems', 3, false],
+              72 => ['BCP-IAS1', 'Information Assurance and Security I', 3, false], 73 => ['BCP-IAS2', 'Information Assurance & Security 2', 3, false],
+              74 => ['CMO25-IAS', 'Information Assurance Security', 3, true],
+              75 => ['BCP-SAD', 'Systems Analysis and Design', 3, false], 76 => ['BCP-SIA', 'Systems Integration and Architecture', 3, false],
+              77 => ['BCP-WD1', 'Web Development', 3, false], 78 => ['BCP-WD2', 'Web Development Lab', 3, false]] as $id => [$code, $title, $units, $ref])
+        $db->query("INSERT INTO subjects(id,subject_code,subject_title,units,status,record_source,archived_at) VALUES($id,'$code','$title',$units,'" . ($ref ? "inactive','cmo25_2015_sample',NOW()" : "active',NULL,NULL") . ')');
+    $db->query("INSERT INTO subject_equivalencies(subject_id,equivalent_subject_id,decision_status,remarks,archived_at) VALUES(65,66,'needs_review','Decided before the suggestion list.',NOW()),(77,78,'not_equivalent','Different scope; decided before.',NULL)");
+    $checksum = fn(): string => json_encode($db->query('CHECKSUM TABLE subjects, subject_equivalencies, audit_logs')->fetch_all(MYSQLI_NUM));
+    $before = $checksum();
+    $sug = $manager->api('equivalency', 'suggestions');
+    $keyed = function (array $rows): array { $out = []; foreach ($rows as $p) $out[$p['first']['code'] . '|' . $p['second']['code']] = $p; return $out; };
+    $exact = $keyed($sug['json']['exact'] ?? []); $similar = $keyed($sug['json']['similar'] ?? []);
+    $a = $exact['BCP-CP1|BCP-CP1B'] ?? null; $b = $exact['CC102|CCS1102/CC102'] ?? null;
+    ok($sug['status'] === 200 && $a && array_column($a['rules'], 'label') === ['Same title and units'] && $a['suggested_decision'] === 'equivalent' && $a['suggested_reason'] === 'Same title and units, different code.', 'Exact, rule a: same title (case, spaces, punctuation ignored) and units; pre-selects Equivalent');
+    ok($b && array_column($b['rules'], 'label') === ['Code inside combined code'] && $b['suggested_decision'] === 'equivalent' && $b['suggested_reason'] === 'Code CC102 is part of combined code CCS1102/CC102.', 'Exact, rule b: code inside a combined code (split on "/"); pre-selects Equivalent');
+    $s = $similar['BCP-IAS1|BCP-IAS2'] ?? null;
+    ok($s && array_column($s['rules'], 'label') === ['Similar'] && $s['suggested_decision'] === 'needs_review' && str_starts_with($s['suggested_reason'], 'Similar titles'), 'Similar: a near pair (numbers, roman numerals, stop words and "&" ignored) is found; pre-selects Needs review');
+    ok(!isset($similar['BCP-SAD|BCP-SIA']), 'Similar: under 60% of significant words shared is not listed');
+    ok(!isset($similar['BCP-NET1|BCP-NET1X']) && !isset($exact['BCP-NET1|BCP-NET1X']), 'Different units are never suggested');
+    $codes = implode(' ', array_merge(array_keys($exact), array_keys($similar)));
+    ok(!str_contains($codes, 'CMO25-') && !isset($exact['CC103|CCS1103/CC103']), 'CHED reference subjects are never used by any rule');
+    ok(!isset($exact['BCP-WS1|BCP-WS2']) && !isset($similar['BCP-WS1|BCP-WS2']) && !isset($similar['BCP-WD1|BCP-WD2']), 'Pairs with a decision (active or archived) are excluded from both sections');
+    ok(!array_intersect_key($exact, $similar) && (int)$sug['json']['exact_total'] === count($exact) && (int)$sug['json']['similar_total'] === count($similar), 'A pair is in one section only; totals match');
+    ok($viewer->api('equivalency', 'suggestions')['status'] === 200 && $faculty->api('equivalency', 'suggestions')['status'] === 403 && in_array($guest->api('equivalency', 'suggestions')['status'], [401, 403], true), 'Suggestions: equivalency.view reads; no permission gets 403');
+    ok($checksum() === $before, 'Suggestions endpoint is read-only: subjects, decisions and audit log unchanged before/after');
+    $page = file_get_contents(__DIR__ . '/../modules/curriculum/pages/subject_equivalency.php');
+    $js = file_get_contents(__DIR__ . '/../modules/curriculum/assets/subject-equivalency.js');
+    ok(substr_count($page, 'data-find-equivalents') === 1 && str_contains($page, 'equivalency-action-row') && !str_contains($page, 'equivalencyInfoTip') && !str_contains($page, 'data-record-decision') && str_contains($page, 'No decisions recorded yet. Find possible equivalents, or record your own.') && !str_contains($page, 'equivalencySuggestions') && str_contains($page, 'No exact matches among BCP subjects.') && str_contains($page, 'Similar titles, not necessarily equivalent. A reviewer decides.') && str_contains($page, '>Close</button>'), 'Page: action row (Find possible equivalents, Record decision) under the header; no title info icon; empty state text only; modal, no always-visible section');
+    ok(str_contains($js, 'const FIND_ROWS = 10') && str_contains($js, "'Show all '") && str_contains($js, 'canManage ? \'<button type="button" class="button-muted" data-find-review') && str_contains($js, 'subjects.php?subject_id=') && str_contains($js, 'CsmsViewportTip') && str_contains($page, 'data-tip=') && !preg_match('/equivalencySubjectsCount|equivalencyDecisionState/', $page . $js) && str_contains($js, 'String(subject.id) !== taken') && str_contains($js, 'data-find-cimf') && !preg_match('/data-find[^\n]*postForm/', $js), 'Page: 10 rows then Show all; Review (manage only) pre-fills; Ask CIMF advice only; nothing saved from the modal');
+
     // ---- Dashboard: the dead pending list is gone ----
     $svc = file_get_contents(__DIR__ . '/../dashboard/DashboardAnalyticsService.php') . file_get_contents(__DIR__ . '/../dashboard/DashboardAnalyticsRepository.php');
     ok(!str_contains($svc, 'pending_equivalency') && !str_contains($svc, 'pendingEquivalencies'), 'Dashboard: pending equivalency list removed');

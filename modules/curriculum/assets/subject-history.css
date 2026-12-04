@@ -44,7 +44,6 @@
 
 /* Type badge (table and dialog). Required and "other" use the shared csms-chip tints. Elective: the amber fill of Curriculum Builder's
    "Optional" badge with the warning text token, because that badge's own text colour (#b87409) is under 4.5:1 on this fill. */
-.history-type--elective{background:#fff4df;color:var(--csms-warning,#6b4600)}
 
 /* Subject list: the shared year blocks (.builder-year* / .builder-term*, css/csms-components.css), as on Academic Strand/Course Assignment. */
 /* Layout, padding, text size and the compact Code column: the shared .csms-ctable--plan (the Prerequisite Rules tables). Here only the

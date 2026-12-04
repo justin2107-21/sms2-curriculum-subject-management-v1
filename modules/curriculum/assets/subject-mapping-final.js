@@ -547,51 +547,9 @@
     // Header row kept under the top bar while the page scrolls through the map (see SubjectMappingMatrix.floatingHeader).
     const floatingHead = matrixView.floatingHeader(el('mappingPanelMap'));
 
-    // Outcome tooltip (map column headers, Graduate Outcomes status chips): one element on <body>, fixed to the viewport, so no
-    // scroll container clips it. It opens on hover and keyboard focus, closes on Escape and mouse-out / blur, wraps at 320 px,
-    // and flips to the left of its trigger (or above it) near the viewport edge. Triggers carry aria-describedby="outcomeTip";
-    // the text is cleared on close so a closed tooltip describes nothing.
-    const outcomeTip = (function () {
-        const TRIGGER = '.map-table__outcome[data-tip], .outcome-status-tip[data-tip]', GAP = 6, EDGE = 8;
-        let tip = null, current = null;
-        function element() {
-            if (tip) return tip;
-            tip = document.createElement('div');
-            tip.id = 'outcomeTip'; tip.className = 'outcome-tip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true;
-            document.body.appendChild(tip);
-            return tip;
-        }
-        function place() {
-            if (!current || !tip) return;
-            const r = current.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
-            if (r.bottom < 0 || r.top > vh) { hide(); return; }
-            const w = tip.offsetWidth, h = tip.offsetHeight;
-            let left = r.left;
-            if (left + w > vw - EDGE) left = r.right - w;            // flip: right edges aligned, tooltip opens to the left
-            left = Math.max(EDGE, Math.min(left, vw - EDGE - w));
-            let top = r.bottom + GAP;
-            if (top + h > vh - EDGE && r.top - GAP - h >= EDGE) top = r.top - GAP - h;
-            tip.style.left = Math.round(left) + 'px'; tip.style.top = Math.round(top) + 'px';
-        }
-        function show(trigger) {
-            const text = trigger.dataset.tip; if (!text) return;
-            element(); current = trigger;
-            tip.textContent = text; tip.hidden = false; place();
-        }
-        function hide() {
-            current = null;
-            if (tip) { tip.hidden = true; tip.textContent = ''; }
-        }
-        const triggerOf = target => target && target.closest ? target.closest(TRIGGER) : null;
-        root.addEventListener('mouseover', event => { const t = triggerOf(event.target); if (t && t !== current) show(t); });
-        root.addEventListener('mouseout', event => { const t = triggerOf(event.target); if (t && t === current && !t.contains(event.relatedTarget)) hide(); });
-        root.addEventListener('focusin', event => { const t = triggerOf(event.target); if (t) show(t); });
-        root.addEventListener('focusout', event => { if (triggerOf(event.target) === current) hide(); });
-        document.addEventListener('keydown', event => { if (event.key === 'Escape' && current) hide(); });
-        window.addEventListener('scroll', place, true);
-        window.addEventListener('resize', hide);
-        return { show, hide };
-    }());
+    // Outcome tooltip (map column headers, Graduate Outcomes status chips): the shared viewport tooltip (js/csms-viewport-tip.js).
+    // Triggers carry aria-describedby="outcomeTip".
+    const outcomeTip = window.CsmsViewportTip({ root, trigger: '.map-table__outcome[data-tip], .outcome-status-tip[data-tip]', id: 'outcomeTip', className: 'outcome-tip' });
     // Editing: a rationale dialog when a cell is checked, a confirmation when it is cleared. The server decides; its message is shown.
     const addModal = ui.createModal(el('mapAddModal'), { restoreFocus: () => null });
     const removeModal = ui.createModal(el('mapRemoveModal'), { restoreFocus: () => null });

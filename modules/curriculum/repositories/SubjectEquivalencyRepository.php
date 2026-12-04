@@ -195,6 +195,52 @@ class SubjectEquivalencyRepository
         $stmt->close();
         return $rows;
     }
+    /**
+     * System suggestions (read-only, rule-based) among ACTIVE BCP subjects only: record_source NULL, not archived, status active.
+     * CHED reference subjects are never used. Pairs that already have any equivalency record (active or archived) are left out.
+     * Rule same_title_units: same normalised title (case, spaces and punctuation ignored) and same units, different code.
+     * Rule code_in_combined: one subject's code equals one part of the other's combined code, split on "/" (e.g. CC102 and CCS1102/CC102).
+     * Each row: first_* / second_* subjects (for code_in_combined, first is the plain code and second the combined code) and the rule.
+     */
+    public function suggestedPairs(int $limit = 200): array
+    {
+        $bcp = static fn(string $alias): string => "$alias.record_source IS NULL AND $alias.archived_at IS NULL AND $alias.status = 'active'";
+        $norm = static fn(string $column): string => "REGEXP_REPLACE(LOWER($column), '[^a-z0-9]', '')";
+        $undecided = 'NOT EXISTS (SELECT 1 FROM subject_equivalencies AS e WHERE e.subject_id = LEAST(a.id, b.id) AND e.equivalent_subject_id = GREATEST(a.id, b.id))';
+        $columns = 'a.id AS first_id, a.subject_code AS first_code, a.subject_title AS first_title, a.units AS first_units,
+                    b.id AS second_id, b.subject_code AS second_code, b.subject_title AS second_title, b.units AS second_units';
+        $sql = "SELECT 'same_title_units' AS rule_id, $columns FROM subjects AS a
+                  INNER JOIN subjects AS b ON b.id > a.id AND b.units = a.units AND b.subject_code <> a.subject_code
+                         AND " . $norm('b.subject_title') . ' = ' . $norm('a.subject_title') . '
+                 WHERE ' . $bcp('a') . ' AND ' . $bcp('b') . " AND $undecided
+                UNION ALL
+                SELECT 'code_in_combined' AS rule_id, $columns FROM subjects AS a
+                  INNER JOIN subjects AS b ON b.id <> a.id AND b.subject_code LIKE '%/%' AND a.subject_code NOT LIKE '%/%'
+                         AND FIND_IN_SET(REPLACE(a.subject_code, ' ', ''), REPLACE(REPLACE(b.subject_code, ' ', ''), '/', ',')) > 0
+                 WHERE " . $bcp('a') . ' AND ' . $bcp('b') . " AND $undecided
+                ORDER BY first_code, second_code, rule_id LIMIT ?";
+        $stmt = RepositoryQuery::execute($this->db, $sql, 'i', [$limit]);
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $rows;
+    }
+
+    /** Active BCP subjects (record_source NULL, not archived, status active) for the similar-title rule. */
+    public function activeBcpSubjects(int $limit = 5000): array
+    {
+        $stmt = RepositoryQuery::execute($this->db, "SELECT id, subject_code, subject_title, units FROM subjects
+            WHERE record_source IS NULL AND archived_at IS NULL AND status = 'active' ORDER BY subject_code LIMIT ?", 'i', [$limit]);
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $rows;
+    }
+
+    /** Every pair that has an equivalency record (active or archived), as [subject_id, equivalent_subject_id]. */
+    public function decidedPairs(): array
+    {
+        return $this->db->query('SELECT subject_id, equivalent_subject_id FROM subject_equivalencies')->fetch_all(MYSQLI_NUM);
+    }
+
     /** Programs for the Program filter (small table), limited. */
     public function programOptions(int $limit = 200): array
     {

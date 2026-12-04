@@ -233,6 +233,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
 <script src="../assets/subject-mapping-data.js?v=<?= (int)filemtime(__DIR__ . '/../assets/subject-mapping-data.js') ?>"></script>
 <script src="../assets/outcomes-presentation.js?v=<?= (int)filemtime(__DIR__ . '/../assets/outcomes-presentation.js') ?>"></script>
 <script src="../assets/subject-mapping-matrix.js?v=<?= (int)filemtime(__DIR__ . '/../assets/subject-mapping-matrix.js') ?>"></script>
+<script src="../../../js/csms-viewport-tip.js?v=<?= (int)filemtime(__DIR__ . '/../../../js/csms-viewport-tip.js') ?>"></script>
 <script src="../assets/subject-mapping-final.js?v=<?= $mappingWorkspaceVersion ?>"></script>
 </body>
 </html>

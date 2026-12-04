@@ -641,6 +641,26 @@
     function subjectStatusKind(record) {
         return record && record.record_source ? 'reference' : record && record.status === 'active' ? 'active' : 'inactive';
     }
+    // Type in curriculum (curriculum_version_subjects.is_required) as the shared chip: 1 Required, 0 Optional; any other stored value keeps
+    // its own label in grey; none is a dash. One chip for every page (Subjects, Offering History, curriculum history).
+    function typeChip(value) {
+        if (value === null || value === undefined || value === '') return '—';
+        const known = String(value) === '1' ? ['Required', 'csms-chip--type'] : String(value) === '0' ? ['Optional', 'csms-chip--optional'] : [String(value), 'csms-chip--type-unset'];
+        return '<span class="csms-chip ' + known[1] + '">' + escapeHtml(known[0]) + '</span>';
+    }
+    // One derived status chip for a curriculum version (the context bar's precedence: reference > archived > approved > in review >
+    // returned > active > draft). version: { reference | record_source, version_status | status, review_status }.
+    function versionStatusChip(version) {
+        const v = version || {};
+        const status = String(v.version_status ?? v.status ?? ''), review = String(v.review_status ?? '');
+        const chip = (v.reference || v.record_source) ? ['Reference', 'csms-chip--reference']
+            : status === 'archived' ? ['Archived', 'csms-chip--archived']
+            : review === 'approved' ? ['Approved', 'csms-chip--approved']
+            : review === 'under_review' ? ['In review', 'csms-chip--under_review']
+            : review === 'returned' ? ['Returned', 'csms-chip--returned']
+            : status === 'active' ? ['Active', 'csms-chip--active'] : ['Draft', 'csms-chip--draft'];
+        return '<span class="csms-chip ' + chip[1] + '">' + chip[0] + '</span>';
+    }
     function subjectReferenceChip(record) {
         return subjectStatusKind(record) === 'reference' ? '<span class="csms-chip csms-chip--reference" title="' + escapeHtml(SUBJECT_REFERENCE_TIP) + '">Reference only</span>' : '';
     }
@@ -819,6 +839,8 @@
         statusBadge,
         subjectStatusKind,
         subjectReferenceChip,
+        typeChip,
+        versionStatusChip,
         formatDate,
         formatUnits,
         setCount, setCountState,

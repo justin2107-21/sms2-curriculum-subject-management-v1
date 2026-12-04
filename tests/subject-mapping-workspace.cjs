@@ -169,6 +169,7 @@ vm.runInNewContext(fs.readFileSync('modules/curriculum/assets/outcomes-presentat
 vm.runInNewContext(fs.readFileSync('modules/curriculum/assets/placement-groups.js', 'utf8'), context);
 vm.runInNewContext(fs.readFileSync('modules/curriculum/assets/subject-mapping-matrix.js', 'utf8'), context);
 vm.runInNewContext(fs.readFileSync('js/csms-review.js', 'utf8'), context);
+vm.runInNewContext(fs.readFileSync('js/csms-viewport-tip.js', 'utf8'), context);
 vm.runInNewContext(fs.readFileSync('modules/curriculum/assets/subject-mapping-final.js', 'utf8'), context);
 const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); };
 const click = (id, selector, dataset) => el(id).handlers.click({ target: { closest: name => name === selector ? { dataset } : null } });

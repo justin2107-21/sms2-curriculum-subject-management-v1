@@ -916,3 +916,11 @@ button.avatar[aria-expanded="true"] { background: var(--csms-navy, #1a3a8c); }
 .builder-term--empty { border-style: dashed; }
 .builder-term--empty > header { background: transparent; }
 @media (min-width: 1100px) { .builder-year__pair { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+
+/* Shared viewport tooltip (js/csms-viewport-tip.js): fixed to the viewport, above dialogs, wraps at 320 px. Same look as Subject
+   Mapping's outcome tooltip. */
+.csms-viewport-tip { position: fixed; z-index: 2300; top: 0; left: 0; box-sizing: border-box; width: max-content; max-width: min(320px, calc(100vw - 16px)); padding: 8px 10px; background: #1f2937; color: #fff; border-radius: 8px; box-shadow: 0 6px 20px rgba(15, 23, 42, .2); font-size: 13px; font-weight: 400; line-height: 1.45; text-align: left; white-space: normal; overflow-wrap: anywhere; pointer-events: none; }
+.csms-viewport-tip[hidden] { display: none; }
+
+/* Type in curriculum: Required is .csms-chip--type; Optional is this amber chip (CurriculumUI.typeChip). */
+.csms-chip--optional { background: #fff4df; color: var(--csms-warning, #6b4600); }

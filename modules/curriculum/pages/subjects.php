@@ -135,7 +135,8 @@ require __DIR__ . '/../../../shared/sidebar.php';
             </div>
             <div class="csms-empty" id="programNoMatch" role="status" hidden><i class="fa-solid fa-filter" aria-hidden="true"></i><strong>No placements match these filters</strong><span>Change the search or a filter.</span></div>
             <div class="csms-empty" id="programEmpty" role="status" hidden><i class="fa-solid fa-book" aria-hidden="true"></i><strong>No subjects placed in this version</strong><span>Place subjects from Curriculum Builder or Subject Mapping.</span></div>
-            <div class="subject-year-tables" id="programTableWrap" hidden></div>
+            <!-- The Curriculum Builder Plan tab's year blocks (placement-groups.js renderVersionGroups), as on Offering History. -->
+            <div class="subject-plan csms-plan" id="programTableWrap" hidden></div>
           </div>
         </div>
 
@@ -172,13 +173,15 @@ require __DIR__ . '/../../../shared/sidebar.php';
   <div class="footer">Bestlink College of the Philippines &middot; CSMS-SMS2 &copy; 2026</div>
 </div>
 
-<div class="curriculum-modal" id="subjectDialog" hidden>
+<!-- One dialog for details, create and edit: the shared .csms-usage-dialog with Subject Mapping's Placement details header
+     (.mapping-details-modal), as the Academic Strand/Course Assignment "Where used" dialog. Header and footer stay put; only the body scrolls. -->
+<div class="curriculum-modal mapping-details-modal csms-usage-dialog" id="subjectDialog" hidden>
   <div class="modal-backdrop" id="subjectBackdrop"></div>
-  <section class="modal-dialog subject-dialog" role="dialog" aria-modal="true" aria-labelledby="subjectDialogTitle">
-    <div class="modal-header"><div><h2 id="subjectDialogTitle">Subject</h2><p class="modal-context" id="subjectDialogContext"></p></div><button type="button" class="modal-close-button" id="subjectDialogX" aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
-    <form id="subjectForm" novalidate>
-      <div class="confirmation-body" id="subjectDialogBody"></div>
-      <div class="modal-actions modal-actions-padded" id="subjectDialogFooter"></div>
+  <section class="modal-dialog modal-dialog-scroll subject-dialog" role="dialog" aria-modal="true" aria-labelledby="subjectDialogTitle" aria-describedby="subjectDialogContext">
+    <div class="modal-header"><div><p class="modal-kicker" id="subjectDialogKicker">Subject</p><h2 id="subjectDialogTitle">Subject</h2><p class="modal-context" id="subjectDialogContext"></p></div><button type="button" class="modal-close-button" id="subjectDialogX" aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+    <form id="subjectForm" class="subject-dialog__form" novalidate>
+      <div class="modal-body subject-dialog__body" id="subjectDialogBody"></div>
+      <div class="modal-footer subject-dialog__footer" id="subjectDialogFooter"></div>
     </form>
   </section>
 </div>
@@ -186,6 +189,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
 <script src="../assets/curriculum-common.js?v=<?= $v('../assets/curriculum-common.js') ?>"></script>
 <script src="../../../js/csms-menu.js?v=<?= $v('../../../js/csms-menu.js') ?>"></script>
+<script src="../assets/placement-groups.js?v=<?= $v('../assets/placement-groups.js') ?>"></script>
 <script src="../assets/subject-master.js?v=<?= $v('../assets/subject-master.js') ?>"></script>
 </body>
 </html>

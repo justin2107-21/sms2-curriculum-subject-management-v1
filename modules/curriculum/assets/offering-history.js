@@ -154,12 +154,8 @@
         if (!state.timelines.has(key)) state.timelines.set(key, ui.fetchJson(api, { action: 'timeline', placement_id: placementId }).catch(error => { state.timelines.delete(key); throw error; }));
         return state.timelines.get(key);
     }
-    // Type comes from curriculum_version_subjects.is_required: 1 Required, 0 Optional (the Builder's word). Any other value keeps its own label in grey; none is a dash.
-    function typeBadge(value) {
-        if (value === null || value === undefined || value === '') return '—';
-        const known = String(value) === '1' ? ['Required', 'csms-chip--type'] : String(value) === '0' ? ['Optional', 'history-type--elective'] : [String(value), 'csms-chip--type-unset'];
-        return '<span class="csms-chip ' + known[1] + '">' + esc(known[0]) + '</span>';
-    }
+    // Type comes from curriculum_version_subjects.is_required: the shared Required / Optional chip (CurriculumUI.typeChip).
+    const typeBadge = value => ui.typeChip(value);
     function rowsTable(rows) {
         return '<div class="csms-table-scroll"><table class="csms-ctable csms-ctable--plan history-group-table"><colgroup><col class="csms-col-code"><col><col class="history-col-units"><col class="history-col-type"><col class="history-col-last"></colgroup>' +
             '<thead><tr><th scope="col" class="csms-ctable__code">Code</th><th scope="col">Title</th><th scope="col" class="csms-ctable__num">Units</th><th scope="col" class="csms-ctable__center">Type</th><th scope="col" class="csms-ctable__center">Last offered' + lastOfferedInfo() + '</th></tr></thead><tbody>' +

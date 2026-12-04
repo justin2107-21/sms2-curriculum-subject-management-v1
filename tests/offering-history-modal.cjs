@@ -13,7 +13,7 @@ const root = el('offeringHistoryWorkspace'); root.dataset = { historyApi: '/api'
 let cascadeConfig, versionNo = '42', context, timeline, reported, subjects, opened = 0;
 const calls = [];
 const esc = s => String(s ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
-const ui = { escapeHtml: esc, codeHtml: c => esc(c).replaceAll('/', '/<wbr>'), formatUnits: v => String(v), formatDate: () => 'Dec 3, 2026', debounce: f => f, setCount(e, n) { e.textContent = n + ' records'; }, showToast(m) { throw new Error(m); },
+const ui = { escapeHtml: esc, typeChip: v => v === null || v === undefined || v === '' ? '—' : '<span class="csms-chip ' + (String(v) === '1' ? 'csms-chip--type">Required' : String(v) === '0' ? 'csms-chip--optional">Optional' : 'csms-chip--type-unset">' + esc(v)) + '</span>', codeHtml: c => esc(c).replaceAll('/', '/<wbr>'), formatUnits: v => String(v), formatDate: () => 'Dec 3, 2026', debounce: f => f, setCount(e, n) { e.textContent = n + ' records'; }, showToast(m) { throw new Error(m); },
   createModal: () => ({ open() { opened++; }, close() {} }),
   createCascadingAutocomplete: c => { cascadeConfig = c; return { get: i => ({ getSelectedId: () => (i === 2 ? versionNo : '1') }) }; },
   fetchJson: async (api, a) => {

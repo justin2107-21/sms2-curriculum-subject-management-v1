@@ -1,5 +1,5 @@
 [
-  ["modules/curriculum/assets/subject-master.js",["<strong class=\"csms-ctable__code csms-code-cell\">' + esc(row.subject_code)","<strong class=\"csms-ctable__code csms-code-cell\">' + esc(r.subject_code)"]],
+  ["modules/curriculum/assets/subject-master.js",["<strong class=\"csms-ctable__code csms-code-cell\">' + esc(row.subject_code)","<strong class=\"csms-code-cell\">' + ui.codeHtml(r.subject_code)"]],
   ["modules/curriculum/assets/builder-workspace.js",["<td class=\"builder-subjects__code csms-code-cell\">","<td><strong class=\"csms-code-cell\">' + esc(code)"]],
   ["js/csms-review.js",["'<td' + (c.code ? ' class=\"csms-ctable__code csms-code-cell\"' : '') + '>'"]],
   ["modules/curriculum/assets/subject-mapping-matrix.js",["'<tr><td class=\"map-table__code csms-code-cell\">'"]],

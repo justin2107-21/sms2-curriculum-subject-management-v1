@@ -50,6 +50,74 @@ class SubjectEquivalencyService
         return ['programs' => $programs, 'reviewer' => $reviewer];
     }
 
+    /** Words left out of the similar-title rule: stop words and roman numerals (numbers are dropped separately). */
+    private const SIMILAR_IGNORED_WORDS = ['a', 'an', 'and', 'at', 'by', 'for', 'from', 'in', 'into', 'of', 'on', 'or', 'the', 'to', 'with',
+        'i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x'];
+    public const SIMILAR_MIN_SHARE = 0.6;
+
+    /**
+     * Find possible equivalents (read-only, rule-based; nothing is saved). Active BCP subjects only (never CHED reference subjects);
+     * pairs that already have a decision are left out.
+     * exact: same title and units, or a code inside a combined code. A pair matched by both rules is one row with both rules.
+     * similar: equal units and at least 60% of the significant title words shared (share = shared words / words of the longer title),
+     * leaving out pairs already in exact. The page pre-fills Record decision from suggested_decision and suggested_reason.
+     */
+    public function suggestions(): array
+    {
+        $subject = static fn(array $row, string $side): array => ['id' => (int)$row[$side . '_id'], 'code' => (string)$row[$side . '_code'], 'title' => (string)$row[$side . '_title'], 'units' => (float)$row[$side . '_units']];
+        $key = static fn(int $x, int $y): string => min($x, $y) . ':' . max($x, $y);
+        $exact = [];
+        foreach ($this->equivalencies->suggestedPairs() as $row) {
+            $k = $key((int)$row['first_id'], (int)$row['second_id']);
+            $exact[$k] ??= ['first' => $subject($row, 'first'), 'second' => $subject($row, 'second'), 'rules' => [], 'reasons' => [], 'suggested_decision' => 'equivalent'];
+            $sameTitle = $row['rule_id'] === 'same_title_units';
+            $exact[$k]['rules'][] = ['id' => $row['rule_id'], 'label' => $sameTitle ? 'Same title and units' : 'Code inside combined code'];
+            $exact[$k]['reasons'][] = $sameTitle ? 'Same title and units, different code.' : 'Code ' . $row['first_code'] . ' is part of combined code ' . $row['second_code'] . '.';
+        }
+        foreach ($exact as &$pair) { $pair['suggested_reason'] = implode(' ', $pair['reasons']); unset($pair['reasons']); }
+        unset($pair);
+
+        // Similar titles: words indexed once, so only subjects that share a word are compared.
+        $subjects = $this->equivalencies->activeBcpSubjects();
+        $decided = array_flip(array_map(static fn(array $p): string => $key((int)$p[0], (int)$p[1]), $this->equivalencies->decidedPairs()));
+        $words = []; $index = [];
+        foreach ($subjects as $i => $s) {
+            $words[$i] = self::significantWords((string)$s['subject_title']);
+            foreach ($words[$i] as $word) $index[$word][] = $i;
+        }
+        $similar = [];
+        foreach ($subjects as $i => $s) {
+            $candidates = [];
+            foreach ($words[$i] as $word) foreach ($index[$word] as $j) if ($j > $i) $candidates[$j] = true;
+            foreach (array_keys($candidates) as $j) {
+                $t = $subjects[$j];
+                $k = $key((int)$s['id'], (int)$t['id']);
+                if ((float)$s['units'] !== (float)$t['units'] || isset($decided[$k]) || isset($exact[$k])) continue;
+                $shared = array_values(array_intersect($words[$i], $words[$j]));
+                $share = count($shared) / max(count($words[$i]), count($words[$j]));
+                if ($share + 1e-9 < self::SIMILAR_MIN_SHARE) continue;
+                [$first, $second] = strcmp((string)$s['subject_code'], (string)$t['subject_code']) <= 0 ? [$s, $t] : [$t, $s];
+                $similar[] = [
+                    'first' => ['id' => (int)$first['id'], 'code' => (string)$first['subject_code'], 'title' => (string)$first['subject_title'], 'units' => (float)$first['units']],
+                    'second' => ['id' => (int)$second['id'], 'code' => (string)$second['subject_code'], 'title' => (string)$second['subject_title'], 'units' => (float)$second['units']],
+                    'rules' => [['id' => 'similar_title', 'label' => 'Similar']], 'share' => round($share, 2),
+                    'suggested_decision' => 'needs_review',
+                    'suggested_reason' => 'Similar titles (shared words: ' . implode(', ', $shared) . ') and the same units.',
+                ];
+            }
+        }
+        usort($similar, static fn(array $x, array $y): int => [$y['share'], $x['first']['code'], $x['second']['code']] <=> [$x['share'], $y['first']['code'], $y['second']['code']]);
+        $exact = array_values($exact);
+        return ['exact' => $exact, 'exact_total' => count($exact), 'similar' => $similar, 'similar_total' => count($similar)];
+    }
+
+    /** Significant title words: lower-case words without numbers, roman numerals and stop words, each once. */
+    private static function significantWords(string $title): array
+    {
+        $words = preg_split('/[^a-z0-9]+/', strtolower($title), -1, PREG_SPLIT_NO_EMPTY);
+        return array_values(array_unique(array_filter($words, static fn(string $w): bool => !ctype_digit($w) && !in_array($w, self::SIMILAR_IGNORED_WORDS, true))));
+    }
+
     /** Reviewed-by search: two characters minimum, at most 20 users. */
     public function reviewerSearch(array $input): array
     {

@@ -24,7 +24,7 @@
         mode: 'create', record: null, comparison: null, archiveId: null,
         // adopted: the picked pair already had a record (subjects stay changeable). authored / touched: what the user entered or left.
         adopted: false, authored: { decision: false, reason: false }, touched: { decision: false, reason: false }, baselineReason: '',
-        picks: { A: null, B: null }, shownPair: '', saving: false, cimfBusy: false, opener: null, openedAs: 'create', confirmReturn: null,
+        picks: { A: null, B: null }, autoCimf: false, prefilled: false, shownPair: '', saving: false, cimfBusy: false, opener: null, openedAs: 'create', confirmReturn: null,
         view: { search: '', decision_status: '', status: 'active', academic_program_id: '', reviewed_by: '', reviewed_from: '', reviewed_to: '', range: '', reason: '', sort: 'reviewed_at', direction: 'desc', page: 1, per_page: 20 } };
 
     const dialogElement = $('equivalencyDialog');
@@ -231,6 +231,78 @@
             showListState('error', error.message);
         }
     }
+    // Find possible equivalents (modal): rule-based pairs among active BCP subjects, from the read-only suggestions endpoint.
+    // Exact matches (same title and units; code inside a combined code) and similar subjects (equal units, shared title words).
+    // Nothing is saved from here: "Review" opens the Record decision form pre-filled, "Ask CIMF" opens the same form and runs the
+    // existing CIMF review (advice only). Each section shows 10 rows, then "Show all".
+    const FIND_ROWS = 10;
+    const findElement = $('equivalencyFindDialog');
+    const findDialog = ui.createModal(findElement);
+    const findTip = window.CsmsViewportTip?.({ root: findElement, trigger: '.csms-info__btn[data-tip]', id: 'equivalencyFindTip', className: 'csms-viewport-tip' });
+    const find = { exact: [], similar: [], all: { exact: false, similar: false }, request: 0 };
+    // Subject cell: the code (link to the Subject Master record) on the first line, the title on the second.
+    function findSubjectCell(subject) {
+        return '<a class="csms-link csms-code-cell equivalency-find-code" href="../pages/subjects.php?subject_id=' + Number(subject.id) + '">' + ui.codeHtml(subject.code) + '</a>' +
+            '<span class="csms-sub equivalency-find-title">' + esc(subject.title) + '</span>';
+    }
+    function findRow(section, pair, index) {
+        const units = value => Number(value).toFixed(1);
+        const label = pair.first.code + ' and ' + pair.second.code;
+        const chip = section === 'similar' ? 'csms-chip--under_review' : 'csms-chip--type';
+        const ref = section + ':' + index;
+        return '<tr>' +
+            '<td>' + findSubjectCell(pair.first) + '</td>' +
+            '<td class="csms-ctable__center" aria-hidden="true">⇄</td>' +
+            '<td>' + findSubjectCell(pair.second) + '</td>' +
+            '<td class="csms-ctable__num">' + esc(pair.first.units === pair.second.units ? units(pair.first.units) : units(pair.first.units) + ' / ' + units(pair.second.units)) + '</td>' +
+            '<td>' + pair.rules.map(rule => '<span class="csms-chip ' + chip + '">' + esc(rule.label) + '</span>').join(' ') + '</td>' +
+            '<td class="csms-ctable__action equivalency-suggestion-actions">' +
+            (canManage ? '<button type="button" class="button-muted" data-find-review="' + ref + '" aria-label="Review ' + esc(label) + '">Review</button>' : '') +
+            '<button type="button" class="button-muted" data-find-cimf="' + ref + '" aria-label="Ask CIMF about ' + esc(label) + '"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Ask CIMF</button></td></tr>';
+    }
+    function renderFindSection(section) {
+        const id = 'equivalencyFind' + section[0].toUpperCase() + section.slice(1);
+        const rows = find[section];
+        const shown = find.all[section] ? rows : rows.slice(0, FIND_ROWS);
+        $(id).hidden = false;
+        $(id + 'Count').textContent = '(' + rows.length + ')';
+        $(id + 'Empty').hidden = rows.length > 0;
+        $(id + 'Wrap').hidden = rows.length === 0;
+        $(id + 'Rows').innerHTML = shown.map((pair, index) => findRow(section, pair, index)).join('');
+        $(id + 'More').hidden = find.all[section] || rows.length <= FIND_ROWS;
+        $(id + 'More').textContent = 'Show all ' + rows.length;
+    }
+    function showFindState(which, message) {
+        $('equivalencyFindLoading').hidden = which !== 'loading';
+        $('equivalencyFindError').hidden = which !== 'error';
+        if (which !== 'result') { $('equivalencyFindExact').hidden = true; $('equivalencyFindSimilar').hidden = true; }
+        if (which === 'error') $('equivalencyFindErrorText').textContent = message || '';
+    }
+    async function loadFind() {
+        const request = ++find.request;
+        showFindState('loading');
+        try {
+            const payload = await ui.fetchJson(endpoint, { action: 'suggestions' });
+            if (request !== find.request) return;
+            find.exact = payload.exact || [];
+            find.similar = payload.similar || [];
+            find.all = { exact: false, similar: false };
+            showFindState('result');
+            renderFindSection('exact');
+            renderFindSection('similar');
+        } catch (error) {
+            if (request === find.request) showFindState('error', error.message);
+        }
+    }
+    function openFind() { findDialog.open(); loadFind(); }
+    function closeFind() { find.request += 1; findTip?.hide(); findDialog.close(); }
+    function openSuggestion(ref, askCimf) {
+        const [section, index] = String(ref).split(':');
+        const pair = find[section]?.[Number(index)];
+        if (!pair) return;
+        closeFind();
+        openDialog('create', null, { a: pair.first, b: pair.second, decision: pair.suggested_decision, reason: pair.suggested_reason, askCimf });
+    }
     function applyView(push) { syncControls(); renderChips(); writeUrl(push); loadRecords(); }
     function localDate(offsetDays) {
         const date = new Date();
@@ -275,7 +347,9 @@
                 const payload = await ui.fetchJson(endpoint, { action: 'subject_search', search: query });
                 const total = Number(payload.pagination?.total_records || 0);
                 $('subject' + side + 'Hint').textContent = total > (payload.subjects || []).length ? 'Showing the first 20 of ' + total + ' matches. Keep typing to narrow.' : '';
-                return payload.subjects || [];
+                // The subject already chosen on the other side is never offered here.
+                const taken = $('subject' + other + 'Select').value;
+                return (payload.subjects || []).filter(subject => String(subject.id) !== taken);
             },
             getId: subject => subject.id,
             format: subject => ({ label: subject.subject_code + ' — ' + subject.subject_title, code: subject.subject_code, title: subject.subject_title }),
@@ -310,8 +384,6 @@
             $('subject' + side + 'Pick').classList.toggle('is-locked', subjectsLocked());
         });
         $('equivalencySubjectsTitle').textContent = subjectsLocked() ? 'Subjects' : 'Choose subjects';
-        $('equivalencySubjectsCount').textContent = chosen + ' of 2 chosen';
-        $('equivalencySubjectsCount').hidden = subjectsLocked();
         $('comparisonEmptyText').textContent = chosen === 1 ? 'Pick the second subject.' : 'Pick two subjects to compare.';
     }
     function subjectPicked(side, other, subject) {
@@ -478,6 +550,7 @@
             }
             if (notice) setNotice(notice);
             applyMode();
+            if (state.autoCimf) { state.autoCimf = false; runCimfReview(); }
         } catch (error) {
             if (request !== state.compareRequest) return;
             $('comparisonErrorText').textContent = error.message;
@@ -505,7 +578,6 @@
     function updateActions() {
         const complete = Boolean(decisionValue()) && !reasonProblem();
         if (saveButton && !state.saving) saveButton.disabled = !state.comparison || !['create', 'edit'].includes(state.mode) || !complete;
-        $('equivalencyDecisionState').textContent = complete ? 'Complete' : 'Incomplete';
         cimfButton.disabled = state.cimfBusy || state.saving || !state.comparison || !window.CSMSCIMF;
     }
     function fillDecision(record) {
@@ -547,8 +619,12 @@
         renderPicks();
         updateActions();
     }
-    function openDialog(mode, record) {
+    // prefill (Find possible equivalents): both subjects, a pre-selected decision and a suggested reason, all changeable; askCimf runs the
+    // CIMF review once the evidence has loaded. Nothing is saved until the user clicks Save.
+    function openDialog(mode, record, prefill) {
         if (mode !== 'view' && !canManage) mode = 'view';
+        state.autoCimf = Boolean(prefill?.askCimf);
+        state.prefilled = Boolean(prefill);
         state.opener = document.activeElement;
         state.openedAs = mode;
         state.mode = mode;
@@ -568,13 +644,23 @@
             setPicker('A', record.subject_id, record.subject_a_code, record.subject_a_title);
             setPicker('B', record.equivalent_subject_id, record.subject_b_code, record.subject_b_title);
         }
+        if (prefill) {
+            setPicker('A', prefill.a.id, prefill.a.code, prefill.a.title);
+            setPicker('B', prefill.b.id, prefill.b.code, prefill.b.title);
+            if (canManage) {
+                setDecision(prefill.decision || '');
+                reasonInput.value = prefill.reason || '';
+                state.baselineReason = reasonInput.value.trim();
+                updateCounter();
+            }
+        }
         applyMode();
         showComparisonState('empty');
         dialog.open();
         $('equivalencyBody').scrollTop = 0;
         // Queued after the shared dialog's own first-element focus.
         requestAnimationFrame(() => {
-            if (state.openedAs === 'create') $('subjectASearch').focus();
+            if (state.openedAs === 'create') (state.prefilled ? decisionStop() : $('subjectASearch')).focus();
             else if (state.openedAs === 'edit') decisionStop().focus();
             else $('equivalencyCancel').focus();
         });
@@ -709,13 +795,22 @@
         updateActions();
     }
     if (cimfActions) new MutationObserver(syncCimfBusy).observe(cimfActions, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled'] });
-    cimfButton.addEventListener('click', () => {
+    function runCimfReview() {
         if (!window.CSMSCIMF || !state.comparison || state.cimfBusy) return;
         setCimfBeside(true);
         window.CSMSCIMF.updateContext?.();
         window.CSMSCIMF.open('review');
         syncCimfBusy();
+    }
+    cimfButton.addEventListener('click', runCimfReview);
+    findElement.addEventListener('click', event => {
+        const review = event.target.closest('[data-find-review]'), cimf = event.target.closest('[data-find-cimf]'), more = event.target.closest('[data-find-more]');
+        if (review) openSuggestion(review.dataset.findReview, false);
+        else if (cimf) openSuggestion(cimf.dataset.findCimf, true);
+        else if (more) { find.all[more.dataset.findMore] = true; renderFindSection(more.dataset.findMore); }
     });
+    $('equivalencyFindRetry').addEventListener('click', loadFind);
+    document.querySelectorAll('[data-find-equivalents]').forEach(button => button.addEventListener('click', openFind));
 
     // ---------- events ----------
     form.addEventListener('submit', submitDecision);
