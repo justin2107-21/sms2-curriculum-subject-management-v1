@@ -128,5 +128,27 @@
         });
         return html;
     }
-    window.CurriculumPlacementView = { group, load, render, yearLabel, termSlot, renderYears };
+    // A page's subject list grouped by its placement in one curriculum version, drawn as the Builder Plan tab's year blocks (renderYears):
+    // per year 1st and 2nd Semester side by side (stacked below 1100px), an empty one "No subjects", any other term full width below,
+    // then "Not placed in this version" full width last. Shared by Academic Strand/Course Assignment and Subject Offering History.
+    // options.placement(record) -> { year_level, semester } or null (not placed); options.table(records) -> the card's table HTML;
+    // options.id(record) -> a stable id for ordering; options.emptySlots = false leaves an empty semester column out (while filtering). Same for every program, curriculum, version and role.
+    function renderVersionGroups(records, options) {
+        const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const count = n => n + (n === 1 ? ' subject' : ' subjects');
+        const notPlaced = 'Not placed in this version';
+        const placed = [], rest = [];
+        records.forEach(record => {
+            const at = options.placement(record);
+            if (at) placed.push(Object.assign({}, record, { id: options.id ? options.id(record) : record.id, year_level: yearLabel(at.year_level), semester: at.semester || '', __record: record }));
+            else rest.push(record);
+        });
+        // One semester card; the year is read out with it.
+        const termCard = (year, yearName, name, term, extraClass) => '<article class="csms-term builder-term' + extraClass + '"><header><strong><span class="sr-only">' + esc(yearName) + ' · </span>' + esc(name || 'Semester not specified') + '</strong>'
+            + '<span class="csms-term__count">' + (term ? count(term.rows.length) : '') + '</span></header>' + (term ? options.table(term.rows.map(r => r.__record)) : '<p class="builder-term__empty">No subjects</p>') + '</article>';
+        return (placed.length ? renderYears(group(placed), termCard, n => count(n), { emptySlots: options.emptySlots !== false }) : '')
+            + (rest.length ? '<section class="builder-year" aria-label="' + notPlaced + '"><header class="builder-year__head"><h3>' + notPlaced + '</h3><span class="builder-year__count">' + count(rest.length) + '</span></header>'
+                + '<article class="csms-term builder-term builder-term--wide">' + options.table(rest) + '</article></section>' : '');
+    }
+    window.CurriculumPlacementView = { group, load, render, yearLabel, termSlot, renderYears, renderVersionGroups };
 }());

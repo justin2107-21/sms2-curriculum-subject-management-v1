@@ -1,14 +1,15 @@
 (function () {
     'use strict';
     // Academic Strand/Course Assignment: one program-first page under the shared Program / Curriculum / Version context bar.
-    // Assign / Unassign are PROGRAM-level. The selected curriculum version only scopes the Placed column and the Placed counts.
+    // Assign / Unassign are PROGRAM-level. The selected curriculum version only decides the year / semester groups and the Placed counts.
     const ui = window.CurriculumUI, root = document.getElementById('programAssignmentWorkspace');
     if (!ui || !root) return;
     const $ = id => document.getElementById(id), esc = ui.escapeHtml;
     const api = root.dataset.assignmentApi, builderPage = root.dataset.builderPage, manage = root.dataset.canManage === '1';
     const FILTERS = ['assigned', 'placed', 'placed_not_assigned', 'assigned_not_placed'];
-    const state = { context: null, records: [], page: 1, pages: 1, perPage: 20, total: 0, assigned: 0, filter: '', selected: [], pendingRemove: null, request: 0, timer: null, panelLocked: false };
-    const dialogs = { reconcile: manage ? ui.createModal($('reconcileModal')) : null, assign: manage ? ui.createModal($('assignModal')) : null, remove: manage ? ui.createModal($('removeModal')) : null, details: ui.createModal($('detailsModal'), { restoreFocus: () => usageRow() }) };
+    const state = { context: null, records: [], total: 0, assigned: 0, filter: '', selected: [], request: 0, rowsRequest: 0, timer: null, panelLocked: false };
+    const placementView = window.CurriculumPlacementView;
+    const dialogs = { reconcile: manage ? ui.createModal($('reconcileModal')) : null, assign: manage ? ui.createModal($('assignModal')) : null, details: ui.createModal($('detailsModal'), { restoreFocus: () => usageRow() }) };
 
     const inactiveTag = r => r.status && r.status !== 'active' ? ' · Inactive' : '';
     const programLabel = r => `${r.program_code} — ${r.program_name}`;
@@ -96,27 +97,30 @@
         $('reconcileReason').hidden = reason === ''; $('reconcileReasonTip').textContent = reason;
     }
     const syncFilterSelect = () => { $('coverageFilter').value = state.filter; };
-    // Year and semester in the selected version (a subject is placed once per version).
-    const placedIn = r => r.placements.length ? esc(termText(r.placements[0])) : '';
+    // ---- Groups: the Curriculum Builder Plan tab's year blocks (CurriculumPlacementView.renderYears, .builder-year* / .builder-term* in
+    // css/csms-components.css): per year, 1st and 2nd Semester side by side (stacked below 1100px), an empty one "No subjects", any
+    // other term full width below. A subject is placed once per version. "Not placed in this version" is a full-width block last. ----
+    const rowMarkup = r => `<tr class="csms-row-click" tabindex="0" data-row="${r.subject_id}" aria-haspopup="dialog" aria-label="${esc(r.subject_code)} ${esc(r.subject_title)}: where used">`
+        + `<td class="csms-ctable__code csms-code-cell">${ui.codeHtml(r.subject_code)}</td><td>${esc(r.subject_title)}${subjectChip({ status: r.subject_status, record_source: r.record_source })}</td>`
+        + `<td class="csms-ctable__num">${esc(r.units)}</td><td>${r.assigned ? chip('approved', 'Assigned') : chip('warning', 'Not assigned')}</td></tr>`;
+    const rowsTable = rows => '<div class="csms-table-scroll"><table class="csms-ctable assignment-table"><colgroup><col class="assignment-col-code"><col><col class="assignment-col-units"><col class="assignment-col-state"></colgroup>'
+        + '<thead><tr><th scope="col" class="csms-ctable__code">Code</th><th scope="col">Title</th><th scope="col" class="csms-ctable__num">Units</th><th scope="col">Assignment</th></tr></thead>'
+        + `<tbody>${rows.map(rowMarkup).join('')}</tbody></table></div>`;
+    // Grouped by placement in the selected version: the shared CurriculumPlacementView.renderVersionGroups (Builder year blocks).
+    const groupsMarkup = records => placementView.renderVersionGroups(records, { placement: r => r.placements[0] || null, id: r => r.subject_id, table: rowsTable });
     function renderRows() {
-        const rows = state.records;
-        $('assignmentRows').innerHTML = rows.map(r => `<tr class="csms-row-click" tabindex="0" data-row="${r.subject_id}" aria-haspopup="dialog">`
-            + `<td class="csms-ctable__code csms-code-cell">${esc(r.subject_code)}</td><td>${esc(r.subject_title)}${subjectChip({ status: r.subject_status, record_source: r.record_source })}</td>`
-            + `<td class="csms-ctable__num">${esc(r.units)}</td><td>${r.assigned ? chip('active', 'Assigned') : chip('warning', 'Not assigned')}</td><td>${placedIn(r)}</td>`
-            + `<td class="csms-ctable__action"><button type="button" class="csms-rowmenu" data-menu="${r.subject_id}" aria-haspopup="menu" aria-expanded="false" aria-label="Actions for ${esc(r.subject_code)}"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button></td></tr>`).join('');
-        $('assignmentTable').hidden = rows.length === 0;
-        $('assignNoMatch').hidden = rows.length !== 0;
-        // Totals of the whole filtered result (every page), counted by the server.
+        $('assignmentGroups').innerHTML = groupsMarkup(state.records);
+        $('assignmentGroups').hidden = state.records.length === 0;
+        $('assignNoMatch').hidden = state.records.length !== 0;
+        // Totals of the whole filtered result, counted by the server.
         $('assignmentCount').innerHTML = `<strong>${state.total}</strong> record${state.total === 1 ? '' : 's'} · <strong>${state.assigned}</strong> assigned · <strong>${state.total - state.assigned}</strong> not assigned`;
-        ui.renderPagination($('assignmentPagination'), { page: state.page, per_page: state.perPage, total_records: state.total, total_pages: state.pages }, page => { state.page = page; loadRows(); });
-        $('assignmentPagination').hidden = state.pages <= 1;
     }
     const hasSubjects = () => state.context && (state.context.assigned_count + state.context.placed_not_assigned) > 0;
 
     // ---- Loading: the context bar changes in bursts (program, curriculum, version), so wait for it to settle ----
     function scheduleLoad() {
         clearTimeout(state.timer);
-        state.timer = setTimeout(() => { state.page = 1; loadContext(); }, 250);
+        state.timer = setTimeout(loadContext, 250);
     }
     async function loadContext() {
         const ticket = ++state.request, id = programId(), version = versionId();
@@ -137,21 +141,30 @@
             if (ticket === state.request) window.CSMSContextLoading?.contentLoaded(version);
         }
     }
+    // Every row of the version, grouped: the list API pages (at most 50 a page), so read the pages one after another.
+    const ROWS_PAGE = 50, MAX_PAGES = 200;
     async function loadRows(ticket = state.request) {
         if (!state.context) return;
         if (!hasSubjects()) { showPanel('none'); return; }
         showPanel('list');
+        const mine = ++state.rowsRequest, current = () => ticket === state.request && mine === state.rowsRequest;
+        const query = { action: 'list', type: 'program', id: programId(), ...(versionId() ? { version_id: versionId() } : {}), filter: state.filter, search: $('assignmentSearch').value.trim(), per_page: ROWS_PAGE };
         try {
-            const payload = await ui.fetchJson(api, { action: 'list', type: 'program', id: programId(), ...(versionId() ? { version_id: versionId() } : {}), filter: state.filter, search: $('assignmentSearch').value.trim(), page: state.page, per_page: $('perPage').value });
-            if (ticket !== state.request) return;
-            state.records = payload.assignments; state.page = payload.pagination.page; state.pages = payload.pagination.total_pages; state.total = payload.pagination.total_records; state.perPage = payload.pagination.per_page; state.assigned = payload.assigned_records;
+            const rows = []; let page = 1, first = null, pages = 1;
+            do {
+                const payload = await ui.fetchJson(api, { ...query, page });
+                if (!current()) return;
+                first = first || payload; pages = Math.min(MAX_PAGES, Number(payload.pagination.total_pages) || 1);
+                rows.push(...payload.assignments);
+            } while (++page <= pages);
+            state.records = rows; state.total = Number(first.pagination.total_records); state.assigned = Number(first.assigned_records);
             renderRows();
-        } catch (error) { if (ticket === state.request) { ui.showToast(error.message || 'Subjects could not be loaded.', 'error'); window.CSMSContextLoading?.contentFailed(); } }
+        } catch (error) { if (current()) { ui.showToast(error.message || 'Subjects could not be loaded.', 'error'); window.CSMSContextLoading?.contentFailed(); } }
     }
-    async function refresh() { await loadContext(); }
+    async function refresh() { usageView.data = null; await loadContext(); }
     function setFilter(value) {
         state.filter = FILTERS.includes(value) ? value : '';
-        state.page = 1; syncFilterSelect(); syncUrl(); loadRows();
+        syncFilterSelect(); syncUrl(); loadRows();
     }
 
     // ---- Assign (dialog, bulk) ----
@@ -172,14 +185,8 @@
         data.set('action', 'assign'); data.set('view', 'program'); data.set('context_id', programId()); data.set('record_ids', JSON.stringify(ids));
         return ui.postForm(api, data);
     }
-    // Reason an Assign is unavailable for one row (shown in the menu, and as a toast if it is still attempted).
-    const rowAssignBlock = row => assignBlockReason() || (row.subject_status !== 'active' ? 'Inactive subjects cannot be newly assigned.' : '');
-    async function assignOne(row) {
-        const blocked = rowAssignBlock(row);
-        if (blocked) { ui.showToast(blocked, 'error'); return; }
-        try { const result = await postAssign([row.subject_id]); ui.showToast(result.message, 'success'); await refresh(); }
-        catch (error) { ui.showToast(error.message || 'The subject could not be assigned.', 'error'); }
-    }
+    // Why Assign is unavailable for one subject (shown in the Where used dialog).
+    const subjectAssignBlock = status => assignBlockReason() || (status !== 'active' ? 'Inactive subjects cannot be newly assigned.' : '');
 
     // ---- Assign all placed: preview, then one server action (single transaction, idempotent, program-level only) ----
     const reconcileIds = () => ({ program_id: programId(), curriculum_id: cascade.get(1).getSelectedId(), version_id: versionId() });
@@ -212,22 +219,33 @@
         catch (error) { ui.showFormError($('reconcileModal'), error.message || 'The subjects could not be assigned. Nothing was changed.'); button.disabled = false; }
     }
 
-    // ---- Unassign: the server decides and names the curricula and versions that block it ----
-    function openRemove(row) {
-        if (!manage) { ui.showToast('You do not have permission to unassign subjects.', 'error'); return; }
-        if (!row.assignment_id) { ui.showToast('This subject is not assigned to the program.', 'error'); return; }
-        state.pendingRemove = row.assignment_id; ui.clearFormError($('removeModal'));
-        $('removeMessage').textContent = `Unassign ${subjectLabel(row)} from ${programLabel(state.context)}?`;
-        dialogs.remove.open();
+    // ---- Curriculum Builder deep link: the program, curriculum and version, and ?subject= so the Builder scrolls to the subject's
+    // row and highlights it (read-only handling in builder-workspace.js). Defaults to the version selected here. ----
+    function builderUrl(subjectId, place = null) {
+        const q = new URLSearchParams(place ? { program_id: place.academic_program_id || programId(), curriculum_id: place.curriculum_id } : ctx());
+        const version = place ? place.version_id : versionId();
+        if (version) q.set('version_id', version);
+        if (subjectId) q.set('subject', subjectId);
+        return `${builderPage}?${q}`;
+    }
+    const placedHere = row => Boolean(versionId() && row && row.placements.length);
+
+    // ---- Unassign is refused while the subject is placed in this program's curricula (BCP versions; the server decides and says so too).
+    // Shown from what is loaded: the row's placement in the selected version until Where used arrives, then every placement in the program. ----
+    function blockingPlacements(row) {
+        const usage = usageView.data && Number(usageView.data.subject.id) === Number(usageView.id) ? usageView.data : null;
+        if (usage) return usage.placements.filter(p => String(p.academic_program_id) === String(programId()) && !p.record_source);
+        return !row || state.context?.version_reference ? [] : row.placements;
     }
 
     // ---- Where used: every program and every curriculum version, whatever is selected in the bar ----
     // A section scrolls on its own after about 7 rows (CSS) and gets its own search box above this many.
     const USAGE_SEARCH_OVER = 8;
-    const usageView = { id: null, ticket: 0 };
+    const usageView = { id: null, ticket: 0, data: null, unassignBlocked: '', chips: '' };
     const usageCell = (label, html, extra = '') => `<td role="cell" data-label="${label}"${extra}>${html}</td>`;
-    function usageSection({ key, title, columns, rows, empty, searchLabel }) {
-        const head = `<div class="usage-section__head"><h3 id="usage-${key}-title">${title}</h3><span class="csms-chip csms-chip--type usage-count" role="status">${rows.length}</span>`
+    function usageSection({ key, title, columns, rows, empty, searchLabel, chips = false }) {
+        const head = `<div class="usage-section__head"><h3 class="csms-modal-heading mapping-detail-section" id="usage-${key}-title">${title}</h3><span class="csms-chip csms-chip--type usage-count" role="status">${rows.length}</span>`
+            + (chips ? `<span class="mapping-detail-chips usage-chips" data-usage-chips>${usageView.chips}</span>` : '')
             + (rows.length > USAGE_SEARCH_OVER ? `<input type="search" class="usage-search" placeholder="${searchLabel}" aria-label="${searchLabel} in ${title}" autocomplete="off" maxlength="100"/>` : '') + '</div>';
         const body = rows.length
             ? `<div class="usage-scroll"><table class="csms-ctable usage-table usage-table--${key}" role="table" aria-labelledby="usage-${key}-title"><thead role="rowgroup"><tr role="row">${columns.map(c => `<th scope="col" role="columnheader">${c}</th>`).join('')}</tr></thead>`
@@ -244,19 +262,18 @@
             + usageCell('Curriculum', esc(p.curriculum_code)) + usageCell('Version / CMO', esc(p.version_label))
             + (p.year_level || p.semester ? usageCell('Year', esc(p.year_level || '—')) + usageCell('Semester', esc(p.semester || '—'))
                 : usageCell('Year and semester', esc(termText(p)), ' colspan="2"')) }));
-        return usageSection({ key: 'assigned', title: 'Assigned to programs / strands', columns: ['Program', 'Program name'], rows: assigned, empty: 'Not assigned to any program or strand.', searchLabel: 'Search program code or name' })
+        return usageSection({ key: 'assigned', title: 'Assigned to programs / strands', columns: ['Program', 'Program name'], rows: assigned, empty: 'Not assigned to any program or strand.', searchLabel: 'Search program code or name', chips: true })
             + usageSection({ key: 'placed', title: 'Placed in curricula', columns: ['Program', 'Curriculum', 'Version / CMO', 'Year', 'Semester'], rows: placed, empty: 'Not placed in any curriculum.', searchLabel: 'Search program, curriculum or version' });
     }
-    function renderUsageSubject(u) {
-        const subject = u.subject, title = subject.subject_title || '', active = subject.status === 'active';
-        $('detailsSubject').innerHTML = `<strong>${esc(subject.subject_code)}</strong>${title ? ' · ' + esc(title) : ''}`;
-        $('detailsSubject').title = title ? `${subject.subject_code} · ${title}` : '';
-        const stat = html => `<span class="csms-chip csms-chip--type-unset">${html}</span>`;
-        const programs = u.assigned.length, curricula = u.placements.length;
-        $('detailsSummary').innerHTML = stat(`Units: ${esc(subject.units === null || subject.units === undefined || subject.units === '' ? '—' : subject.units)}`)
-            + (ui.subjectReferenceChip(subject) || chip(active ? 'active' : 'inactive', active ? 'Active' : 'Inactive'))
-            + stat(`Assigned to ${programs} program${programs === 1 ? '' : 's'}`) + stat(`Placed in ${curricula} ${curricula === 1 ? 'curriculum' : 'curricula'}`);
-        $('detailsSummary').hidden = false;
+    // Header (code, title) as in Subject Mapping's Placement details. The Units chip (first, .mapping-detail-chips) and the status chip sit at
+    // the right end of the first section heading's line (usageSection chips); the counts are in the headings' count pills only.
+    function renderUsageSubject(subject) {
+        const title = subject.subject_title || '', active = subject.status === 'active';
+        $('detailsCode').textContent = subject.subject_code || '';
+        $('detailsTitle').textContent = title; $('detailsTitle').title = title;
+        const units = subject.units === null || subject.units === undefined || subject.units === '' ? '—' : subject.units;
+        usageView.chips = `<span>${esc(units)} Units</span>` + (ui.subjectReferenceChip(subject) || chip(active ? 'approved' : 'inactive', active ? 'Active' : 'Inactive'));
+        const slot = $('detailsBody').querySelector('[data-usage-chips]'); if (slot) slot.innerHTML = usageView.chips;
     }
     function filterUsageSection(input) {
         const section = input.closest('.usage-section'), query = input.value.trim().toLowerCase(), rows = [...section.querySelectorAll('tbody tr')];
@@ -268,14 +285,20 @@
         section.querySelector('.usage-scroll').scrollTop = 0;
     }
     // The dialog opens at once and shows loading, the result, or the error with Retry. A reply for an earlier opening is ignored.
-    async function loadUsage() {
+    async function loadUsage(quiet = false) {
         const ticket = ++usageView.ticket, body = $('detailsBody'), stale = () => ticket !== usageView.ticket || $('detailsModal').hidden;
-        $('detailsSubject').textContent = ''; $('detailsSubject').title = ''; $('detailsSummary').hidden = true;
-        body.innerHTML = '<div class="csms-empty" role="status"><i class="fa-solid fa-spinner" aria-hidden="true"></i><strong>Loading where this subject is used…</strong></div>';
+        const row = rowById(usageView.id);
+        // The row already on the page fills the header at once; the reply replaces it.
+        if (row) renderUsageSubject({ subject_code: row.subject_code, subject_title: row.subject_title, units: row.units, status: row.subject_status, record_source: row.record_source });
+        else { $('detailsCode').textContent = ''; $('detailsTitle').textContent = ''; usageView.chips = ''; }
+        if (!quiet) { usageView.data = null; usageView.unassignBlocked = ''; body.innerHTML = '<div class="csms-empty" role="status"><i class="fa-solid fa-spinner" aria-hidden="true"></i><strong>Loading where this subject is used…</strong></div>'; }
+        syncDetailsActions();
         try {
             const p = await ui.fetchJson(api, { action: 'usage', subject_id: usageView.id });
             if (stale()) return;
-            renderUsageSubject(p.usage); body.innerHTML = usageMarkup(p.usage); body.scrollTop = 0;
+            usageView.data = p.usage;
+            renderUsageSubject(p.usage.subject); body.innerHTML = usageMarkup(p.usage); if (!quiet) $('detailsDialog').scrollTop = 0;
+            syncDetailsActions();
             // A list that scrolls can be reached and scrolled from the keyboard.
             body.querySelectorAll('.usage-scroll').forEach(box => { if (box.scrollHeight > box.clientHeight) { box.tabIndex = 0; box.setAttribute('role', 'region'); box.setAttribute('aria-labelledby', box.querySelector('table').getAttribute('aria-labelledby')); } });
         } catch (error) {
@@ -283,13 +306,70 @@
             body.innerHTML = `<div class="csms-empty" role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><strong>${esc(error.message || 'Where used could not be loaded.')}</strong><button type="button" class="button-muted" data-usage-retry>Retry</button></div>`;
         }
     }
-    const usageRow = () => $('assignmentRows').querySelector(`[data-row="${usageView.id}"]`);
+    const usageRow = () => $('assignmentGroups').querySelector(`[data-row="${usageView.id}"]`);
     function openUsage(subjectId) {
         usageView.id = Number(subjectId);
+        if (manage) ui.clearFormError($('detailsModal'));
         // Focus the row first (also when opened from its "..." menu), so closing the dialog returns focus to it.
         usageRow()?.focus({ preventScroll: true });
         dialogs.details.open();
         loadUsage();
+    }
+    // ---- Dialog footer: Assign or Unassign (program_assignment.manage), Open in Builder (placed in the selected version), Close.
+    // Assigned state, assignment id and status come from Where used once it has loaded (the row may leave a filtered list), else the row.
+    function detailsFacts() {
+        const row = rowById(usageView.id), usage = usageView.data;
+        const mine = usage ? usage.assigned.find(a => String(a.academic_program_id) === String(programId())) : null;
+        return { row, assigned: usage ? Boolean(mine) : Boolean(row?.assigned), assignmentId: usage ? mine?.assignment_id : row?.assignment_id,
+            status: usage ? usage.subject.status : row?.subject_status, code: usage ? usage.subject.subject_code : row?.subject_code };
+    }
+    function syncDetailsActions() {
+        const f = detailsFacts(), link = $('detailsBuilderLink');
+        link.hidden = !placedHere(f.row);
+        link.href = placedHere(f.row) ? builderUrl(f.row.subject_id) : '#';
+        if (!manage) return;
+        const assign = $('detailsAssign'), unassign = $('detailsUnassign'), known = Boolean(f.row || usageView.data);
+        assign.hidden = !known || f.assigned; unassign.hidden = !known || !f.assigned;
+        // Unassign stays enabled; a placed subject is refused only when Unassign is clicked (unassignBlockedWarning), and that stays shown.
+        const warning = f.assigned ? (usageView.unassignBlocked || '') : known ? subjectAssignBlock(f.status) : '';
+        assign.disabled = !f.assigned && warning !== ''; unassign.disabled = f.assigned && warning !== '';
+        if (warning) ui.showFormError($('detailsModal'), warning); else ui.clearFormError($('detailsModal'));
+    }
+    // The placements that block an unassign, in the server's words; '' when none (from what is loaded, no request).
+    function unassignBlockedWarning(f) {
+        const blocking = blockingPlacements(f.row);
+        if (!blocking.length) return '';
+        const where = blocking.slice(0, 5).map(p => `${p.curriculum_code} / ${p.version_label}, ${termText(p)}`), more = blocking.length - where.length;
+        return `${f.code} cannot be unassigned. Placed in ${where.join('; ')}${more > 0 ? ` and ${more} more` : ''}. Remove it from those curriculum plans first.`;
+    }
+    // Runs the existing action, then refreshes the list (chip, totals) and this dialog (counts, footer) without closing it.
+    async function detailsAction(kind) {
+        const f = detailsFacts(), button = $(kind === 'assign' ? 'detailsAssign' : 'detailsUnassign');
+        if (button.disabled || (kind === 'unassign' && !f.assignmentId)) return;
+        if (kind === 'unassign') {
+            const blocked = unassignBlockedWarning(f);
+            if (blocked) {   // placed: say so in the dialog, focus the message, disable Unassign, send nothing
+                usageView.unassignBlocked = blocked; syncDetailsActions();
+                const box = $('detailsModal').querySelector('.form-error'); box.tabIndex = -1; box.focus();
+                return;
+            }
+        }
+        button.disabled = true;
+        try {
+            let result;
+            if (kind === 'assign') result = await postAssign([usageView.id]);
+            else { const data = new FormData(); data.set('action', 'remove'); data.set('id', f.assignmentId); result = await ui.postForm(api, data); }
+            ui.showToast(result.message, kind === 'assign' ? 'success' : 'updated');
+            await refresh();
+            if (!$('detailsModal').hidden) { await loadUsage(true); $(kind === 'assign' ? 'detailsUnassign' : 'detailsAssign').focus(); }
+        } catch (error) {
+            ui.showFormError($('detailsModal'), error.message || (kind === 'assign' ? 'The subject could not be assigned.' : 'The subject could not be unassigned.'));
+            button.disabled = false;
+        }
+    }
+    if (manage) {
+        $('detailsAssign').addEventListener('click', () => detailsAction('assign'));
+        $('detailsUnassign').addEventListener('click', () => detailsAction('unassign'));
     }
     $('detailsBody').addEventListener('input', e => { if (e.target.matches('.usage-search')) filterUsageSection(e.target); });
     $('detailsBody').addEventListener('click', e => { if (e.target.closest('[data-usage-retry]')) { $('detailsDialog').focus(); loadUsage(); } });
@@ -299,11 +379,6 @@
         e.preventDefault();
         const buttons = $('detailsDialog').querySelectorAll('button:not([disabled])'); buttons[buttons.length - 1]?.focus();
     });
-    function openBuilder() {
-        const q = new URLSearchParams(ctx());
-        if (versionId()) q.set('version_id', versionId());
-        window.location.assign(`${builderPage}?${q}`);
-    }
     function showCimfReview(assignmentId) {
         if (!state.context) { ui.showToast('Select a program first.', 'error'); return; }
         if (!window.CSMSCIMF) { ui.showToast('CIMF review is not available on this page.', 'error'); return; }
@@ -311,33 +386,14 @@
     }
     window.CSMSPageCIMFContext = () => ({ view: 'program', academic_program_id: programId(), curriculum_id: cascade.get(1).getSelectedId(), curriculum_version_id: versionId() });
 
-    // ---- Row menu (shared js/csms-menu.js) and events ----
+    // ---- Rows: a click, or Enter / Space on the focused row, opens Where used ----
     const rowById = id => state.records.find(r => Number(r.subject_id) === Number(id));
-    const rowMenu = window.CsmsMenu ? window.CsmsMenu.create($('assignmentRowMenu'), { esc, onSelect: (action, data) => {
-        const row = rowById(data.subject); if (!row) { ui.showToast('That subject is no longer in the list. Reload the page.', 'error'); return; }
-        if (action === 'assign') assignOne(row); else if (action === 'unassign') openRemove(row);
-        else if (action === 'usage') openUsage(row.subject_id); else if (action === 'builder') openBuilder();
-        else if (action === 'review') showCimfReview(row.assignment_id);
-    } }) : null;
-    function menuItems(row) {
-        const data = { subject: row.subject_id }, items = [];
-        if (manage) {
-            if (row.assigned) items.push({ action: 'unassign', label: 'Unassign', danger: true, data });
-            else { const blocked = rowAssignBlock(row); items.push({ action: 'assign', label: 'Assign', data, ...(blocked ? { disabled: true, hint: blocked } : {}) }); }
-        }
-        items.push({ action: 'usage', label: 'Where used', data }, { action: 'builder', label: 'Open in Curriculum Builder', data });
-        if (row.assigned) items.push({ action: 'review', label: 'CIMF review', data });
-        return items;
-    }
-    $('assignmentRows').addEventListener('click', e => {
-        const m = e.target.closest('[data-menu]');
-        if (m) { const row = rowById(m.dataset.menu); if (row) rowMenu?.open(m, menuItems(row)); return; }
+    $('assignmentGroups').addEventListener('click', e => {
         const tr = e.target.closest('[data-row]'); if (tr) openUsage(tr.dataset.row);
     });
-    $('assignmentRows').addEventListener('keydown', e => { if (e.target.matches?.('[data-row]') && ['Enter', ' '].includes(e.key)) { e.preventDefault(); openUsage(e.target.dataset.row); } });
+    $('assignmentGroups').addEventListener('keydown', e => { if (e.target.matches?.('[data-row]') && ['Enter', ' '].includes(e.key)) { e.preventDefault(); openUsage(e.target.dataset.row); } });
     $('coverageFilter').addEventListener('change', () => setFilter($('coverageFilter').value));
-    $('perPage').addEventListener('change', () => { state.page = 1; loadRows(); });
-    $('assignmentSearch').addEventListener('input', ui.debounce(() => { state.page = 1; loadRows(); }, 250));
+    $('assignmentSearch').addEventListener('input', ui.debounce(() => loadRows(), 250));
     $('cimfReviewButton').addEventListener('click', () => showCimfReview());
     if (manage) {
         $('assignButton').addEventListener('click', openAssign);
@@ -350,13 +406,6 @@
             try { const result = await postAssign(state.selected.map(r => Number(r.id))); dialogs.assign.close(); ui.showToast(result.message, 'success'); await refresh(); }
             catch (error) { ui.showFormError(e.currentTarget, error.message || 'Assignments could not be saved.'); }
             finally { ui.setFormSubmitting(e.currentTarget, false); }
-        });
-        $('confirmRemove').addEventListener('click', async function () {
-            if (!state.pendingRemove) return;
-            const data = new FormData(); data.set('action', 'remove'); data.set('id', state.pendingRemove); this.disabled = true;
-            try { const p = await ui.postForm(api, data); dialogs.remove.close(); ui.showToast(p.message, 'updated'); state.pendingRemove = null; await refresh(); }
-            catch (error) { ui.showFormError($('removeModal'), error.message || 'The subject could not be unassigned.'); }
-            finally { this.disabled = false; }
         });
     }
 

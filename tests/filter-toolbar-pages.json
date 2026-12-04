@@ -1,7 +1,7 @@
 [
   ["modules/curriculum/pages/subjects.php",["programSearch2","subjectSearch"]],
   ["modules/curriculum/pages/builder_workspace.php",["builderPlanSearch","builderRefSearch"]],
-  ["modules/curriculum/pages/subject_mapping.php",["mappingSubjectSearch","outcomeSearch"]],
+  ["modules/curriculum/pages/subject_mapping.php",["mappingSubjectSearch"]],
   ["modules/curriculum/pages/prerequisite_configuration.php",["ruleSearch"]],
   ["modules/curriculum/pages/electives_manager.php",["groupSearch"]],
   ["modules/curriculum/pages/academic_program_assignment.php",["assignmentSearch"]],

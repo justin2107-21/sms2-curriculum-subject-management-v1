@@ -171,7 +171,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
       </div>
       <div class="modal-body">
         <div class="mapping-detail-chips"><span id="mappingDetailsUnits"></span><span id="mappingDetailsPlacement"></span></div>
-        <h3 class="mapping-detail-section">Placement</h3>
+        <h3 class="csms-modal-heading mapping-detail-section">Placement</h3>
         <dl class="mapping-detail-facts">
           <div><dt>Program</dt><dd id="mappingDetailsProgram"></dd></div>
           <div><dt>Curriculum</dt><dd id="mappingDetailsCurriculum"></dd></div>
@@ -179,7 +179,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
           <div><dt>Year / Grade level</dt><dd id="mappingDetailsYear"></dd></div>
           <div><dt>Semester</dt><dd id="mappingDetailsSemester"></dd></div>
         </dl>
-        <h3 class="mapping-detail-section">Prerequisite information (read-only)</h3><p id="mappingDetailsRequires"></p>
+        <h3 class="csms-modal-heading mapping-detail-section">Prerequisite information (read-only)</h3><p id="mappingDetailsRequires"></p>
       </div>
       <div class="modal-footer mapping-details-footer">
         <?php if ($canViewSubjects): ?><a class="secondary-action-button" id="mappingDetailsSubjectLink"><i class="fa-solid fa-book" aria-hidden="true"></i> Subject record</a><?php endif; ?>

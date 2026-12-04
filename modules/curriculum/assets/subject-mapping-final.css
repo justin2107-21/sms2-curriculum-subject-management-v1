@@ -72,8 +72,8 @@
 .mapping-details-modal .modal-body { padding: 20px 24px; }
 .mapping-detail-chips { display: flex; align-items: center; gap: 10px; }
 .mapping-detail-chips > span:first-child { border-radius: 20px; padding: 5px 10px; background: #edf4ff; color: #1d5fc7; font-size: .8rem; font-weight: 650; }
-/* Same heading and label styles as the other Builder dialogs: dark bold section headings, dark semibold small labels, normal-weight values. */
-.mapping-detail-section { font-size: var(--csms-text-sm, .875rem); font-weight: 700; color: var(--csms-text, #1f2937); margin: 25px 0 8px; }
+/* Section headings: the shared .csms-modal-heading type (css/csms-components.css); only the spacing here. Labels dark semibold, values normal. */
+.mapping-detail-section { margin: 25px 0 8px; }
 .mapping-detail-facts { margin: 0; display: grid; }
 .mapping-detail-facts > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 15px; padding: 11px 0; border-bottom: 1px solid #edf1f6; }
 .mapping-detail-facts dt { color: var(--csms-text, #1f2937); font-size: var(--csms-text-xs, .75rem); font-weight: 600; }

@@ -102,6 +102,7 @@
             if (ticket !== state.ticket || placements === null) return;
             Object.assign(state, { ws: ws.workspace, summary: summary.summary, review: review, placements: placements, graph: graph });
             render();
+            if (!quiet) showLinkedSubject();
         } catch (error) {
             if (ticket !== state.ticket) return;
             showState('This version could not be opened', error.message || 'Try again, or choose another version.', 'fa-circle-exclamation');
@@ -109,6 +110,27 @@
         } finally {
             if (ticket === state.ticket) window.CSMSContextLoading?.contentLoaded(String(id));
         }
+    }
+
+    // ---- Deep link (read-only): ?version_id=<id>&subject=<id>, e.g. from Academic Strand/Course Assignment. Once the linked version
+    // is open, the Plan tab scrolls to that subject's row and highlights it briefly (the plan search's current-match outline). The
+    // parameter is then dropped from the address, so a reload or another version does not repeat it. Nothing is saved.
+    function showLinkedSubject() {
+        const params = new URLSearchParams(window.location.search);
+        const subject = params.get('subject');
+        if (!subject || !/^\d+$/.test(subject)) return;
+        const linkedVersion = params.get('version_id');
+        if (linkedVersion && String(linkedVersion) !== String(state.versionId)) return;
+        params.delete('subject');
+        const query = params.toString();
+        window.history.replaceState(window.history.state, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash);
+        const row = $('builderPlan').querySelector('tr[data-subject-id="' + subject + '"]');
+        if (!row) return;
+        if (state.tab !== 'plan') selectTab('plan', false);
+        const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        row.classList.add('is-current-match');
+        row.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+        setTimeout(function () { if (!planSearchActive) row.classList.remove('is-current-match'); }, 2500);
     }
 
     // ---- Conflicts ----
@@ -310,8 +332,8 @@
             term.rows.forEach(function (row) {
                 const problems = conflicts && conflicts.get(String(row.subject_id));
                 const required = Number(row.is_required) === 1;
-                card += '<tr data-search="' + esc((row.subject_code + ' ' + row.subject_title).toLowerCase()) + '"' + (problems ? ' class="has-conflict"' : '') + '>' +
-                    '<td class="builder-subjects__code csms-code-cell"><span class="builder-code" title="' + esc(row.subject_code) + '">' + esc(row.subject_code) + '</span></td>' +
+                card += '<tr data-search="' + esc((row.subject_code + ' ' + row.subject_title).toLowerCase()) + '" data-subject-id="' + Number(row.subject_id) + '"' + (problems ? ' class="has-conflict"' : '') + '>' +
+                    '<td class="builder-subjects__code csms-code-cell"><span class="builder-code" title="' + esc(row.subject_code) + '">' + ui.codeHtml(row.subject_code) + '</span></td>' +
                     '<td class="builder-subjects__title"><div class="builder-title-wrap"><span class="builder-title-text">' + esc(row.subject_title) + (required ? '' : ' <span class="placement-indicator placement-optional">Optional</span>') + '</span>' +
                     (problems ? '<button type="button" class="builder-conflict-btn" data-conflict="' + Number(row.subject_id) + '" aria-label="View conflict for ' + esc(row.subject_code) + '" title="View conflict"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></button>' : '') + '</div></td>' +
                     '<td class="builder-subjects__units">' + esc(ui.formatUnits(row.units)) + '</td>' + (editable ? '<td class="builder-subjects__actions"><button type="button" class="builder-row-btn" data-edit="' + Number(row.id) + '" aria-haspopup="dialog" aria-label="Edit placement" title="Edit placement"><i class="fa-solid fa-pen" aria-hidden="true"></i></button><button type="button" class="builder-row-btn builder-row-btn--remove" data-remove="' + Number(row.id) + '" aria-label="Remove ' + esc(row.subject_code) + '" title="Remove"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></td>' : '') + '</tr>';

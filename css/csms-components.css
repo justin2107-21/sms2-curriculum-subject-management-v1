@@ -288,6 +288,10 @@ body .main .csms-ctx-hint {
 body .main .csms-ctx-row { align-items: flex-end; display: flex; flex-wrap: wrap; gap: 12px 24px; }
 body .main .csms-ctx-row > :is(.mapping-context-bar, .csms-ctx-root) { flex: 1 1 var(--csms-ctx-row-bar-basis, 36rem); margin: 0; min-width: 0; }
 body .main .csms-ctx-row > :where(:not(.mapping-context-bar, .csms-ctx-root)) { flex: 0 0 auto; margin-left: auto; max-width: 100%; }
+/* A record count at the right end of the row (e.g. Subject Offering History): muted, centred on the bar. */
+body .main .csms-ctx-row > .csms-ctx-row__count { align-self: center; color: var(--csms-text-muted, #4b5563); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* In a row the bar has no margin of its own: the panel under it keeps the bar's 16px. */
+body .main .csms-ctx-row + .csms-follows-ctx { margin-top: 16px; }
 /* Page header actions at the right of the context bar (Builder: Export, Graduate outcomes; Subject Mapping: Builder link). */
 .builder-context-row { margin-bottom: 16px; }
 .builder-header__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
@@ -558,6 +562,9 @@ body .main .module-views a:focus-visible { outline: 3px solid var(--csms-focus, 
    Configuration), and a toolbar sits 20px above its table or empty state. */
 .mapping-workspace-panel.csms-follows-ctx { padding-top: 0; }
 .csms-follows-ctx .csms-filter-row ~ :is(.csms-page-table, .csms-empty) { margin-top: 20px; }
+/* Year blocks (.csms-plan) under a toolbar: the Curriculum Builder Plan tab's gap between its search bar and the first year (.builder-panel gap). */
+.csms-follows-ctx .csms-filter-row ~ .csms-plan { margin-top: 16px; }
+.csms-plan[hidden] { display: none; }
 :is(.csms-card, .builder-card) { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; background: #fff; border: 1px solid var(--csms-border, #dfe4ee); border-radius: var(--csms-radius-surface, 12px); box-shadow: var(--csms-shadow-sm, 0 1px 3px rgba(15, 23, 42, .06)); }
 :is(.csms-card, .builder-card) h3 { margin: 0; font-size: 18px; color: var(--csms-text, #1f2937); }
 :is(.csms-empty, .builder-empty) { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 16px; text-align: center; font-size: 14px; color: var(--csms-text-secondary, #374151); background: var(--csms-surface-muted, #f4f6fb); border-radius: var(--csms-radius-surface, 12px); }
@@ -585,6 +592,17 @@ body .main .module-views a:focus-visible { outline: 3px solid var(--csms-focus, 
 .csms-ctable th:last-child, .csms-ctable td:last-child { padding-right: 14px; }
 .csms-ctable__code { width: 8rem; }
 .csms-ctable__num { width: 4rem; text-align: right !important; font-variant-numeric: tabular-nums; }
+/* Year-block subject tables (the Pre-requisite Configuration Prerequisite Rules tables): fixed columns from a colgroup, so every semester
+   table lines up; the code column is compact (a long code breaks after "/", two lines at most), narrow columns are fixed, and the title
+   column takes the rest. Rows keep the shared .csms-ctable padding and 14px text; chips are sized to the text line so rows stay one line high. */
+.csms-ctable--plan { table-layout: fixed; width: 100%; }
+.csms-ctable--plan td { overflow-wrap: anywhere; vertical-align: middle; }
+.csms-ctable--plan .csms-ctable__code { white-space: normal; }
+.csms-ctable--plan .csms-col-code { width: 9rem; }
+.builder-year__pair .csms-ctable--plan .csms-col-code { width: 7.5rem; }
+.csms-ctable--plan .csms-chip { line-height: 1.4; padding: 1px 8px; vertical-align: middle; }
+.csms-ctable .csms-ctable__center { text-align: center; }
+.csms-ctable--plan .csms-ctable__num { padding-right: 16px; }
 .csms-ctable__kind { width: 6.5rem; }
 
 /* ---- Shared standard (Prerequisite plan, section 3). One tab focus rule, one clear button, one filter row and select, one row-click table. ---- */
@@ -660,6 +678,41 @@ body .main .module-views a:focus-visible { outline: 3px solid var(--csms-focus, 
 .csms-check__list .csms-ctable td { overflow-wrap: break-word; word-break: normal; }
 .csms-ctable__action .csms-link + .csms-link { margin-left: 12px; }
 @media (max-width: 600px) { .csms-check__list .csms-ctable { min-width: 30rem; } }
+
+/* ---- Modal section heading: one style for the headings inside a dialog body (Pre-requisite rule, Subject Mapping Placement details,
+   Academic Strand/Course Assignment Where used). Body font, not the serif h-element font; the blue header titles are not affected. ---- */
+body .csms-modal-heading { font-family: inherit; font-size: 15px; font-weight: 600; letter-spacing: 0; line-height: 1.4; text-transform: none; color: var(--csms-text, #1f2937); }
+
+/* ---- Usage dialog (.csms-usage-dialog on the .curriculum-modal): a subject's sections in a dialog, as Academic Strand/Course Assignment
+   "Where used" and Subject Offering History. Header and chips: Subject Mapping's Placement details (.mapping-details-modal); headings
+   .csms-modal-heading with a count pill; the first heading's line can end with the Units / status chips (.usage-chips); each list is a
+   bordered table that scrolls on its own after seven rows. Pages add only their column widths. ---- */
+.csms-usage-dialog [hidden]{display:none!important}
+.csms-usage-dialog .mapping-detail-chips{flex-wrap:wrap;gap:6px 8px}
+.csms-usage-dialog .usage-section__head{align-items:center;display:flex;flex-wrap:wrap;gap:6px 8px;margin:16px 0 8px}
+.csms-usage-dialog .usage-section__head .mapping-detail-section{margin:0}
+.csms-usage-dialog .usage-section:first-of-type .usage-section__head{margin-top:0}
+.csms-usage-dialog .usage-chips{margin-left:auto}
+.csms-usage-dialog .usage-chips~.usage-search{margin-left:0;width:100%}
+.csms-usage-dialog .usage-search{background:#fff;border:1px solid var(--csms-border-strong,#cbd5e1);border-radius:8px;color:var(--csms-text,#1f2937);font:inherit;font-size:var(--csms-text-sm,.875rem);height:32px;margin-left:auto;max-width:100%;padding:0 10px;width:19rem}
+.csms-usage-dialog .usage-scroll{border:1px solid var(--csms-border,#dfe4ee);border-radius:8px;max-height:347px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
+.csms-usage-dialog .usage-scroll:focus-visible{outline-offset:-2px}
+.csms-usage-dialog .usage-table{border-collapse:separate;border-spacing:0;table-layout:fixed;width:100%}
+.csms-usage-dialog .usage-table thead th{background:#fff;box-shadow:inset 0 -1px 0 var(--csms-border,#dfe4ee);font-size:13px;font-weight:600;height:32px;position:sticky;top:0;z-index:1}
+.csms-usage-dialog .usage-table td{height:45px;overflow-wrap:anywhere;vertical-align:middle}
+.csms-usage-dialog .usage-table tbody tr:first-child td{border-top:0}
+.csms-usage-dialog .usage-table td>strong{overflow-wrap:anywhere;white-space:normal}
+.csms-usage-dialog .usage-empty{color:var(--csms-text-muted,#4b5563);font-size:var(--csms-text-sm,.875rem);margin:0}
+@media (max-width: 600px) {
+  .csms-usage-dialog .usage-search{margin-left:0;width:100%}
+  .csms-usage-dialog .usage-chips{flex-basis:100%;margin-left:0}
+  .csms-usage-dialog .usage-table,.csms-usage-dialog .usage-table tbody{display:block}
+  .csms-usage-dialog .usage-table thead{clip:rect(0 0 0 0);height:1px;overflow:hidden;position:absolute;white-space:nowrap;width:1px}
+  .csms-usage-dialog .usage-table tbody tr{border-top:1px solid var(--csms-border,#dfe4ee);display:grid;gap:4px 10px;grid-template-columns:repeat(3,minmax(0,1fr));padding:8px 12px}
+  .csms-usage-dialog .usage-table tbody tr:first-child{border-top:0}
+  .csms-usage-dialog .usage-table tbody td{border:0;display:block;height:auto;padding:0}
+  .csms-usage-dialog .usage-table tbody td::before{color:var(--csms-text-secondary,#374151);content:attr(data-label);display:block;font-size:var(--csms-text-xs,.75rem);font-weight:600}
+}
 
 /* ---- Shared row controls: warning icon button, row menu (js/csms-menu.js) and the type chip. Promoted from the Pre-requisite page. ---- */
 .csms-warn, .csms-rowmenu { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; background: #fff; border-radius: 8px; cursor: pointer; }
@@ -816,6 +869,11 @@ body .csms-program-card:focus-visible { outline: 2px solid #2163c5 !important; o
    A code that is a link keeps the colour and shows the underline only on hover and focus. ---- */
 .csms-code-cell { font-weight: 700; color: var(--csms-code-blue, #2163c5); letter-spacing: normal; white-space: nowrap; }
 .csms-code-cell:has(wbr) { white-space: normal; }
+/* Code column of a table (Academic Strand/Course Assignment, Subject Offering History, Curriculum Builder, every .csms-ctable): a minimum
+   width and 12px before the title, so a code never touches it; a long code wraps after "/" (CurriculumUI.codeHtml adds <wbr>), and only
+   when a part is still too long, inside it. */
+.csms-ctable th.csms-ctable__code, .csms-ctable td.csms-code-cell, .builder-subjects td.builder-subjects__code { min-width: 6rem; padding-right: 12px; }
+.csms-ctable td.csms-code-cell, .builder-subjects td.builder-subjects__code, .builder-subjects .builder-code { overflow-wrap: anywhere; text-overflow: clip; white-space: normal; }
 .csms-code-cell a, a.csms-code-cell { color: var(--csms-code-blue, #2163c5); font-weight: 700; text-decoration: none; }
 .csms-code-cell a:hover, a.csms-code-cell:hover { text-decoration: underline; }
 .csms-code-cell a:focus-visible, a.csms-code-cell:focus-visible { outline: 2px solid var(--csms-code-blue, #2163c5); outline-offset: 2px; border-radius: 2px; }

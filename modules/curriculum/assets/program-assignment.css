@@ -14,25 +14,18 @@
 .program-assignment-content .assignment-panel{margin-top:20px}
 .program-assignment-content #assignmentList{display:flex;flex-direction:column;gap:20px}
 
-/* The same column widths on every page of results (fixed layout with Code 9rem and actions 3.5rem, as the Pre-requisite table). */
-.assignment-table{min-width:46rem;table-layout:fixed}
-.assignment-table .assignment-col-code{width:9rem}
-.assignment-table .assignment-col-units{width:5rem}
-.assignment-table .assignment-col-state{width:10rem}
-.assignment-table .assignment-col-placed{width:14rem}
-.assignment-table .assignment-col-actions{width:3.5rem}
+/* Year blocks and semester cards: the shared .builder-year* / .builder-term* rules (css/csms-components.css), as on the Curriculum
+   Builder Plan tab; the cards' tables never scroll sideways there. Here only the columns: Code, Title (wraps), Units, Assignment. */
+.assignment-table{table-layout:fixed;width:100%}
+.assignment-table .assignment-col-code{width:7.5rem}
+.assignment-table .assignment-col-units{width:4rem}
+.assignment-table .assignment-col-state{width:8.5rem}
 .assignment-table td{overflow-wrap:anywhere;vertical-align:middle}
-.assignment-table td.csms-ctable__action{white-space:nowrap}
-/* The header info button must not push its label off the shared header baseline. */
-.assignment-table th .csms-info{margin:-8px 0 -8px 2px;vertical-align:middle}
 /* "Not assigned" has its own column: same shape and left edge as "Assigned" (the shared warning chip is styled as an after-text marker). */
 .assignment-table .csms-chip--warning{margin-left:0;padding:2px 10px;vertical-align:baseline}
-/* Room for the Assignment column tooltip (the table scrolls sideways, which also clips vertically) */
-/* position: the screen-reader-only "Actions" label stays inside the scroll box instead of widening the page on narrow screens. */
-#assignmentTable .csms-table-scroll{min-height:9.5rem;position:relative}
-
-/* Pagination (shared ui.renderPagination) 14px under the card, the gap Pre-requisite leaves under a card (the list gap is 20px). */
-.program-assignment-content #assignmentPagination{border-top:0;margin-top:-6px;padding:0}
+.assignment-table .csms-chip{white-space:nowrap}
+/* The (i) about Assigned sits beside the filter, level with the controls. */
+#assignmentFilters .csms-info{align-self:center}
 
 /* Dialogs */
 .selected-assignment{border-top:1px solid #e2e8f0;margin-top:17px;padding-top:13px}
@@ -44,47 +37,13 @@
 .program-assignment-content .modal-context{margin-top:4px}
 .program-assignment-content .curriculum-modal .form-field{display:block}
 
-/* "Where used" dialog. Header, close button and footer are the shared modal classes; everything here is scoped to this one dialog.
-   Header, summary and footer stay put; the body holds two section cards that share its height, each list scrolling on its own. */
-#detailsModal [hidden]{display:none!important}
-#detailsModal .usage-dialog{max-height:85vh;max-height:85dvh;max-width:760px}
-#detailsModal .usage-subject{-webkit-box-orient:vertical;-webkit-line-clamp:2;color:#fff;display:-webkit-box;font-size:var(--csms-text-sm,.875rem);margin-top:2px;overflow:hidden;overflow-wrap:anywhere}
-#detailsModal .usage-subject:empty{display:none}
-#detailsModal .usage-summary{align-items:center;border-bottom:1px solid var(--csms-border,#dfe4ee);display:flex;flex:none;flex-wrap:wrap;gap:6px 8px;padding:10px 18px}
-#detailsModal .usage-body{display:flex;flex-direction:column;gap:12px;overflow-x:hidden;padding:12px 18px}
-#detailsModal .usage-body>.csms-empty{flex:none}
-#detailsModal .usage-section{background:#fff;border:1px solid var(--csms-border,#dfe4ee);border-left:4px solid var(--csms-navy,#1a3a8c);border-radius:var(--csms-radius-surface,12px);display:flex;flex:none;flex-direction:column;overflow:hidden}
-/* Longer sections give up height to each other, so neither is pushed out of view. */
-#detailsModal .usage-section.is-long{flex:0 1 auto;min-height:11rem}
-#detailsModal .usage-section__head{align-items:center;background:var(--csms-navy-50,#e4eafa);display:flex;flex:none;flex-wrap:wrap;gap:6px 8px;min-height:44px;padding:6px 12px}
-#detailsModal .usage-section__head h3{color:var(--csms-navy,#1a3a8c);font-family:inherit;font-size:var(--csms-text-sm,.875rem);font-weight:700;letter-spacing:0;line-height:1.3;margin:0}
-#detailsModal .usage-count{background:#fff}
-#detailsModal .usage-search{background:#fff;border:1px solid var(--csms-border-strong,#cbd5e1);border-radius:8px;color:var(--csms-text,#1f2937);font:inherit;font-size:var(--csms-text-sm,.875rem);height:32px;margin-left:auto;max-width:100%;padding:0 10px;width:19rem}
-/* 347px: the 32px header row and seven 45px rows. */
-#detailsModal .usage-scroll{flex:0 1 auto;max-height:347px;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
-#detailsModal .usage-scroll:focus-visible{outline-offset:-2px}
-/* Rows, dividers and type as in the Pre-requisite table. separate + sticky keeps the header row in place while its list scrolls. */
-#detailsModal .usage-table{border-collapse:separate;border-spacing:0;table-layout:fixed;width:100%}
-#detailsModal .usage-table thead th{background:#fff;box-shadow:inset 0 -1px 0 var(--csms-border,#dfe4ee);font-size:13px;font-weight:600;height:32px;position:sticky;top:0;z-index:1}
-#detailsModal .usage-table td{height:45px;overflow-wrap:anywhere;vertical-align:middle}
-#detailsModal .usage-table tbody tr:first-child td{border-top:0}
-#detailsModal .usage-table td>strong{overflow-wrap:anywhere;white-space:normal}
+/* "Where used" dialog: the shared .csms-usage-dialog (css/csms-components.css) with Subject Mapping's Placement details header
+   (.mapping-details-modal). Only this dialog's column widths are set here. */
 #detailsModal .usage-table--assigned th:first-child{width:11rem}
 #detailsModal .usage-table--placed th:nth-child(1){width:18%}
 #detailsModal .usage-table--placed th:nth-child(2){width:23%}
 #detailsModal .usage-table--placed th:nth-child(3){width:23%}
-#detailsModal .usage-empty{color:var(--csms-text-muted,#4b5563);font-size:var(--csms-text-sm,.875rem);margin:0;padding:12px}
 @media(max-width:600px){
-  #detailsModal .usage-summary,#detailsModal .usage-body{padding-left:12px;padding-right:12px}
-  #detailsModal .usage-section.is-long{min-height:13rem}
-  #detailsModal .usage-search{margin-left:0;width:100%}
-  /* Rows become labelled blocks (placements: three values to a line). The header cells stay for screen readers. */
-  #detailsModal .usage-table,#detailsModal .usage-table tbody{display:block}
-  #detailsModal .usage-table thead{clip:rect(0 0 0 0);height:1px;overflow:hidden;position:absolute;white-space:nowrap;width:1px}
-  #detailsModal .usage-table tbody tr{border-top:1px solid var(--csms-border,#dfe4ee);display:grid;gap:4px 10px;grid-template-columns:repeat(3,minmax(0,1fr));padding:8px 12px}
-  #detailsModal .usage-table tbody tr:first-child{border-top:0}
-  #detailsModal .usage-table tbody td{border:0;display:block;height:auto;padding:0}
-  #detailsModal .usage-table tbody td::before{color:var(--csms-text-secondary,#374151);content:attr(data-label);display:block;font-size:var(--csms-text-xs,.75rem);font-weight:600}
   #detailsModal .usage-table--assigned tbody tr{grid-template-columns:6rem minmax(0,1fr)}
   #detailsModal .usage-table--placed tbody td[colspan]{grid-column:span 2}
 }

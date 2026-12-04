@@ -8,7 +8,6 @@
 .history-more-filters[hidden]{display:none}
 .history-state-notice{margin:0 24px 12px;padding:9px 12px}
 .history-summary-line{color:#64748b;margin:0 24px 12px}
-.subject-history-table{min-width:900px}
 .subject-history-comparison-table{min-width:900px}
 .history-subject-context,.history-curriculum-context{display:block;min-width:130px}
 .history-subject-context strong,.history-curriculum-context strong{color:#1e293b;display:block}
@@ -47,69 +46,68 @@
    "Optional" badge with the warning text token, because that badge's own text colour (#b87409) is under 4.5:1 on this fill. */
 .history-type--elective{background:#fff4df;color:var(--csms-warning,#6b4600)}
 
-/* Subject History Details dialog. Header, close button and footer are the shared modal classes. The section cards use the class names of the
-   "Where used" dialog (program-assignment.css, which this page does not load and which is scoped to that dialog), scoped here to this one. */
-#historyDetailsModal [hidden]{display:none!important}
-#historyDetailsModal .history-dialog{max-height:85vh;max-height:85dvh;max-width:820px}
-#historyDetailsContext{overflow-wrap:anywhere}
-.history-summary-strip{align-items:center;border-bottom:1px solid var(--csms-border,#dfe4ee);color:var(--csms-text,#1f2937);display:flex;flex:none;flex-wrap:wrap;font-size:var(--csms-text-sm,.875rem);gap:4px 20px;margin:0;padding:6px 18px}
-.history-summary-strip>div{align-items:center;display:flex;gap:6px;min-height:32px;min-width:0}
-.history-summary-strip dt{color:var(--csms-text-secondary,#374151);font-size:var(--csms-text-xs,.75rem);font-weight:600;margin:0}
-.history-summary-strip dd{align-items:center;display:flex;font-weight:600;margin:0;overflow-wrap:anywhere}
-.history-summary-strip .history-summary-link{margin-left:auto}
-#historyDetailsModal .history-details-body{color:var(--csms-text,#1f2937);display:flex;flex-direction:column;font-size:14px;gap:12px;line-height:1.5;max-height:none;overflow-x:hidden;padding:12px 18px}
-#historyDetailsModal .usage-section{background:#fff;border:1px solid var(--csms-border,#dfe4ee);border-radius:var(--csms-radius-surface,12px);display:flex;flex:none;flex-direction:column;overflow:hidden}
-#historyDetailsModal .usage-section__head{align-items:center;background:var(--csms-navy-50,#e4eafa);display:flex;flex:none;flex-wrap:wrap;gap:6px 8px;min-height:44px;padding:6px 12px}
-#historyDetailsModal .usage-section__head h3{color:var(--csms-navy,#1a3a8c);font-family:inherit;font-size:var(--csms-text-sm,.875rem);font-weight:700;letter-spacing:0;line-height:1.3;margin:0}
-#historyDetailsModal .usage-count{background:#fff}
-#historyDetailsModal .usage-search{background:#fff;border:1px solid var(--csms-border-strong,#cbd5e1);border-radius:8px;color:var(--csms-text,#1f2937);font:inherit;font-size:var(--csms-text-sm,.875rem);height:32px;margin-left:auto;max-width:100%;padding:0 10px;width:17rem}
-/* About eight rows, then the list scrolls on its own (less on a short screen, so the column headers stay in view). */
-#historyDetailsModal .usage-scroll{max-height:min(480px,55vh);overflow-x:hidden;overflow-y:auto}
-#historyDetailsModal .usage-scroll:focus-visible{outline:3px solid var(--csms-focus,#2563eb);outline-offset:-3px}
-/* separate + sticky keeps the header row in place while its list scrolls. */
-#historyDetailsModal .usage-table{border-collapse:separate;border-spacing:0;table-layout:fixed;width:100%}
-#historyDetailsModal .usage-table thead th{background:#fff;box-shadow:inset 0 -1px 0 var(--csms-border,#dfe4ee);font-size:13px;font-weight:600;height:32px;position:sticky;top:0;vertical-align:middle;z-index:1}
+/* Subject list: the shared year blocks (.builder-year* / .builder-term*, css/csms-components.css), as on Academic Strand/Course Assignment. */
+/* Layout, padding, text size and the compact Code column: the shared .csms-ctable--plan (the Prerequisite Rules tables). Here only the
+   narrow fixed columns; Title takes the rest. A real "Last offered" value may wrap to two lines; "—" fits on one. */
+.history-group-table .history-col-units{width:4rem}
+.history-group-table .history-col-type{width:6rem}
+.history-group-table .history-col-last{width:8.5rem}
+/* The (i) about Last offered sits in the first "Last offered" header, next to its label. */
+.history-group-table th .history-last-info{margin-left:4px;vertical-align:middle}
+/* Tips are placed in the window by offering-history.js (placeTip): fixed, so a hidden tip never widens a card or adds a scrollbar to the dialog body. */
+#historyDetailsModal .csms-info__tip,.history-groups .csms-info__tip{position:fixed}
+
+/* Offering History dialog: the shared .csms-usage-dialog with Subject Mapping's Placement details header (.mapping-details-modal), as the
+   Academic Strand/Course Assignment "Where used" dialog. Up to 960px wide; header and footer stay put and only the body scrolls, so the
+   whole dialog fits the viewport with a 24px margin at every width. */
+#historyDetailsModal .history-dialog{max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px);max-width:960px;width:min(960px,92vw)}
+#historyDetailsModal .history-details-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+#historyDetailsModal .usage-scroll{max-height:none;overflow:visible}
 #historyDetailsModal .usage-table .csms-ctable__num{text-align:right}
-#historyDetailsModal .usage-table td{height:45px;overflow-wrap:anywhere;vertical-align:middle}
-#historyDetailsModal .usage-table tbody tr:first-child td{border-top:0}
-#historyDetailsModal .usage-table td strong{display:block;overflow-wrap:anywhere;white-space:normal}
+#historyDetailsModal .usage-table td{height:auto;padding-bottom:8px;padding-top:8px}
 #historyDetailsModal .usage-table tr[aria-current="true"] td{background:var(--csms-surface-muted,#f4f6fb)}
 #historyDetailsModal .usage-table .csms-chip{max-width:100%;overflow-wrap:anywhere;white-space:normal}
-.history-appears-table th:nth-child(1){width:44%}
-.history-appears-table th:nth-child(2){width:23%}
+.history-appears-table th:nth-child(1){width:46%}
+.history-appears-table th:nth-child(2){width:22%}
 .history-appears-table th:nth-child(3){width:14%}
-.history-appears-table small{color:var(--csms-text-secondary,#374151);display:block;font-size:12px;line-height:1.4;margin-top:2px}
-#historyDetailsModal .history-reported-table th,#historyDetailsModal .history-reported-table td{overflow-wrap:break-word;padding-left:6px;padding-right:6px}
-#historyDetailsModal .history-reported-table th{line-height:1.25}
-.history-reported-table th:nth-child(1){width:12.5%}
-.history-reported-table th:nth-child(2){width:14%}
-.history-reported-table th:nth-child(3){width:12.5%}
-.history-reported-table th:nth-child(4),.history-reported-table th:nth-child(5){width:9%}
-.history-reported-table th:nth-child(6){width:18%}
-.history-reported-table th:nth-child(7){width:14%}
-#historyDetailsModal .history-reported-table .csms-chip{border-radius:10px;line-height:1.35;padding:3px 8px}
-/* First column starts on the same line as the card title and the empty-state text. Phones use the stacked rows below. */
-@media(min-width:701px){#historyDetailsModal .usage-table th:first-child,#historyDetailsModal .usage-table td:first-child{padding-left:12px}}
-#historyDetailsModal .usage-empty{color:var(--csms-text-muted,#4b5563);font-size:var(--csms-text-sm,.875rem);margin:0;padding:12px}
-#historyDetailsModal .history-reported-note{border-top:1px solid var(--csms-border,#dfe4ee);padding-bottom:8px;padding-top:8px}
+/* Version cell: chevron (or its space), name, Current tag. The chevron opens the dates row under it. */
+.history-version{align-items:center;display:flex;flex-wrap:wrap;gap:4px 6px;min-width:0}
+.history-version strong{min-width:0;overflow-wrap:anywhere}
+.history-toggle{align-items:center;background:none;border:1px solid transparent;border-radius:6px;color:var(--csms-text-secondary,#374151);cursor:pointer;display:inline-flex;flex:none;height:24px;justify-content:center;padding:0;width:24px}
+.history-toggle:hover{background:var(--csms-surface-muted,#f4f6fb);border-color:var(--csms-border,#dfe4ee)}
+.history-toggle:focus-visible{outline:3px solid var(--csms-focus,#2563eb);outline-offset:1px}
+.history-toggle i{font-size:12px;transition:transform var(--csms-duration,200ms)}
+.history-toggle[aria-expanded="true"] i{transform:rotate(90deg)}
+.history-toggle-space{flex:none;width:24px}
+.history-current{font-size:12px;padding:1px 8px}
+#historyDetailsModal .history-detail td{background:var(--csms-surface-muted,#f4f6fb);border-top:0;padding:2px 12px 10px 42px}
+.history-detail small{color:var(--csms-text-secondary,#374151);display:block;font-size:12px;line-height:1.5}
+.history-offerings-table th:nth-child(1){width:24%}
+.history-offerings-table th:nth-child(2){width:24%}
+.history-offerings-table th:nth-child(3){width:20%}
+.history-more{display:block;margin-top:8px}
+#historyDetailsModal .history-offerings-note{padding-top:8px}
 .history-details-body .csms-info__tip{pointer-events:none}
-@media(max-width:700px){
-  .history-summary-strip,#historyDetailsModal .history-details-body{padding-left:12px;padding-right:12px}
-  .history-summary-strip .history-summary-link{margin-left:0}
+/* Footer: Summarize at the left, Subject Master / Subject Mapping / Close at the right, on one line from 760px. Below 760px each group
+   takes its own row (left group, then right group); a group's buttons stay together. */
+#historyDetailsModal .history-footer{flex-wrap:nowrap;gap:8px 12px;justify-content:space-between}
+#historyDetailsModal .history-footer>*{flex:0 0 auto;min-width:0}
+.history-footer__start,.history-footer__end{align-items:center;display:flex;flex-wrap:wrap;gap:8px}
+.history-footer__end{justify-content:flex-end;margin-left:auto}
+@media(max-width:759.98px){
+  #historyDetailsModal .history-footer{align-items:stretch;flex-direction:column}
+  #historyDetailsModal .history-footer>*{flex:0 0 auto}
+  .history-footer__end{justify-content:flex-start;margin-left:0}
+}
+@media(max-width:600px){
   /* The shared rule puts the (i) at the far right on phones; here it stays beside its own text. */
   #historyDetailsModal .csms-info{margin-left:0}
-  #historyDetailsModal .usage-search{margin-left:0;width:100%}
-  /* Rows become blocks of labelled values: the version on its own line and three values under it; reported fields two to a line.
-     The header cells stay for screen readers. */
-  #historyDetailsModal .usage-table,#historyDetailsModal .usage-table tbody{display:block}
-  #historyDetailsModal .usage-table thead{clip:rect(0 0 0 0);height:1px;overflow:hidden;position:absolute;white-space:nowrap;width:1px}
-  #historyDetailsModal .usage-table tbody tr{border-top:1px solid var(--csms-border,#dfe4ee);display:grid;gap:6px 10px;grid-template-columns:repeat(2,minmax(0,1fr));padding:8px 12px}
   #historyDetailsModal .history-appears-table tbody tr{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr)}
-  #historyDetailsModal .history-appears-table tbody td:first-child{grid-column:1 / -1}
-  #historyDetailsModal .usage-table tbody tr:first-child{border-top:0}
-  #historyDetailsModal .usage-table tbody td,#historyDetailsModal .usage-table tbody td.csms-ctable__num{border:0;display:block;height:auto;min-width:0;padding:0;text-align:left!important;width:auto}
-  #historyDetailsModal .usage-table tbody td::before{color:var(--csms-text-secondary,#374151);content:attr(data-label);display:block;font-size:var(--csms-text-xs,.75rem);font-weight:600}
-  #historyDetailsModal .modal-actions a{justify-content:center;text-align:center}
+  #historyDetailsModal .history-appears-table tbody tr.history-row td:first-child{grid-column:1 / -1}
+  #historyDetailsModal .history-appears-table tbody tr.history-detail{display:block;padding-top:0}
+  #historyDetailsModal .history-detail td{padding:0 0 0 30px}
+  #historyDetailsModal .history-detail td::before{display:none}
+  #historyDetailsModal .usage-table tbody td.csms-ctable__num{text-align:left!important}
 }
 /* Compare Curriculum Versions: 20px from the change-count toolbar to its table (the plan column already gives 14px). */
 .subject-history-content #compareChips + #comparisonTableWrap{margin-top:6px}

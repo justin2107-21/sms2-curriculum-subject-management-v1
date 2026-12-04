@@ -75,6 +75,16 @@
     return 'draft';
   }
 
+  // The same status and chip for any version record on any page (e.g. a version list in a dialog): { status, review_status, version_role,
+  // record_source } in, one key / one chip out. Read-only; the context bar itself uses versionStatus below.
+  window.CSMSVersionStatus = {
+    key: versionStatus,
+    chip: function (record) {
+      const entry = VERSION_CHIP[versionStatus(record)] || VERSION_CHIP.draft;
+      return '<span class="csms-chip ' + entry[1] + '">' + esc(entry[0]) + '</span>';
+    }
+  };
+
   // The status chip for one version, from data only (no page, program or version is treated specially). A page that changes
   // a version's status (submit, approve, return) reports the new values with 'csms:context-version-status' so the chip
   // follows without a reload: detail { id, status, review_status, version_role, record_source }.

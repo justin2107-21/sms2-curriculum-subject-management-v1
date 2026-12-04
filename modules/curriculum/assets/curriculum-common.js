@@ -50,6 +50,12 @@
         });
     });
 
+    // A subject code for a table cell: escaped, with a break opportunity after each "/" (e.g. "CCS1102/<wbr>CC102"), so a long code wraps
+    // there first and never runs into the next column (shared .csms-code-cell rules in css/csms-components.css).
+    function codeHtml(code) {
+        return escapeHtml(code).replaceAll('/', '/<wbr>');
+    }
+
     function escapeHtml(value) {
         return String(value ?? '')
             .replaceAll('&', '&amp;')
@@ -800,6 +806,7 @@
         sources,
         normalizeSearch, searchRank, searchRecords, statusLabel,
         escapeHtml,
+        codeHtml,
         fetchJson,
         postForm,
         showToast,

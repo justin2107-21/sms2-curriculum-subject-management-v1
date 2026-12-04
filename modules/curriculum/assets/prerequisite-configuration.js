@@ -163,7 +163,7 @@
     // one-line rows (code, subject, year and semester). The footer holds View chain, AI Review and Close (and, for a
     // role that may manage an editable version, the edit actions).
     const dialogItem = id => { const p = row(id); return '<li class="pr-dialog-item"><strong class="csms-code-cell">' + esc(p?.subject_code || 'Subject #' + id) + '</strong><span class="pr-dialog-item__title">' + esc(p?.subject_title || '') + '</span><span class="pr-dialog-item__term">' + esc(placement(p)) + '</span></li>'; };
-    const dialogList = (title, ids) => '<section class="pr-dialog-section"><h3 class="pr-dialog-section__title">' + esc(title) + ' <span class="pr-dialog-section__count">(' + ids.length + ')</span></h3>'
+    const dialogList = (title, ids) => '<section class="pr-dialog-section"><h3 class="csms-modal-heading pr-dialog-section__title">' + esc(title) + ' <span class="pr-dialog-section__count">(' + ids.length + ')</span></h3>'
         + (ids.length ? '<ul class="pr-dialog-list">' + ids.map(dialogItem).join('') + '</ul>' : '<p class="pr-dialog-none">None</p>') + '</section>';
     function details(id) {
         state.target = id; const p = row(id), edges = rules(id), deps = dependents(id);

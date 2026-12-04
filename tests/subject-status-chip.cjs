@@ -37,5 +37,5 @@ const rows = [{ status: 'active' }, { status: 'inactive' }, ref];
 assert.deepEqual(['active', 'inactive', 'reference'].map(s => rows.filter(r => ui.subjectStatusKind(r) === s).length), [1, 1, 1], 'each option matches only its own subjects');
 // Academic Program Assignment: the same shared chip in the subject rows and the usage dialog.
 const pa = read('modules/curriculum/assets/program-assignment.js');
-assert.ok(pa.includes('subjectChip({ status: r.subject_status, record_source: r.record_source })') && pa.includes("(ui.subjectReferenceChip(subject) || chip(active ? 'active' : 'inactive'"), 'Program Assignment uses the shared chip');
+assert.ok(pa.includes('subjectChip({ status: r.subject_status, record_source: r.record_source })') && pa.includes("(ui.subjectReferenceChip(subject) || chip(active ? 'approved' : 'inactive'"), 'Program Assignment uses the shared chip');
 console.log('PASS: subject status chip (one shared Reference only chip + kind; Subjects page chips and program-view filter; Program Assignment; BCP Active / Inactive unchanged)');

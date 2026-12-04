@@ -113,7 +113,8 @@
 .pr-details-dialog .modal-header .pr-dialog-code { font-weight:700; }
 .pr-details-dialog .modal-context { margin-top:3px; font-size:13px; }
 .pr-dialog-section + .pr-dialog-section { margin-top:22px; }
-.pr-modal-body .pr-dialog-section__title { margin:0 0 8px; font-family:inherit; font-size:15px; font-weight:600; letter-spacing:0; line-height:1.4; text-transform:none; color:var(--csms-text, #1f2937); }
+/* Type: the shared .csms-modal-heading (css/csms-components.css). */
+.pr-modal-body .pr-dialog-section__title { margin:0 0 8px; }
 .pr-dialog-section__count { font-weight:500; }
 .pr-dialog-list { list-style:none; margin:0; padding:0; border-top:1px solid var(--csms-border, #dfe4ee); }
 .pr-dialog-item { display:grid; grid-template-columns:7.5rem minmax(0,1fr) auto; gap:12px; align-items:baseline; padding:9px 2px; border-bottom:1px solid var(--csms-border, #dfe4ee); font-size:14px; line-height:1.4; }
