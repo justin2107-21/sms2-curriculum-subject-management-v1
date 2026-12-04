@@ -840,3 +840,21 @@ button.avatar[aria-expanded="true"] { background: var(--csms-navy, #1a3a8c); }
 .csms-access-chip--readonly { background: #e5e7eb; color: #374151; }
 .csms-access-chip--edit { background: #d9f2e6; color: #14532d; }
 .csms-access-chip--locked { background: #fdf0c8; color: #7a4a00; }
+
+/* ---- Year blocks (modules/curriculum/assets/placement-groups.js renderYears): the Curriculum Builder Plan tab and the Pre-requisite
+   Rules tab. One block per year level (name left, the year's count right); 1st | 2nd Semester side by side from 1100px (stacked
+   below); any other term (Summer, Midyear, 3rd Term ...) full width under the pair; an empty column is a dashed "No subjects" card.
+   Moved here unchanged from builder-workspace.css. ---- */
+.builder-year { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.builder-year + .builder-year { margin-top: 10px; }
+.builder-year__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; padding: 0 2px; }
+.builder-year__head h3 { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.35; color: var(--csms-text, #1f2937); }
+.builder-year__count { font-size: 14px; color: var(--csms-text-secondary, #374151); font-variant-numeric: tabular-nums; }
+.builder-year__pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.builder-term .csms-table-scroll { overflow-x: hidden; }
+.builder-term__empty { margin: 0; padding: 14px; font-size: 14px; color: var(--csms-text-muted, #5b6478); }
+.builder-term__nomatch { border-top: 1px solid var(--csms-border, #dfe4ee); }
+.builder-term__empty[hidden] { display: none; }
+.builder-term--empty { border-style: dashed; }
+.builder-term--empty > header { background: transparent; }
+@media (min-width: 1100px) { .builder-year__pair { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }

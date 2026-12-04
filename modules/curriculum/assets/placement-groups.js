@@ -93,5 +93,40 @@
         });
         return { html, summary: data.count + ' Subjects / ' + ui.formatUnits(data.cents / 100) + ' Units' };
     }
-    window.CurriculumPlacementView = { group, load, render, yearLabel, termSlot };
+    // Year blocks, shared by the Curriculum Builder Plan tab and the Pre-requisite Rules tab (markup .builder-year*, CSS in
+    // css/csms-components.css): one block per year level; 1st and 2nd Semester side by side (both columns, so the pairs line up
+    // year to year; an empty one is drawn by termCard with term = null); any other term (Summer, Midyear, 3rd Term ...) full width
+    // below the pair, with its stored label. grouped = group(rows); termCard(year, yearName, name, term|null, extraClass) draws one
+    // card; yearCount(count, cents) the year's escaped count text; options.emptySlots = false leaves an absent column out (filters).
+    function renderYears(grouped, termCard, yearCount, options) {
+        const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const emptySlots = !options || options.emptySlots !== false;
+        // The label an empty column uses: the one this version already uses for that column elsewhere, else the default.
+        const slotLabel = { 1: '', 2: '' };
+        grouped.years.forEach(semesters => semesters.forEach((term, name) => { const slot = termSlot(name); if (slot && !slotLabel[slot]) slotLabel[slot] = name; }));
+        slotLabel[1] = slotLabel[1] || '1st Semester';
+        slotLabel[2] = slotLabel[2] || '2nd Semester';
+        let html = '';
+        grouped.years.forEach(function (semesters, year) {
+            let yearCents = 0, count = 0;
+            const pair = { 1: null, 2: null }, others = [];
+            semesters.forEach(function (term, name) {
+                yearCents += term.cents; count += term.rows.length;
+                const slot = termSlot(name);
+                if (slot && !pair[slot]) pair[slot] = [name, term];
+                else others.push([name, term]);   // a second label for the same column (e.g. "Sem 1" next to "1st Semester") is not merged
+            });
+            const yearName = year || 'Year level not specified';
+            html += '<section class="builder-year" aria-label="' + esc(yearName) + '"><header class="builder-year__head"><h3>' + esc(yearName) + '</h3><span class="builder-year__count">' + yearCount(count, yearCents) + '</span></header>';
+            if (pair[1] || pair[2]) {
+                html += '<div class="builder-year__pair">' + [1, 2].map(slot => pair[slot]
+                    ? termCard(year, yearName, pair[slot][0], pair[slot][1], '')
+                    : emptySlots ? termCard(year, yearName, slotLabel[slot], null, ' builder-term--empty') : '').join('') + '</div>';
+            }
+            others.forEach(([name, term]) => { html += termCard(year, yearName, name, term, ' builder-term--wide'); });
+            html += '</section>';
+        });
+        return html;
+    }
+    window.CurriculumPlacementView = { group, load, render, yearLabel, termSlot, renderYears };
 }());

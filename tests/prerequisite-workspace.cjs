@@ -37,7 +37,7 @@ async function context(program=programs[0]){[program,curriculum,version].forEach
 (async()=>{
  await settle();assert.equal(requests.length,0,'No unrelated records loaded without context');
  await context();assert.equal((el('ruleCards').innerHTML.match(/class="csms-row-click"/g)||[]).length,105);
- assert.equal((el('ruleCards').innerHTML.match(/data-row="3"/g)||[]).length,1,'One row per target subject');assert(el('ruleCards').innerHTML.includes('1st Year \u00b7 1st Semester'),'Grouped by year and semester');
+ assert.equal((el('ruleCards').innerHTML.match(/data-row="3"/g)||[]).length,1,'One row per target subject');assert(el('ruleCards').innerHTML.includes('<h3>1st Year</h3>')&&el('ruleCards').innerHTML.includes('<span class="sr-only">1st Year \u00b7 </span>1st Semester</strong>'),'Grouped by year (the Builder year block) and semester (its card)');
  assert(el('ruleCards').innerHTML.includes('CC1, CC2'),'Requires column lists the required codes');assert(el('ruleSummary').innerHTML.replace(/<[^>]+>/g,'').includes('105 subjects \u00b7 2 with rules \u00b7 103 without'));
  el('stateFilter').value='with';await el('stateFilter').emit('change');assert.equal((el('ruleCards').innerHTML.match(/class="csms-row-click"/g)||[]).length,2);
  el('ruleSearch').value='Subject 3';await el('ruleSearch').emit('input');assert.equal((el('ruleCards').innerHTML.match(/class="csms-row-click"/g)||[]).length,1);
@@ -47,7 +47,7 @@ async function context(program=programs[0]){[program,curriculum,version].forEach
  assert.equal((await autocomplete.focusSearch.search('Subject')).length,105,'All matching candidates reach the shared ranking and suggestion limit');
  await autocomplete.curriculumSearch.search('DEMO');assert.equal(requests.at(-1)[1].academic_program_id,'1');assert.equal(requests.at(-1)[1].per_page,50);
  await autocomplete.versionSearch.search('TEST');assert.equal(requests.at(-1)[1].curriculum_id,'3');
- await el('semesterFilter').emit('change'); {const html=el('ruleCards').innerHTML,tables=(html.match(/<table /g)||[]).length;assert(tables>=1&&(html.match(/<table class="csms-ctable pr-table"><colgroup><col class="pr-col-code"><col class="pr-col-subject"><col class="pr-col-requires"><col class="pr-col-issues"><col class="pr-col-actions"><\/colgroup>/g)||[]).length===tables,'Every semester table uses the one shared column layout (Code, Subject, Requires, issues, actions)');}
+ await el('semesterFilter').emit('change'); {const html=el('ruleCards').innerHTML,tables=(html.match(/<table /g)||[]).length;assert(tables>=1&&(html.match(/<table class="csms-ctable pr-table"><colgroup><col class="pr-col-code"><col class="pr-col-subject"><col class="pr-col-requires"><col class="pr-col-actions"><\/colgroup>/g)||[]).length===tables,'Every semester table uses the one shared column layout (Code, Subject, Requires, actions)');}
  await click({details:'3'});assert(el('detailsBody').innerHTML.includes('CC1'));assert(el('detailsBody').innerHTML.includes('CC2'));assert(el('detailsBody').innerHTML.includes('CC4'));
  // Prerequisite Details: the subject in the header, sentence-case lists with counts, actions in the footer.
  assert.equal(el('detailsModalTitle').innerHTML,'<strong class="pr-dialog-code">CC3</strong> - Subject 3','Header title: CODE - Subject name, code bold');
@@ -131,5 +131,18 @@ async function context(program=programs[0]){[program,curriculum,version].forEach
  assert.equal(el('detailsEdit').hidden,true);assert.equal(el('detailsRemove').hidden,true);assert.equal(el('addRequirementButton').hidden,true,'No write controls for the reference');el('detailsModal').hidden=true;
  workspaceVersion=undefined;
  placements=[p(1,{subject_title:'<script>bad</script>'})];edges=[];review={};el('stateFilter').value='';await context();assert(el('ruleCards').innerHTML.includes('&lt;script>'));assert(!el('ruleCards').innerHTML.includes('<script>'));
+ // Requires wording. The first term is the earliest period_position that has placements (computed, any program; here SHS Grade 11).
+ placements=[p(11,{period_position:3,year_level:'Grade 11',semester:'1st Semester'}),p(12,{period_position:3,year_level:'Grade 11',semester:'1st Semester'}),p(13,{period_position:4,year_level:'Grade 11',semester:'2nd Semester'}),p(14,{period_position:5,year_level:'Grade 12',semester:'1st Semester'})];edges=[e(9,14,13)];review={};await context(programs[1]);
+ {const h=el('ruleCards').innerHTML,rowOf=id=>{const i=h.indexOf('data-row="'+id+'"');return h.slice(i,h.indexOf('</tr>',i));};
+  assert(rowOf(11).includes('None (first term)')&&rowOf(11).includes('The first term has no earlier term to require a subject from.')&&rowOf(11).includes('aria-describedby="prFirstTip11"'),'the earliest term (Grade 11 · 1st Semester) reads None (first term), with its hover / focus tooltip');
+  assert(rowOf(13).includes('<span class="pr-none">None</span>')&&!rowOf(13).includes('first term'),'a later subject with no rule reads None');
+  assert(rowOf(14).includes('<span class="pr-requires">CC13</span>'),'subjects with rules: the codes, unchanged');
+  assert(!h.includes('pr-col-issues')&&(rowOf(11).match(/<td/g)||[]).length===4,'columns: Code, Subject, Requires, actions');
+  assert(h.includes('<h3>Grade 11</h3>')&&h.includes('<h3>Grade 12</h3>')&&h.includes('builder-term--empty')&&h.includes('<p class="builder-term__empty">No subjects</p>'),'Builder year blocks; an empty semester shows No subjects');}
+ await click({menu:'11'});assert(!el('prRowMenu').innerHTML.includes('Add prerequisite')&&!el('prRowMenu').innerHTML.includes('Edit rule')&&el('prRowMenu').innerHTML.includes('View in chain'),'first-term row menu: no Add prerequisite');
+ await click({menu:'13'});assert(el('prRowMenu').innerHTML.includes('Add prerequisite'),'a later subject without a rule can get one');
+ await click({menu:'14'});assert(el('prRowMenu').innerHTML.includes('Edit rule')&&el('prRowMenu').innerHTML.includes('Remove rule'),'a subject with a rule: Edit and Remove');
+ el('detailsModal').hidden=true;el('editorModal').hidden=true;await click({row:'11'});assert.equal(el('detailsModal').hidden,false,'a first-term row opens its details, not an editor with nothing to add');assert.equal(el('editorModal').hidden,true);
+ el('semesterFilter').value='1st Semester';await el('semesterFilter').emit('change');assert(!el('ruleCards').innerHTML.includes('builder-term--empty'),'with a filter on, a filtered-out semester is left out, not shown as No subjects');el('semesterFilter').value='';
  console.log('PASS: prerequisite UI scenarios: cascade scoping, 105 subjects, combined filters, grouped rules, capped search, details, branching chain, stored edges, dependents, fit/reset, add/edit/remove confirmation, SHS, warnings, review counts, escaping.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

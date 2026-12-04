@@ -90,25 +90,55 @@
         }));
         return out;
     }
-    // One column layout for every semester table (table-layout: fixed), so Code, Subject and Requires line up from table to table;
-    // the issues and actions columns are always reserved, with or without a warning.
-    const PR_COLUMNS = '<colgroup><col class="pr-col-code"><col class="pr-col-subject"><col class="pr-col-requires"><col class="pr-col-issues"><col class="pr-col-actions"></colgroup>';
+    // The version's first term: the earliest academic position (the server's period_position, never parsed from labels) that has
+    // placements. Computed from the data, so it is "1st Year · 1st Semester", "Grade 11 · 1st Semester" or whatever a program starts with.
+    const FIRST_TERM_TIP = 'The first term has no earlier term to require a subject from.';
+    function firstPosition() { const v = state.placements.map(p => position(p.subject_id)).filter(v => v !== null); return v.length ? Math.min(...v) : null; }
+    // A first-term subject with no rule cannot get one: no Add prerequisite, and a click shows its details instead of the editor.
+    const cannotRequire = (id, first = firstPosition()) => first !== null && position(id) === first && !rules(id).length;
+    const rowOpens = id => manage && !cannotRequire(id) ? 'edit' : 'view';
+    function menuItems(id) {
+        const edges = rules(id), data = { subject: id }, items = [];
+        if (manage && edges.length) items.push({ action: 'edit', label: 'Edit rule', data });
+        else if (manage && !cannotRequire(id)) items.push({ action: 'edit', label: 'Add prerequisite', data });
+        else items.push({ action: 'view', label: 'View rule', data });
+        if (manage && edges.length) items.push({ action: 'remove', label: 'Remove rule', data, danger: true });
+        items.push({ action: 'chain', label: 'View in chain', data });
+        return items;
+    }
+    // One column layout for every semester table (table-layout: fixed), so Code, Subject and Requires line up from table to table.
+    const PR_COLUMNS = '<colgroup><col class="pr-col-code"><col class="pr-col-subject"><col class="pr-col-requires"><col class="pr-col-actions"></colgroup>';
+    function requiresCell(p, first) {
+        const id = Number(p.subject_id), edges = rules(id), issues = issuesFor(id);
+        const warn = issues.length ? ' <button type="button" class="csms-warn" data-warn="' + id + '" aria-label="' + issues.length + (issues.length === 1 ? ' issue' : ' issues') + ' for ' + esc(p.subject_code) + '" title="' + issues.length + (issues.length === 1 ? ' issue' : ' issues') + '"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></button>' : '';
+        if (edges.length) return '<span class="pr-requires">' + edges.map(e => codeText(row(e.required_subject_id)) || esc(e.required_subject_id)).join(', ') + '</span>' + warn;
+        if (cannotRequire(id, first)) return '<span class="csms-info pr-first-term"><span class="pr-muted" tabindex="0" aria-describedby="prFirstTip' + id + '">None (first term)</span><span class="csms-info__tip" role="tooltip" id="prFirstTip' + id + '">' + esc(FIRST_TERM_TIP) + '</span></span>' + warn;
+        return '<span class="pr-none">None</span>' + warn;
+    }
     function renderRules() {
         const q = $('ruleSearch').value.trim().toLowerCase(), year = $('yearFilter').value, term = $('semesterFilter').value, configured = $('stateFilter').value;
         const rows = ui.searchRecords(state.placements, q, p => [p.subject_code, p.subject_title]).filter(p => (!year || p.year_level === year) && (!term || p.semester === term) && (!configured || (rules(p.subject_id).length > 0) === (configured === 'with')));
         const withRules = rows.filter(p => rules(p.subject_id).length).length;
-        $('ruleSummary').innerHTML = state.loaded ? '<strong>' + rows.length + '</strong>' + (rows.length === 1 ? ' subject' : ' subjects') + ' \u00b7 <strong>' + withRules + '</strong> with rules \u00b7 <strong>' + (rows.length - withRules) + '</strong> without' : '';
+        $('ruleSummary').innerHTML = state.loaded ? '<strong>' + rows.length + '</strong>' + (rows.length === 1 ? ' subject' : ' subjects') + ' · <strong>' + withRules + '</strong> with rules · <strong>' + (rows.length - withRules) + '</strong> without' : '';
         if (!rows.length) { $('ruleCards').innerHTML = '<div class="csms-empty"><i class="fa-solid fa-diagram-project" aria-hidden="true"></i><strong>No subjects match the selected context and filters.</strong></div>'; return; }
-        let html = '';
-        groupView.group(rows).years.forEach((semesters, yearKey) => semesters.forEach((bucket, semesterKey) => {
-            html += '<div class="csms-term"><header><strong>' + esc(groupView.yearLabel(yearKey) || 'Year level not specified') + ' \u00b7 ' + esc(semesterKey || 'Semester not specified') + '</strong><span class="csms-term__count">' + bucket.rows.length + (bucket.rows.length === 1 ? ' subject' : ' subjects') + '</span></header><div class="csms-table-scroll"><table class="csms-ctable pr-table">' + PR_COLUMNS + '<thead><tr><th class="csms-ctable__code" scope="col">Code</th><th scope="col">Subject</th><th scope="col">Requires</th><th class="csms-ctable__action" scope="col"><span class="sr-only">Issues</span></th><th class="csms-ctable__action" scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>';
-            bucket.rows.forEach(p => {
-                const id = Number(p.subject_id), edges = rules(id), issues = issuesFor(id);
-                html += '<tr class="csms-row-click" tabindex="0" data-row="' + id + '" aria-haspopup="dialog" aria-label="' + (manage ? 'Edit' : 'View') + ' prerequisite rule for ' + esc(p.subject_code) + '"><td class="csms-ctable__code csms-code-cell">' + codeText(p) + '</td><td>' + esc(p.subject_title) + '</td><td>' + (edges.length ? edges.map(e => codeText(row(e.required_subject_id)) || esc(e.required_subject_id)).join(', ') : '<span class="pr-muted">\u2013</span>') + '</td><td class="csms-ctable__action">' + (issues.length ? '<button type="button" class="csms-warn" data-warn="' + id + '" aria-label="' + issues.length + (issues.length === 1 ? ' issue' : ' issues') + ' for ' + esc(p.subject_code) + '" title="' + issues.length + (issues.length === 1 ? ' issue' : ' issues') + '"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></button>' : '') + '</td><td class="csms-ctable__action"><button type="button" class="csms-rowmenu" data-menu="' + id + '" aria-haspopup="menu" aria-label="Actions for ' + esc(p.subject_code) + '"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button></td></tr>';
-            });
-            html += '</tbody></table></div></div>';
-        }));
-        $('ruleCards').innerHTML = html;
+        const first = firstPosition(), subjects = n => n + (n === 1 ? ' subject' : ' subjects');
+        // One semester card (the Curriculum Builder's card); the year is in the year header, and in the card title for screen readers.
+        function termCard(yearKey, yearName, name, bucket, extraClass) {
+            const label = name || 'Semester not specified';
+            const card = '<article class="csms-term builder-term pr-term' + extraClass + '"><header><strong><span class="sr-only">' + esc(yearName) + ' · </span>' + esc(label) + '</strong>' + (bucket ? '<span class="csms-term__count">' + subjects(bucket.rows.length) + '</span>' : '') + '</header>';
+            if (!bucket) return card + '<p class="builder-term__empty">No subjects</p></article>';
+            return card + '<div class="csms-table-scroll"><table class="csms-ctable pr-table">' + PR_COLUMNS + '<thead><tr><th class="csms-ctable__code" scope="col">Code</th><th scope="col">Subject</th><th scope="col">Requires</th><th class="csms-ctable__action" scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>'
+                + bucket.rows.map(p => {
+                    const id = Number(p.subject_id), items = menuItems(id);
+                    return '<tr class="csms-row-click" tabindex="0" data-row="' + id + '" aria-haspopup="dialog" aria-label="' + (rowOpens(id) === 'edit' ? 'Edit' : 'View') + ' prerequisite rule for ' + esc(p.subject_code) + '"><td class="csms-ctable__code csms-code-cell">' + codeText(p) + '</td><td>' + esc(p.subject_title) + '</td><td class="pr-requires-cell">' + requiresCell(p, first) + '</td><td class="csms-ctable__action">'
+                        + (items.length ? '<button type="button" class="csms-rowmenu" data-menu="' + id + '" aria-haspopup="menu" aria-label="Actions for ' + esc(p.subject_code) + '"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button>' : '') + '</td></tr>';
+                }).join('') + '</tbody></table></div></article>';
+        }
+        // The Curriculum Builder's year blocks (CurriculumPlacementView.renderYears). With a filter or search on, an absent semester
+        // is left out rather than shown as "No subjects".
+        const filtering = Boolean(q || year || term || configured);
+        const grouped = groupView.group(rows.map(p => Object.assign({}, p, { year_level: groupView.yearLabel(p.year_level) })));
+        $('ruleCards').innerHTML = groupView.renderYears(grouped, termCard, n => subjects(n), { emptySlots: !filtering });
     }
     function openWarn(id) {
         const issues = issuesFor(id), p = row(id);
@@ -118,12 +148,9 @@
         if ($('warnEdit')) $('warnEdit').hidden = false;
         dialogs.warn.open();
     }
-    // Row menu: the shared CsmsMenu; Edit (or View), Remove, View in chain.
+    // Row menu: the shared CsmsMenu; Edit rule / Add prerequisite (or View rule), Remove rule, View in chain (see menuItems).
     const rowMenu = window.CsmsMenu.create($('prRowMenu'), { esc, onSelect: (action, data) => menuAction(action, Number(data.subject)) });
-    function openMenu(button) {
-        const id = Number(button.dataset.menu), edges = rules(id), data = { subject: id };
-        rowMenu.open(button, [{ action: manage ? 'edit' : 'view', label: manage ? 'Edit rule' : 'View rule', data }, ...(manage && edges.length ? [{ action: 'remove', label: 'Remove rule', data, danger: true }] : []), { action: 'chain', label: 'View in chain', data }]);
-    }
+    function openMenu(button) { const items = menuItems(Number(button.dataset.menu)); if (items.length) rowMenu.open(button, items); }
     function menuAction(action, id) {
         if (action === 'edit') openEditor(id); else if (action === 'view') details(id); else if (action === 'remove') confirmRemoval(id);
         else if (action === 'chain') { showTab('chain'); focus.setSelected(row(id)); }
@@ -333,7 +360,7 @@
         else if(b.dataset.menu)openMenu(b);
         else if(b.dataset.warn)openWarn(Number(b.dataset.warn));
         else if(b.dataset.chainNode)recenter(Number(b.dataset.chainNode));
-        else if(b.dataset.row)(manage?openEditor:details)(Number(b.dataset.row));
+        else if(b.dataset.row)(rowOpens(Number(b.dataset.row))==='edit'?openEditor:details)(Number(b.dataset.row));
         else if(b.dataset.edit)openEditor(Number(b.dataset.edit));
         else if(b.dataset.remove)confirmRemoval(Number(b.dataset.remove));
         else if(b.dataset.draftRemove)confirmRemoval(state.target,Number(b.dataset.draftRemove));
@@ -343,7 +370,7 @@
     });
     $('removeModal')?.addEventListener('click', event => { if (event.target.closest('[data-modal-close]') && state.remove?.draft) dialogs.editor.open(); });
     $('removeModal')?.addEventListener('keydown', event => { if (event.key === 'Escape' && state.remove?.draft) dialogs.editor.open(); });
-    $('ruleCards').addEventListener('keydown',e=>{if(e.target.matches('[data-row]')&&['Enter',' '].includes(e.key)){e.preventDefault();(manage?openEditor:details)(Number(e.target.dataset.row));}});
+    $('ruleCards').addEventListener('keydown',e=>{if(e.target.matches('[data-row]')&&['Enter',' '].includes(e.key)){e.preventDefault();(rowOpens(Number(e.target.dataset.row))==='edit'?openEditor:details)(Number(e.target.dataset.row));}});
     $('warnEdit')?.addEventListener('click',()=>{dialogs.warn.close();openEditor(state.target);});
     window.addEventListener?.('resize',ui.debounce(()=>{if(!$('panel-chain').hidden)renderChain();},200));
     document.querySelector('.csms-tabs').addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const tabs=[...document.querySelectorAll('[data-tab]')],i=tabs.indexOf(e.target),next=e.key==='Home'?0:e.key==='End'?2:(i+(e.key==='ArrowRight'?1:2))%3;tabs[next].click();tabs[next].focus();});

@@ -108,7 +108,6 @@ require __DIR__ . '/../../../shared/sidebar.php';
 <select class="csms-select" id="semesterFilter" aria-label="Semester"><option value="">All Semesters</option></select>
 <select class="csms-select" id="stateFilter" aria-label="Rules"><option value="">All subjects</option><option value="with">Has rules</option><option value="without">No rules</option></select>
 <span class="csms-filter-row__summary" id="ruleSummary" role="status"></span>
-<span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About this page" aria-describedby="ruleInfoTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="ruleInfoTip">A prerequisite must be placed in an earlier term (a system rule, not a CHED rule). Co-requisites and standing requirements are not handled here. SHS strand groups are not supported.</span></span>
 </div>
 <div id="ruleCards" class="pr-rules">
 </div>
@@ -142,6 +141,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
     <section id="panel-review" class="csms-panel" role="tabpanel" aria-labelledby="tab-review" hidden>
 <div id="reviewChecks"></div>
 <div id="reviewResult"></div>
+<p class="pr-scope-note"><strong>Scope:</strong> A prerequisite must be placed in an earlier term (a system rule). Co-requisites, year-standing requirements and group rules such as 'any one of these subjects' are not yet supported.</p>
 </section>
   </main>
 

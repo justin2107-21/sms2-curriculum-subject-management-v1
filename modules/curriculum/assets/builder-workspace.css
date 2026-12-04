@@ -62,22 +62,8 @@
 .builder-subjects td.builder-subjects__code { white-space: nowrap; }
 .builder-subjects td.builder-subjects__title { overflow-wrap: break-word; }
 
-/* Plan tab: one block per year level (name left, the year's subjects and units right); 1st | 2nd Semester side by side from
-   1100px (stacked below); any other term (Summer, Midyear, 3rd Term ...) full width under the pair. */
-.builder-year { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.builder-year + .builder-year { margin-top: 10px; }
-.builder-year__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; padding: 0 2px; }
-.builder-year__head h3 { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.35; color: var(--csms-text, #1f2937); }
-.builder-year__count { font-size: 14px; color: var(--csms-text-secondary, #374151); font-variant-numeric: tabular-nums; }
-.builder-year__pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-.builder-term .csms-table-scroll { overflow-x: hidden; }
-.builder-term__empty { margin: 0; padding: 14px; font-size: 14px; color: var(--csms-text-muted, #5b6478); }
-.builder-term__nomatch { border-top: 1px solid var(--csms-border, #dfe4ee); }
-.builder-term__empty[hidden] { display: none; }
-.builder-term--empty { border-style: dashed; }
-.builder-term--empty > header { background: transparent; }
+/* Plan tab year blocks: the shared .builder-year* / .builder-term* rules in css/csms-components.css (CurriculumPlacementView.renderYears). */
 @media (min-width: 1100px) {
-  .builder-year__pair { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   /* Half-width cards: a narrower code column, units and actions kept compact; the subject name takes the rest and wraps. */
   .builder-year__pair .builder-subjects th.builder-subjects__code, .builder-year__pair .builder-subjects td.builder-subjects__code { width: 7.5rem; padding-right: 6px; }
   .builder-year__pair .builder-subjects th.builder-subjects__units, .builder-year__pair .builder-subjects td.builder-subjects__units { width: 3.5rem; padding-right: 12px !important; }

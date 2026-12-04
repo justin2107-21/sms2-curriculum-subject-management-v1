@@ -35,6 +35,7 @@ function pageBody(permissions, userId) {
     const source = read(PAGE);
     let html = source.slice(source.indexOf('<div class="main">'), source.indexOf('<script src="../assets/curriculum-common.js'));
     html = html.replace(/<\?php require __DIR__ \. '\/\.\.\/\.\.\/\.\.\/shared\/topbar\.php'; \?>/, '');
+    html = html.replace(/<\?= ui_access_chip\([^)]*\) \?>/g, '');   // header access chip (shared/ui helper): not part of the plan layout
     const start = html.indexOf('<?php foreach (');
     const end = html.indexOf('<?php endforeach; ?>') + '<?php endforeach; ?>'.length;
     html = html.slice(0, start) + ['program', 'curriculum', 'version'].map(key => '<div class="mapping-context-field"><label for="' + key + 'Search">' + key + '</label><div class="record-autocomplete">' +
