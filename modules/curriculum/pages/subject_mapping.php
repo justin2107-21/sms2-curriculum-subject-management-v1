@@ -122,7 +122,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
       </section>
       <section id="mappingPanelCourse" class="mapping-workspace-panel csms-panel" role="tabpanel" aria-labelledby="mappingTabCourse" <?= $activeTab === 'course' ? '' : 'hidden' ?>>
         <div class="csms-filter-row course-toolbar">
-          <div class="record-autocomplete course-picker"><label class="sr-only" for="cloPlacementSearch">Subject placement</label>
+          <div class="record-autocomplete csms-search course-picker"><label class="sr-only" for="cloPlacementSearch">Subject placement</label>
             <input type="search" id="cloPlacementSearch" role="combobox" aria-expanded="false" aria-controls="cloPlacementOptions" aria-autocomplete="list" placeholder="Search a subject by code or title" autocomplete="off" disabled/><input type="hidden" id="cloPlacementSelect"/>
             <button type="button" class="record-autocomplete-clear" data-autocomplete-clear aria-label="Clear subject placement" hidden><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
             <div class="record-autocomplete-options" id="cloPlacementOptions" role="listbox" aria-label="Subject placements" hidden></div>

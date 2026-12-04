@@ -148,8 +148,9 @@ class FormDataMock extends Map {
     }
 }
 let popstateHandler = null;
-const context = { window: { CurriculumUI: ui, location: new URL('http://localhost/?program_id=1&curriculum_id=2&version_id=3'), addEventListener(type, fn) { if (type === 'popstate') popstateHandler = fn; }, history: {pushState(_a,_b,url) { context.window.location = new URL(url); }} },
-    document: { getElementById: el, createElement: () => new Element('option'), addEventListener() {} },
+const context = { window: { CurriculumUI: ui, location: new URL('http://localhost/?program_id=1&curriculum_id=2&version_id=3'), innerWidth: 1440, innerHeight: 900, addEventListener(type, fn) { if (type === 'popstate') popstateHandler = fn; }, history: {pushState(_a,_b,url) { context.window.location = new URL(url); }} },
+    document: { getElementById: el, createElement: () => Object.assign(new Element('option'), { offsetWidth: 320, offsetHeight: 60 }),
+        body: { appended: [], appendChild(node) { this.appended.push(node); } }, keyHandlers: [], addEventListener(type, fn) { if (type === 'keydown') this.keyHandlers.push(fn); } },
     Option: class { constructor(text, value) { this.text = text; this.value = value; } },
     URL, URLSearchParams, FormData: FormDataMock, setTimeout, clearTimeout, console };
 vm.runInNewContext(fs.readFileSync('modules/curriculum/assets/subject-mapping-data.js', 'utf8'), context);
@@ -181,7 +182,31 @@ const terms = () => [...el('mappingMap').innerHTML.matchAll(/<tr class="map-tabl
     assert.equal(rowCount(), 52); assert.equal(el('mappingCount').textContent, '52 subjects');
     assert.ok(!/data-open-mapping|data-map-year|Place Subject|data-connection/.test(el('mappingMap').innerHTML), 'no placement editing, pills or prerequisite connections in the map');
     // Matrix: outcome columns with full text, check marks, footer counts from the visible rows.
-    assert.ok(el('mappingMap').innerHTML.includes('title="Apply knowledge of computing'));
+    assert.ok(el('mappingMap').innerHTML.includes('aria-describedby="outcomeTip" data-tip="Apply knowledge of computing'), 'outcome header: viewport tooltip text and aria-describedby');
+    assert.ok(!/<th[^>]*map-table__outcome[^>]*title=/.test(el('mappingMap').innerHTML), 'no native title tooltip on the outcome headers');
+    {   // Full-height map, the page scrolls; only a floating copy of the header row follows it (no inner scroller, no sticky columns).
+        const css = fs.readFileSync('modules/curriculum/assets/subject-mapping-final.css', 'utf8');
+        const scrollRules = [...css.matchAll(/\.map-scroll[^{]*\{([^}]*)\}/g)].map(m => m[1]).join(';');
+        assert.ok(!/max-height/.test(scrollRules) && /overflow-x: auto; overflow-y: hidden/.test(scrollRules), 'map card: no max-height, sideways scroll only');
+        // Only the group-row label text keeps its sticky-left (unchanged); no cell is sticky.
+        assert.ok(![...css.matchAll(/(\.map-table[^{]*)\{([^}]*)\}/g)].some(m => /position: sticky/.test(m[2]) && !/__term th span\s*$/.test(m[1])), 'no sticky header cells, columns, group rows or totals row');
+        assert.equal(typeof context.window.SubjectMappingMatrix.floatingHeader, 'function', 'floating header row');
+        assert.match(css, /\.map-float-head \{ position: fixed;[^}]*background: #fff;[^}]*box-shadow/, 'floating header: fixed, opaque, shadow');
+    }
+    // Outcome tooltip: one element on <body>, fixed to the viewport; flips left near the right edge; hover / focus / Escape / mouse-out.
+    {
+        const trigger = { dataset: { tip: 'Full outcome text IT13' }, contains: node => node === trigger, getBoundingClientRect: () => ({ left: 1380, right: 1430, top: 200, bottom: 230 }) };
+        trigger.closest = () => trigger;
+        const tipNode = () => context.document.body.appended.find(node => node.id === 'outcomeTip');
+        root.handlers.mouseover({ target: trigger });
+        assert.equal(tipNode().attributes.role, 'tooltip'); assert.equal(tipNode().hidden, false); assert.equal(tipNode().textContent, 'Full outcome text IT13');
+        assert.equal(tipNode().style.left, '1110px', 'flips to the left of the trigger near the right edge'); assert.equal(tipNode().style.top, '236px');
+        context.document.keyHandlers.forEach(fn => fn({ key: 'Escape' }));
+        assert.equal(tipNode().hidden, true, 'Escape closes'); assert.equal(tipNode().textContent, '', 'a closed tooltip describes nothing');
+        root.handlers.focusin({ target: trigger }); assert.equal(tipNode().hidden, false, 'opens on keyboard focus');
+        root.handlers.mouseout({ target: trigger, relatedTarget: null }); assert.equal(tipNode().hidden, true, 'mouse-out closes');
+        assert.equal(context.document.body.appended.filter(node => node.id === 'outcomeTip').length, 1, 'one tooltip element');
+    }
     assert.ok(el('mappingMap').innerHTML.includes('<span class="sr-only">IT01: Apply knowledge'));
     assert.equal((el('mappingMap').innerHTML.match(/map-cell--on/g) || []).length, 2 + 1, 'two mapped cells plus the legend sample');
     assert.ok(el('mappingMap').innerHTML.includes('<th colspan="2" scope="row">Subjects mapped</th><td class="map-table__cell">2</td>'));
@@ -326,7 +351,7 @@ const terms = () => [...el('mappingMap').innerHTML.matchAll(/<tr class="map-tabl
     assert.equal(el('outcomeZero').hidden, true, 'links exist: no zero-state line');
     assert.match(el('outcomeMatrix').innerHTML, /<td class="csms-ctable__code csms-code-cell"><span>IT01<\/span>/); assert.ok(el('outcomeMatrix').innerHTML.includes('class="outcome-text" title="Outcome text number 1'), 'full text in the tooltip, two lines clamped by CSS');
     for (const [label, tip] of [['Mapped', 'Linked to subjects and reviewed as complete.'], ['Not assessed', 'Linked to subjects, not yet reviewed.'], ['Incomplete', 'Reviewed: needs more subject links.'], ['Unmapped', 'No subject is linked to this outcome.']]) {
-        assert.ok(el('outcomeMatrix').innerHTML.includes('outcome-status-tip') && new RegExp('tabindex="0" data-tip="' + tip.replace(/[.:]/g, '\\$&') + '">' + label + '<span class="sr-only">: ').test(el('outcomeMatrix').innerHTML), label + ' chip: focusable tooltip with its meaning');
+        assert.ok(el('outcomeMatrix').innerHTML.includes('outcome-status-tip') && new RegExp('tabindex="0" aria-describedby="outcomeTip" data-tip="' + tip.replace(/[.:]/g, '\\$&') + '">' + label + '<span class="sr-only">: ').test(el('outcomeMatrix').innerHTML), label + ' chip: focusable tooltip with its meaning');
         assert.ok(context.window.OutcomesPresentation.sources({ outcomes: [IT(1)] }).includes('</span></dt><dd>' + tip + '</dd>'), label + ' meaning at the bottom of Source details');
     }
     assert.match(el('outcomeMatrix').innerHTML, /<td class="csms-ctable__num">2<\/td>/); assert.match(el('outcomeMatrix').innerHTML, />View links<\/button>/);
@@ -361,7 +386,8 @@ const terms = () => [...el('mappingMap').innerHTML.matchAll(/<tr class="map-tabl
     assert.equal(context.window.location.searchParams.get('tab'), 'course'); assert.equal(el('mappingPanelCourse').hidden, false); assert.equal(el('mappingPanelOutcomes').hidden, true);
     assert.equal(el('cloPlacementSelect').value, '', 'no subject is preselected'); assert.equal(el('cloPlacementSearch').disabled, false);
     assert.match(el('cloAssessmentContent').innerHTML, /Select a subject to view or add its course learning outcomes/);
-    el('cloPlacementSearch').handlers.focus(); assert.match(el('cloPlacementOptions').innerHTML, /<div class="record-autocomplete-group">1st Year \u00b7 1st Semester<\/div>/, 'grouped by year and semester');
+    el('cloPlacementSearch').handlers.focus(); assert.match(el('cloPlacementOptions').innerHTML, /<div class="csms-picker__group-label" id="cloGroup\d+">1st Year \u00b7 1st Semester<\/div>/, 'grouped by year and semester, shared group header');
+    assert.match(el('cloPlacementOptions').innerHTML, /role="option" aria-selected="false" class="record-autocomplete-option csms-picker__option"[^>]*><span class="record-autocomplete-code">/, 'shared picker rows');
     el('cloPlacementOptions').handlers.click({ target: { closest: () => ({ dataset: { placement: '101' } }) } }); await settle();
     assert.equal(el('cloPlacementSelect').value, '101'); assert.match(el('cloAssessmentContent').innerHTML, /No course learning outcomes recorded for this placement/); assert.ok(el('cloAssessmentContent').innerHTML.includes('data-clo-create'));
     el('cloAssessmentContent').handlers.click({ target: { closest: () => ({ dataset: { cloCreate: '' } }) } });

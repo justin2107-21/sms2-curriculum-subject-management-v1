@@ -37,7 +37,7 @@
     function render(rows, outcomes, idx, h) {
         const esc = h.esc, cols = outcomes.length + 2;
         const head = '<tr><th class="map-table__code" scope="col">Code</th><th class="map-table__name" scope="col">Subject name</th>' + outcomes.map(o =>
-            '<th scope="col" class="map-table__outcome" data-col="' + Number(o.id) + '" tabindex="0" title="' + esc(o.outcome_text) + '" data-tip="' + esc(o.outcome_text) + '">' +
+            '<th scope="col" class="map-table__outcome" data-col="' + Number(o.id) + '" tabindex="0" aria-describedby="outcomeTip" data-tip="' + esc(o.outcome_text) + '">' +
             '<span class="map-code" aria-hidden="true">' + esc(o.outcome_code) + '</span><span class="sr-only">' + esc(o.outcome_code + ': ' + o.outcome_text) + '</span></th>').join('') + '</tr>';
         let body = '';
         h.group(rows).years.forEach((semesters, year) => semesters.forEach((term, semester) => {
@@ -61,5 +61,60 @@
             : '<p class="map-legend"><span class="map-cell map-cell--on" aria-hidden="true"><i class="fa-solid fa-check"></i></span> mapped · <span class="map-cell map-cell--empty" aria-hidden="true">–</span> not mapped. Hover or focus a column heading for the full outcome. Mapping does not establish attainment, compliance or institutional approval.</p>';
         return '<div class="map-scroll"><table class="map-table"><thead>' + head + '</thead><tbody>' + body + '</tbody><tfoot>' + foot + '</tfoot></table></div>' + legend;
     }
-    window.SubjectMappingMatrix = { mapCell, index, isMapped, counts, render };
+    // Floating header row. The page scrolls through the full-height map, and the map card may scroll sideways, so a sticky header
+    // cannot follow the page; instead an aria-hidden copy of the header row sits in a fixed strip under the app top bar while the
+    // real header is above the top bar and the table is still on screen. Column widths are measured from the real header
+    // (again on resize, sidebar toggle, filter / search re-render); it follows the card's scrollLeft and is clipped to the card.
+    // The strip lives in host (the Curriculum Map panel): it is hidden with the panel and keeps the page's outcome tooltips.
+    function floatingHeader(host) {
+        const none = { refresh() {}, update() {}, hide() {} };
+        if (!host || typeof host.appendChild !== 'function' || typeof document.createElement !== 'function') return none;
+        const strip = document.createElement('div');
+        strip.className = 'map-float-head'; strip.setAttribute('aria-hidden', 'true'); strip.hidden = true;
+        host.appendChild(strip);
+        let box = null, table = null, head = null, copy = null;
+        const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => measure()) : null;
+        function hide() { strip.hidden = true; }
+        function refresh() {
+            const next = host.querySelector('.map-scroll');
+            if (next !== box) {
+                if (box) { box.removeEventListener('scroll', update); if (observer) observer.unobserve(box); }
+                box = next;
+                if (box) { box.addEventListener('scroll', update, { passive: true }); if (observer) observer.observe(box); }
+            }
+            table = box && box.querySelector('table'); head = table && table.tHead;
+            strip.replaceChildren(); copy = null;
+            if (!head || !head.rows.length) { hide(); return; }
+            copy = document.createElement('table'); copy.className = table.className;
+            const thead = head.cloneNode(true);
+            thead.querySelectorAll('[tabindex],[aria-describedby],[id]').forEach(node => { node.removeAttribute('tabindex'); node.removeAttribute('aria-describedby'); node.removeAttribute('id'); });
+            copy.appendChild(thead); strip.appendChild(copy);
+            measure();
+        }
+        function measure() {
+            if (!copy) return;
+            const real = head.rows[0].cells, cells = copy.tHead.rows[0].cells;
+            for (let i = 0; i < real.length && i < cells.length; i++) {
+                const w = real[i].getBoundingClientRect().width + 'px';
+                cells[i].style.width = w; cells[i].style.minWidth = w; cells[i].style.maxWidth = w;
+            }
+            copy.tHead.rows[0].style.height = head.rows[0].getBoundingClientRect().height + 'px';
+            copy.style.width = table.getBoundingClientRect().width + 'px';
+            update();
+        }
+        function update() {
+            if (!copy || host.hidden || !box.isConnected) { hide(); return; }
+            const bar = document.querySelector('.topbar'), top = bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
+            const headRect = head.getBoundingClientRect(), tableRect = table.getBoundingClientRect();
+            if (!(headRect.top < top && tableRect.bottom > top + headRect.height)) { hide(); return; }
+            const boxRect = box.getBoundingClientRect();
+            strip.style.top = top + 'px'; strip.style.left = (boxRect.left + box.clientLeft) + 'px'; strip.style.width = box.clientWidth + 'px';
+            copy.style.transform = 'translateX(' + (-box.scrollLeft) + 'px)';
+            strip.hidden = false;
+        }
+        window.addEventListener('scroll', update, { passive: true });
+        window.addEventListener('resize', measure);
+        return { refresh, update, hide };
+    }
+    window.SubjectMappingMatrix = { mapCell, index, isMapped, counts, render, floatingHeader };
 }());

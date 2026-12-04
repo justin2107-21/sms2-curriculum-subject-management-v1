@@ -14,7 +14,7 @@
     const statusChip = (state, sample) => '<span class="csms-chip '+(chipClass[state]||'csms-chip--draft')+'">'+esc(statusLabel(state, sample))+'</span>';
     // Table chip: same look, focusable, with the meaning as a hover and focus tooltip (and for screen readers).
     const statusChipWithTip = (state, sample) => { const tip=STATUS_MEANING[state]; if(!tip)return statusChip(state, sample);
-        return '<span class="csms-chip outcome-status-tip '+(chipClass[state]||'csms-chip--draft')+'" tabindex="0" data-tip="'+esc(tip)+'">'+esc(statusLabel(state, sample))+'<span class="sr-only">: '+esc(tip)+'</span></span>'; };
+        return '<span class="csms-chip outcome-status-tip '+(chipClass[state]||'csms-chip--draft')+'" tabindex="0" aria-describedby="outcomeTip" data-tip="'+esc(tip)+'">'+esc(statusLabel(state, sample))+'<span class="sr-only">: '+esc(tip)+'</span></span>'; };
     const statusMeanings = () => '<dl class="outcome-status-meanings">'+['mapped','not_assessed','incomplete','unmapped'].map(k=>'<div><dt>'+statusChip(k,false)+'</dt><dd>'+esc(STATUS_MEANING[k])+'</dd></div>').join('')+'</dl>';
     const FILTERS = [['all','All'],['mapped','Mapped'],['incomplete','Incomplete'],['unmapped','Unmapped'],['not_assessed','Not assessed']];
     const badge = (state, label) => ui.statusBadge(state, label);

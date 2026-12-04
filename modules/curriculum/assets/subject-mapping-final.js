@@ -303,6 +303,7 @@
     }
 
     // Subject picker of the Course outcomes tab: searchable, grouped by year and semester, starts empty.
+    // Rows, group headers, active row and keys are the shared searchable picker's (js/csms-program-picker.js, css/csms-components.css).
     const cloPlacementAutocomplete = (function () {
         const input = el('cloPlacementSearch'), hidden = el('cloPlacementSelect'), box = el('cloPlacementOptions'), clearButton = input.parentElement.querySelector('[data-autocomplete-clear]');
         let shown = [], active = -1, filtering = false;
@@ -316,14 +317,14 @@
             const groups = new Map();
             rows.forEach(row => { const key = groupLabel(row); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(row); });
             shown = [];
-            box.innerHTML = rows.length ? [...groups].map(([key, list]) => '<div role="group" aria-label="' + esc(key) + '"><div class="record-autocomplete-group">' + esc(key) + '</div>' + list.map(row => { shown.push(row); return '<button type="button" role="option" class="record-autocomplete-option" id="cloOpt' + Number(row.placement_id) + '" data-placement="' + Number(row.placement_id) + '"><strong>' + esc(row.subject_code) + '</strong> ' + esc(row.subject_title) + '</button>'; }).join('') + '</div>').join('')
+            box.innerHTML = rows.length ? [...groups].map(([key, list], g) => '<div role="group" class="csms-picker__group" aria-labelledby="cloGroup' + g + '"><div class="csms-picker__group-label" id="cloGroup' + g + '">' + esc(key) + '</div>' + list.map(row => { shown.push(row); return '<div role="option" aria-selected="false" class="record-autocomplete-option csms-picker__option" id="cloOpt' + Number(row.placement_id) + '" data-placement="' + Number(row.placement_id) + '"><span class="record-autocomplete-code">' + esc(row.subject_code) + '</span><span class="record-autocomplete-label">' + esc(row.subject_title) + '</span></div>'; }).join('') + '</div>').join('')
                 : '<div class="record-autocomplete-state" role="status">No matching subject placements.</div>';
             active = -1; open(true);
         }
         function highlight(index) {
             const options = [...box.querySelectorAll('[role="option"]')]; if (!options.length) return;
             active = (index + options.length) % options.length;
-            options.forEach((option, i) => option.classList.toggle('is-active', i === active));
+            options.forEach((option, i) => { option.classList.toggle('active', i === active); option.setAttribute('aria-selected', String(i === active)); });
             input.setAttribute('aria-activedescendant', options[active].id); options[active].scrollIntoView({ block: 'nearest' });
         }
         function setSelected(row, notify) {
@@ -342,8 +343,10 @@
         input.addEventListener('keydown', event => {
             if (event.key === 'ArrowDown') { event.preventDefault(); if (box.hidden) render(); highlight(active + 1); }
             else if (event.key === 'ArrowUp') { event.preventDefault(); if (box.hidden) render(); highlight(active - 1); }
-            else if (event.key === 'Enter' && !box.hidden && active >= 0) { event.preventDefault(); setSelected(shown[active], true); }
-            else if (event.key === 'Escape' && !box.hidden) { event.preventDefault(); open(false); }
+            else if (event.key === 'Home' && event.ctrlKey && !box.hidden) { event.preventDefault(); highlight(0); }
+            else if (event.key === 'End' && event.ctrlKey && !box.hidden) { event.preventDefault(); highlight(shown.length - 1); }
+            else if (event.key === 'Enter' && !box.hidden && shown.length) { event.preventDefault(); setSelected(shown[Math.max(active, 0)], true); }
+            else if (event.key === 'Escape' && !box.hidden) { event.preventDefault(); event.stopPropagation(); open(false); }
         });
         box.addEventListener('mousedown', event => event.preventDefault());
         box.addEventListener('click', event => { const option = event.target.closest('[data-placement]'); if (!option) return; const row = placements().find(r => String(r.placement_id) === option.dataset.placement); if (row) setSelected(row, true); });
@@ -526,8 +529,8 @@
         el('mappingCount').textContent = rows.length + (rows.length === 1 ? ' subject' : ' subjects');
         if (!rows.length) { mapTarget.innerHTML = emptyBox('No subjects match these filters.'); return; }
         mapTarget.innerHTML = matrixView.render(rows, matrix.outcomes, matrix.index, { esc, group: placementView.group, yearLabel: placementView.yearLabel, editable: matrix.editable, sample: matrix.sample });
-        fitMatrix();
         if (highlightedOutcome !== null) applyColumnHighlight();
+        floatingHead.refresh();
         if (pendingFocus) { const b = mapTarget.querySelector('[data-placement="' + pendingFocus.placement + '"][data-outcome="' + pendingFocus.outcome + '"]'); pendingFocus = null; if (b) b.focus(); }
     }
     let pendingFocus = null, highlightedOutcome = null;
@@ -540,15 +543,55 @@
         const head = mapTarget.querySelector('th[data-col="' + highlightedOutcome + '"]');
         if (head) { head.scrollIntoView({ block: 'nearest', inline: 'center' }); head.focus({ preventScroll: true }); }
     }
-    function highlightOutcomeColumn(id) { highlightedOutcome = Number(id); applyColumnHighlight(); }
-    // Horizontal scroll only when the matrix is wider than its card; otherwise the header and footer stay sticky against the page scroll.
-    function fitMatrix() {
-        const box = mapTarget.querySelector('.map-scroll'), table = box && box.querySelector('table');
-        if (!box) return;
-        box.classList.remove('is-scrollable');
-        if (table.scrollWidth > box.clientWidth + 1) box.classList.add('is-scrollable');
-    }
-    window.addEventListener('resize', ui.debounce(fitMatrix, 150));
+    function highlightOutcomeColumn(id) { highlightedOutcome = Number(id); applyColumnHighlight(); floatingHead.refresh(); }
+    // Header row kept under the top bar while the page scrolls through the map (see SubjectMappingMatrix.floatingHeader).
+    const floatingHead = matrixView.floatingHeader(el('mappingPanelMap'));
+
+    // Outcome tooltip (map column headers, Graduate Outcomes status chips): one element on <body>, fixed to the viewport, so no
+    // scroll container clips it. It opens on hover and keyboard focus, closes on Escape and mouse-out / blur, wraps at 320 px,
+    // and flips to the left of its trigger (or above it) near the viewport edge. Triggers carry aria-describedby="outcomeTip";
+    // the text is cleared on close so a closed tooltip describes nothing.
+    const outcomeTip = (function () {
+        const TRIGGER = '.map-table__outcome[data-tip], .outcome-status-tip[data-tip]', GAP = 6, EDGE = 8;
+        let tip = null, current = null;
+        function element() {
+            if (tip) return tip;
+            tip = document.createElement('div');
+            tip.id = 'outcomeTip'; tip.className = 'outcome-tip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true;
+            document.body.appendChild(tip);
+            return tip;
+        }
+        function place() {
+            if (!current || !tip) return;
+            const r = current.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
+            if (r.bottom < 0 || r.top > vh) { hide(); return; }
+            const w = tip.offsetWidth, h = tip.offsetHeight;
+            let left = r.left;
+            if (left + w > vw - EDGE) left = r.right - w;            // flip: right edges aligned, tooltip opens to the left
+            left = Math.max(EDGE, Math.min(left, vw - EDGE - w));
+            let top = r.bottom + GAP;
+            if (top + h > vh - EDGE && r.top - GAP - h >= EDGE) top = r.top - GAP - h;
+            tip.style.left = Math.round(left) + 'px'; tip.style.top = Math.round(top) + 'px';
+        }
+        function show(trigger) {
+            const text = trigger.dataset.tip; if (!text) return;
+            element(); current = trigger;
+            tip.textContent = text; tip.hidden = false; place();
+        }
+        function hide() {
+            current = null;
+            if (tip) { tip.hidden = true; tip.textContent = ''; }
+        }
+        const triggerOf = target => target && target.closest ? target.closest(TRIGGER) : null;
+        root.addEventListener('mouseover', event => { const t = triggerOf(event.target); if (t && t !== current) show(t); });
+        root.addEventListener('mouseout', event => { const t = triggerOf(event.target); if (t && t === current && !t.contains(event.relatedTarget)) hide(); });
+        root.addEventListener('focusin', event => { const t = triggerOf(event.target); if (t) show(t); });
+        root.addEventListener('focusout', event => { if (triggerOf(event.target) === current) hide(); });
+        document.addEventListener('keydown', event => { if (event.key === 'Escape' && current) hide(); });
+        window.addEventListener('scroll', place, true);
+        window.addEventListener('resize', hide);
+        return { show, hide };
+    }());
     // Editing: a rationale dialog when a cell is checked, a confirmation when it is cleared. The server decides; its message is shown.
     const addModal = ui.createModal(el('mapAddModal'), { restoreFocus: () => null });
     const removeModal = ui.createModal(el('mapRemoveModal'), { restoreFocus: () => null });
@@ -684,6 +727,7 @@
     function setTab(name, persist = true) {
         name = ['map','review','outcomes','course'].includes(name) ? name : 'map';
         state.currentTab = name;
+        outcomeTip.hide();
         if (name !== 'map' && highlightedOutcome !== null) { highlightedOutcome = null; mapTarget.querySelectorAll('.is-focus-col').forEach(node => node.classList.remove('is-focus-col')); }
         if(!['outcomes','course'].includes(name))closeAcademicDialogs();
         if (persist) writeUrl(true);
@@ -695,6 +739,7 @@
             el(tabId).tabIndex = active ? 0 : -1;
             el(panelId).hidden = !active;
         });
+        if (name === 'map') floatingHead.refresh(); else floatingHead.hide();
         if (name === 'review') loadReview(false);
         if (name === 'outcomes' || name === 'course') loadOutcomes();
     }

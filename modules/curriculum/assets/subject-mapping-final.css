@@ -229,24 +229,27 @@
 }
 
 /* Curriculum Map matrix */
-.map-scroll { overflow: clip; background: #fff; border: 1px solid var(--csms-border, #dfe4ee); border-radius: var(--csms-radius-surface, 12px); }
+/* Full height; the page scrolls. The card scrolls sideways only when the map is wider than it (overflow-y stays hidden: no inner
+   vertical scrollbar). The header row is kept in view by the floating copy below (SubjectMappingMatrix.floatingHeader). */
+.map-scroll { overflow-x: auto; overflow-y: hidden; background: #fff; border: 1px solid var(--csms-border, #dfe4ee); border-radius: var(--csms-radius-surface, 12px); }
 .map-table { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
 .map-table th, .map-table td { padding: 6px 8px; border-bottom: 1px solid var(--csms-border, #dfe4ee); background: #fff; color: var(--csms-text, #1f2937); text-align: left; vertical-align: baseline; }
-.map-table thead th { position: sticky; top: 52px; z-index: 3; font-size: 12px; font-weight: 600; color: var(--csms-text-secondary, #374151); background: var(--csms-surface-muted, #f4f6fb); }
+.map-table thead th { font-size: 12px; font-weight: 600; color: var(--csms-text-secondary, #374151); background: var(--csms-surface-muted, #f4f6fb); }
 .map-table th.map-table__outcome { text-align: center; min-width: 3.5rem; cursor: help; }
 .map-table th.map-table__outcome:focus-visible { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: -3px; }
-/* One tooltip for the outcome headers and the outcome status chips: data-tip, on hover and keyboard focus. */
+/* One tooltip for the outcome headers and the outcome status chips (data-tip): a single #outcomeTip on <body>, fixed to the viewport
+   and placed by subject-mapping-final.js, so no scroll container clips it. Same look as the shared .csms-info__tip. */
 .outcome-status-tip { position: relative; cursor: help; }
 .outcome-status-tip:focus-visible { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: 2px; }
-:is(.map-table th.map-table__outcome, .outcome-status-tip):is(:hover, :focus)::after { content: attr(data-tip); position: absolute; z-index: 6; top: 100%; left: 0; width: 18rem; max-width: 70vw; padding: 8px 10px; background: #1f2937; color: #fff; border-radius: 8px; font-size: 13px; font-weight: 400; line-height: 1.4; text-align: left; white-space: normal; }
-.map-table .map-table__code { position: sticky; left: 0; z-index: 2; width: 7rem; min-width: 7rem; padding-left: 14px; color: var(--csms-code-blue, #2163c5); }
-.map-table thead .map-table__code { z-index: 4; color: var(--csms-text-secondary, #374151); }
-.map-table .map-table__name { position: sticky; left: 7rem; z-index: 2; min-width: 15rem; max-width: 22rem; box-shadow: 1px 0 0 var(--csms-border, #dfe4ee); }
-.map-table thead .map-table__name { z-index: 4; }
-.map-table tr.map-table__term th { position: sticky; left: 0; z-index: 1; background: var(--csms-surface-muted, #f4f6fb); font-size: 14px; color: var(--csms-text, #1f2937); }
+.outcome-tip { position: fixed; z-index: 1100; top: 0; left: 0; box-sizing: border-box; width: max-content; max-width: min(320px, calc(100vw - 16px)); padding: 8px 10px; background: #1f2937; color: #fff; border-radius: 8px; box-shadow: 0 6px 20px rgba(15, 23, 42, .2); font-size: 13px; font-weight: 400; line-height: 1.45; text-align: left; white-space: normal; overflow-wrap: anywhere; pointer-events: none; }
+.outcome-tip[hidden] { display: none; }
+.map-table .map-table__code { width: 7rem; min-width: 7rem; padding-left: 14px; color: var(--csms-code-blue, #2163c5); }
+.map-table thead .map-table__code { color: var(--csms-text-secondary, #374151); }
+.map-table .map-table__name { min-width: 15rem; max-width: 22rem; box-shadow: 1px 0 0 var(--csms-border, #dfe4ee); }
+.map-table tr.map-table__term th { background: var(--csms-surface-muted, #f4f6fb); font-size: 14px; color: var(--csms-text, #1f2937); }
 .map-table tr.map-table__term th span { position: sticky; left: 14px; }
 .map-table td.map-table__cell { text-align: center; font-variant-numeric: tabular-nums; }
-.map-table tfoot th, .map-table tfoot td { position: sticky; bottom: 0; z-index: 2; border-bottom: 0; border-top: 2px solid var(--csms-border, #dfe4ee); font-weight: 700; background: var(--csms-surface-muted, #f4f6fb); }
+.map-table tfoot th, .map-table tfoot td { border-bottom: 0; border-top: 2px solid var(--csms-border, #dfe4ee); font-weight: 700; background: var(--csms-surface-muted, #f4f6fb); }
 .map-cell { display: inline-flex; align-items: center; justify-content: center; min-width: 1rem; color: var(--csms-text-muted, #5b6478); }
 .map-cell--on { color: var(--csms-navy, #1a3a8c); }
 #mapAddModal .modal-header > div:first-child { min-width: 0; flex: 1 1 auto; }
@@ -270,15 +273,16 @@
 .map-level__inferred { font-weight: 700; }
 .map-legend { margin: 8px 2px 0; font-size: 13px; color: var(--csms-text-secondary, #374151); }
 .map-legend .map-level { margin: 0 2px; vertical-align: middle; }
-/* When the matrix is wider than its card it scrolls inside the card in both directions, so the header row and the Code / Subject columns stay put. */
-.map-scroll.is-scrollable { max-height: calc(100vh - 150px); }
-.map-scroll.is-scrollable .map-table thead th { top: 0; }
 @media (max-width: 600px) { .map-table .map-table__name { position: static; min-width: 11rem; } .map-table .map-table__code { width: 5.5rem; min-width: 5.5rem; padding-left: 10px; } }
 /* The matrix scrolls inside its card; no ancestor may grow to its width. */
 #subjectMappingWorkspace, #subjectMappingWorkspace .mapping-workspace-shell, #subjectMappingWorkspace .mapping-workspace-panel, #mappingMap { min-width: 0; max-width: 100%; }
 .map-scroll { position: relative; }
-/* Fits the card: no nested scroll, the header/footer stick to the page. Wider than the card: it scrolls inside the card (see the max-height above). */
-.map-scroll.is-scrollable { overflow: auto; }
+/* Floating header row: an aria-hidden copy of the map's header in a fixed strip under the app top bar, shown while the real header
+   is above the top bar and the table is still on screen. Column widths are measured from the real table; it follows the card's
+   sideways scroll and is clipped to the card's edges. */
+.map-float-head { position: fixed; z-index: 90; top: 0; left: 0; overflow: hidden; background: #fff; box-shadow: 0 3px 6px -2px rgba(15, 23, 42, .14); }
+.map-float-head[hidden] { display: none; }
+.map-float-head .map-table { table-layout: fixed; min-width: 0; }
 .map-table .map-code { font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Liberation Mono', monospace; font-variant-numeric: slashed-zero tabular-nums; font-feature-settings: 'zero' 1; letter-spacing: 0; }
 .map-toggle { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-width: 2.25rem; min-height: 1.75rem; padding: 0; background: transparent; border: 1px solid transparent; border-radius: 8px; color: inherit; font: inherit; cursor: pointer; }
 .map-toggle:hover { background: var(--csms-surface-muted, #f4f6fb); border-color: var(--csms-border, #dfe4ee); }
@@ -294,7 +298,6 @@
 .mapping-content { padding-bottom: 96px; } /* keeps the floating assistant launcher off the last row */
 .outcome-source-button { margin-left: auto; }
 .outcome-source-button[hidden] { display: none; }
-.outcome-status-tip::after { margin-top: 4px; width: 16rem; }
 .outcome-status-meanings { margin: 0; display: grid; gap: 6px; font-size: 14px; }
 .outcome-status-meanings > div { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 10px; align-items: baseline; }
 .outcome-status-meanings dd { margin: 0; color: var(--csms-text, #1f2937); }
@@ -318,18 +321,14 @@
 .csms-ctable--outcomes tr.is-selected { background: #eef3fc; }
 .outcome-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; line-height: 1.35; max-width: 72ch; }
 .course-toolbar { margin-bottom: 4px; }
-.course-picker { flex: 1 1 28rem; max-width: 36rem; position: relative; }
-.course-picker input[type="search"] { width: 100%; box-sizing: border-box; height: 40px; }
-.course-picker .record-autocomplete-options { max-height: 22rem; overflow: auto; }
-.record-autocomplete-group { position: sticky; top: 0; padding: 6px 12px; background: #f6f7fb; border-bottom: 1px solid var(--csms-border, #dfe4ee); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #475569; }
-.record-autocomplete-option.is-active { background: #eef3fc; }
+/* Course outcomes subject picker: the page search box width (.csms-filter-row .csms-search) and the shared picker rows and group
+   headers (.record-autocomplete-option.csms-picker__option, .csms-picker__group-label); only the list height of .csms-picker__list is repeated. */
+.course-picker .record-autocomplete-options { max-height: 320px; overflow-x: hidden; overflow-y: auto; }
 .course-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin: 16px 0 12px; }
 .course-head h3 { margin: 0; font-size: 16px; }
 .course-head p { margin: 2px 0 0; font-size: 14px; color: var(--csms-text-secondary, #374151); }
 .course-head__actions { display: flex; align-items: center; gap: 10px; }
 @media (max-width: 1100px) { body .csms-tabs#mappingWorkspaceTabs [role="tab"] { padding-left: 8px; padding-right: 8px; font-size: 14px; } }
-.course-picker .record-autocomplete-option { display: flex; flex-direction: row; align-items: baseline; gap: 10px; padding: 8px 12px; text-align: left; }
-.course-picker .record-autocomplete-option strong { flex: none; min-width: 6.5rem; font-weight: 700; }
 
 /* Curriculum Map: the outcome column opened from "Map subjects in Curriculum Map" in the outcome dialog. */
 .map-table .is-focus-col { background: #eaf1fd; box-shadow: inset 2px 0 0 #2163c5, inset -2px 0 0 #2163c5; }
