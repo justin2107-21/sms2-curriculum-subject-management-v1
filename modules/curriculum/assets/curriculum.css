@@ -1658,20 +1658,20 @@ body.curriculum-modal-open { overflow: hidden; }
 #versionReviewPanel [data-review-message] { margin: 0 22px 12px; }
 #versionReviewPanel [hidden] { display: none !important; }
 
-/* Academic Programs: level tabs, compact row menu, side panel */
-#programPanel .program-tabs { margin: 16px 18px 4px; }
-.program-tab:focus-visible, .row-menu__toggle:focus-visible, .row-menu__list button:focus-visible { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: -2px; }
+/* Academic Programs: one toolbar row (level tabs, then search and filters); wraps below 1100px. Table: the shared compact .csms-ctable. */
+.program-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 16px 20px 12px; }
+#programPanel .program-tabs { flex: 0 0 auto; margin: 0; }
+.program-toolbar__filters { flex: 1 1 0; flex-wrap: nowrap; min-width: 0; }
+.program-toolbar__filters .csms-search { flex: 1 1 14rem; max-width: 22rem; }
+.program-toolbar__filters .csms-select { flex: 0 0 auto; width: auto; }
+.program-tab:focus-visible { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: -2px; }
 [id="programDegreeLevelControl"][hidden] { display: none; }
-#programRows tr[data-record-view] { cursor: pointer; }
-.row-menu { display: inline-block; }
-.row-menu__toggle { width: 36px; height: 36px; border: 1px solid transparent; border-radius: var(--csms-radius-sm, 6px); background: transparent; color: var(--csms-text-secondary, #374151); cursor: pointer; }
-.row-menu__toggle:hover { border-color: var(--csms-border-strong, #cbd5e1); background: #fff; }
-.row-menu__list { position: fixed; z-index: 1100; min-width: 130px; padding: 4px; background: #fff; border: 1px solid var(--csms-border-strong, #cbd5e1); border-radius: var(--csms-radius-sm, 6px); box-shadow: 0 8px 20px rgba(15, 23, 42, .16); }
-.row-menu__list[hidden] { display: none; }
-.row-menu__list button { display: block; width: 100%; padding: 8px 12px; border: 0; border-radius: 4px; background: transparent; color: var(--csms-text, #1f2937); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
-.row-menu__list button:hover { background: var(--csms-navy-50, #e4eafa); }
+.program-table .program-col-level { width: 12rem; }
+.program-table .program-col-count { width: 6.5rem; }
+.program-table .program-col-status { width: 7.5rem; }
+.program-table .state-cell { text-align: center; }
+@media (max-width: 1100px) { .program-toolbar__filters { flex: 1 1 100%; flex-wrap: wrap; } }
 /* Program record modal */
-.th-short { display: none; }
 .program-record-modal .modal-dialog { max-width: 760px; }
 .program-record__code { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .03em; color: #fff; }
 .record-details-modal.program-record-modal .modal-header h2 { margin: 2px 0 4px; font-size: 20px; line-height: 1.3; color: #fff; }
@@ -1681,6 +1681,7 @@ body.curriculum-modal-open { overflow: hidden; }
 .program-record__summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
 .program-record__summary > div { padding: 8px 12px; background: var(--csms-surface-muted, #f4f6fb); border-radius: var(--csms-radius-surface, 12px); }
 .program-record__summary dt { font-size: 13px; font-weight: 500; color: var(--csms-text-secondary, #374151); }
+.program-record__summary dd .program-record__ref { font-size: 13px; font-weight: 500; color: var(--csms-text-secondary, #374151); }
 .program-record__summary dd { margin: 2px 0 0; font-size: 20px; font-weight: 700; color: var(--csms-text, #1f2937); font-variant-numeric: tabular-nums; }
 .program-record__label--section { padding: 0 0 6px !important; }
 .program-record__label { margin: 0; padding: 6px 12px 0; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--csms-text-secondary, #374151); }
@@ -1699,29 +1700,21 @@ body.curriculum-modal-open { overflow: hidden; }
 .program-record__version { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; font-weight: 600; color: var(--csms-text, #1f2937); }
 body .program-record__curriculum li .program-record__open { min-height: 32px; padding: 2px 10px; font-size: 13px; text-decoration: none; white-space: nowrap; }
 .program-record__none { margin: 0; padding: 6px 12px 10px; font-size: 14px; color: var(--csms-text-secondary, #374151); }
-.program-details-footer .button-muted { margin-left: auto; }
+.program-record__section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.program-record__section-head .program-record__label--section { padding: 0 !important; }
+body .program-record__section-head .program-record__new { min-height: 32px; padding: 4px 12px; font-size: 13px; }
 @media (max-width: 600px) {
-  .th-long { display: none; }
-  .th-short { display: inline; }
-  /* Every column that stays fits the phone without sideways scroll. */
-  #programPanel .table-scroll { overflow-x: hidden; }
-  #programPanel .domain-table { table-layout: fixed; width: 100%; }
-  #programPanel .domain-table th, #programPanel .domain-table td { padding-left: 8px; padding-right: 8px; overflow-wrap: break-word; }
-  #programPanel .domain-table .record-name { font-size: 13px; }
-  #programPanel .program-tabs { display: flex; margin: 12px 12px 4px; }
+  /* Phone: Degree level and Curricula drop out so the table fits without sideways scroll; the modal shows them. */
+  #programPanel .program-tabs { display: flex; flex: 1 1 100%; }
   #programPanel .program-tab { flex: 1 1 auto; justify-content: center; padding: 6px 8px; }
-  #programPanel .domain-table th:first-child, #programPanel .domain-table td:first-child { width: 22%; }
-  /* With a menu column Status is second to last; without one (read-only roles) it is last. */
-  #programPanel .domain-table:has(.row-menu) th:nth-last-child(2), #programPanel .domain-table:has(.row-menu) td:nth-last-child(2) { width: 82px; }
-  #programPanel .domain-table:has(.row-menu) th:last-child, #programPanel .domain-table:has(.row-menu) td:last-child { width: 52px; text-align: center; }
-  #programPanel .domain-table:not(:has(.row-menu)) th:last-child, #programPanel .domain-table:not(:has(.row-menu)) td:last-child { width: 88px; }
+  .program-table .program-col-level, .program-table .program-col-count { width: 0; }
+  .program-table th:nth-child(3), .program-table td:nth-child(3), .program-table th:nth-child(4), .program-table td:nth-child(4) { display: none; }
+  .program-table .program-col-code, .program-table .csms-col-code { width: 6.5rem; }
+  .program-table .program-col-status { width: 6rem; }
+  #programPanel .state-cell { display: table-cell !important; }
   .program-record-modal { padding: 0; align-items: stretch; }
   .program-record-modal .modal-dialog { width: 100vw; max-width: none; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; }
   .program-record__summary dt { font-size: 12px; }
-  /* The row menu stays reachable without scrolling the table sideways: details are in the side panel. */
-  #programPanel .domain-table th:nth-child(3), #programPanel .domain-table td:nth-child(3),
-  #programPanel .domain-table th:nth-child(4), #programPanel .domain-table td:nth-child(4) { display: none; }
-  #programPanel .state-cell { display: table-cell !important; }
 }
 @media (prefers-reduced-motion: reduce) { .program-record__chevron { transition: none; } }
 @media (max-width: 600px) { .program-record__curriculum-name small { flex-basis: 100%; } }

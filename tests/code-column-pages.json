@@ -11,5 +11,5 @@
   ["modules/curriculum/assets/subject-equivalency.js",["<strong class=\"csms-ctable__code csms-code-cell\">' + esc(row.subject_code","<span class=\"csms-ctable__code csms-code-cell\">' + esc(subject.subject_code","<strong class=\"csms-ctable__code csms-code-cell\">' + esc(subject.subject_code","function subjectCell(code, title) { return '<strong class=\"csms-ctable__code csms-code-cell\">' + esc(code)"]],
   ["modules/curriculum/assets/grade-weighting.js",["<td class=\"csms-ctable__code csms-code-cell\">' + esc(row.subject_code"]],
   ["modules/curriculum/assets/compliance-validator.js",["<button type=\"button\" class=\"compliance-link csms-code-cell\" data-source-id=\"","<span class=\"compliance-link csms-code-cell\">' + esc(ref.reference_code || '—')"]],
-  ["modules/curriculum/assets/curriculum-builder.js",["<span class=\"csms-code-cell\">' + ui.escapeHtml(program.program_code","<td><span class=\"csms-code-cell\">' + code + '</span></td>"]]
+  ["modules/curriculum/assets/curriculum-builder.js",["<span class=\"csms-code-cell\">' + ui.escapeHtml(program.program_code","<td class=\"csms-ctable__code csms-code-cell\">' + code + '</td>"]]
 ]

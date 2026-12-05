@@ -35,7 +35,7 @@
         ,cloneReference: workspace.dataset.canCloneReference === '1'
     };
     const columns = {
-        programs: permissions.updatePrograms ? 6 : 5,
+        programs: 5,
         curricula: 7,
         versions: 1,
         placements: 1
@@ -61,6 +61,7 @@
         placements: [],
         selectedYear: '',
         viewingProgram: null,
+        viewingCurricula: [],
         pageProgram: null,
     };
 
@@ -82,6 +83,7 @@
         restoreFocus: () => document.querySelector('tr[data-record-view="' + Number(state.viewingProgramId) + '"]')
     });
     const programArchiveModal = ui.createModal(document.getElementById('programArchiveModal'));
+    const programCurriculumModal = ui.createModal(document.getElementById('builderCurriculumModal'));
     const curriculumModal = ui.createModal(document.getElementById('curriculumModal'));
     const curriculumDetailModal = ui.createModal(document.getElementById('curriculumDetail'));
     const curriculumArchiveModal = ui.createModal(document.getElementById('curriculumArchiveModal'));
@@ -305,10 +307,12 @@
         const sequence = ++state.programDetailsRequest;
         state.viewingProgramId = Number(id);
         state.viewingProgram = null;
+        state.viewingCurricula = [];
         const summaryNote=document.getElementById('programSummaryNotice');if(summaryNote)summaryNote.hidden=true;
         programDetailsModal.open();
         document.getElementById('programDetailsName').textContent = 'Loading program...';
         document.getElementById('programDetailsCode').textContent = '';
+        document.getElementById('programDetailsKind').textContent = 'PROGRAM';
         document.getElementById('programDetailsType').textContent = '—';
         document.getElementById('programDetailsStatusBadge').innerHTML = '';
         if (permissions.updatePrograms) setButtonEnabled('programDetailsArchive', false);
@@ -323,19 +327,22 @@
             state.viewingProgram = program;
             document.getElementById('programDetailsName').textContent = program.program_name || '—';
             document.getElementById('programDetailsCode').textContent = program.program_code || '';
+            document.getElementById('programDetailsKind').textContent = isShsProgram(program) ? 'STRAND' : 'PROGRAM';
             document.getElementById('programDetailsType').textContent = programDegreeLevel(program);
             document.getElementById('programDetailsStatusBadge').innerHTML = ui.statusBadge(program.status);
             const curriculaLink = document.getElementById('programSeeCurricula');
             if (curriculaLink) curriculaLink.href = 'curriculum_builder.php?program_id=' + Number(program.id);
             const archiveAction = document.getElementById('programDetailsArchive');
             if (archiveAction) { archiveAction.hidden = Boolean(program.archived_at); archiveAction.disabled = false; }
+            const newCurriculum = document.getElementById('programNewCurriculum');
+            if (newCurriculum) newCurriculum.hidden = Boolean(program.archived_at);
             if (permissions.viewCurricula) {
                 loadProgramRecordCurricula(program.id, sequence);
                 try {
                     await loadProgramCurriculumSummary(program, sequence);
                 } catch (summaryError) {
                     if (sequence !== state.programDetailsRequest) return;
-                    ['programCurriculaTotal', 'programVersionsTotal', 'programPlacementsTotal']
+                    ['programCurriculaTotal', 'programPlacementsTotal']
                         .forEach(function (fieldId) { document.getElementById(fieldId).textContent = summaryError.status === 403 ? 'Access restricted' : 'Not loaded'; });
                     const note=document.getElementById('programSummaryNotice');
                     if(note){note.textContent=summaryError.message || 'Counts could not be loaded. Reopen these details to retry.';note.hidden=false;}
@@ -353,7 +360,6 @@
         if(request!==state.programDetailsRequest)return;
         const summary=payload.summary;
         document.getElementById('programCurriculaTotal').textContent=String(summary.curricula);
-        document.getElementById('programVersionsTotal').textContent=String(summary.versions);
         document.getElementById('programPlacementsTotal').textContent=String(summary.placements);
     }
 
@@ -406,6 +412,84 @@
         }
     }
 
+    // Same two calls as the Builder picker: create the curriculum, then its first version; a failed version is retried alone.
+    let programCreatedCurriculum = null;
+    function openProgramCurriculumForm() {
+        const program = state.viewingProgram;
+        const form = document.getElementById('builderCurriculumForm');
+        if (!permissions.createCurricula || !program || !form || !programCurriculumModal) return;
+        form.reset(); ui.clearFormError(form);
+        programCreatedCurriculum = null;
+        const select = form.elements.academic_program_id;
+        select.innerHTML = '<option value="' + Number(program.id) + '" selected>' + ui.escapeHtml(program.program_code + ' — ' + program.program_name) + '</option>';
+        select.disabled = true;
+        document.getElementById('builderCurriculumTitle').textContent = 'New curriculum';
+        document.getElementById('builderCurriculumSubmit').textContent = 'Create curriculum';
+        document.getElementById('builderCurriculumContext').textContent = 'Added under ' + program.program_code + '.';
+        document.getElementById('builderCurriculumProgramField').hidden = false;
+        document.getElementById('builderFirstVersionField').hidden = false;
+        const suggestion = suggestedCurriculum(program, state.viewingCurricula || []);
+        form.elements.curriculum_code.value = suggestion.code;
+        form.elements.curriculum_name.value = suggestion.name;
+        programCurriculumModal.open();
+        form.elements.curriculum_code.focus();
+    }
+
+    // BCP's naming rule, "program code + start year": <PROGRAM>-<YYYY> and <PROGRAM> <YYYY>. YYYY is the year after the latest year in
+    // this program's curriculum codes or names, or the current year when none has one. Only a suggestion: both fields stay editable.
+    function suggestedCurriculum(program, curricula) {
+        const years = curricula.flatMap(c => (String(c.curriculum_code || '') + ' ' + String(c.curriculum_name || '')).match(/\b(?:19|20)\d{2}\b/g) || []).map(Number);
+        const year = years.length ? Math.max.apply(null, years) + 1 : new Date().getFullYear();
+        const code = String(program.program_code || '').trim();
+        return { code: code + '-' + year, name: code + ' ' + year };
+    }
+
+    function wireProgramCurriculumForm() {
+        const form = document.getElementById('builderCurriculumForm');
+        document.getElementById('programNewCurriculum')?.addEventListener('click', openProgramCurriculumForm);
+        form?.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            const program = state.viewingProgram;
+            if (!program || !form.reportValidity()) return;
+            const label = form.elements.first_version_label.value.trim();
+            if (!label) { ui.showFormError(form, 'Enter a label for the first version.'); return; }
+            const data = new FormData(form);
+            data.set('action', 'create'); data.delete('id'); data.delete('first_version_label');
+            data.set('academic_program_id', program.id);
+            ui.setFormSubmitting(form, true, 'Saving…');
+            let step = 'curriculum';
+            try {
+                const record = programCreatedCurriculum || (await ui.postForm(endpoints.curricula, data)).curriculum;
+                programCreatedCurriculum = record;
+                step = 'version';
+                const versionData = new FormData();
+                versionData.set('action', 'create');
+                versionData.set('curriculum_id', record.id);
+                versionData.set('version_label', label);
+                await ui.postForm(endpoints.versions, versionData);
+                programCreatedCurriculum = null;
+                programCurriculumModal.close();
+                ui.showToast('Curriculum and first version created.', 'success');
+                const request = ++state.programDetailsRequest;
+                loadProgramRecordCurricula(program.id, request);
+                loadProgramCurriculumSummary(program, request).catch(function () {});
+                loadPrograms(state.programPage);
+            } catch (error) {
+                ui.showFormError(form, step === 'version'
+                    ? 'The curriculum was created, but its first version was not: ' + (error.message || 'unknown error') + ' Fix the label and save again to retry only the version.'
+                    : (error.message || 'The curriculum could not be saved.'));
+            } finally {
+                ui.setFormSubmitting(form, false);
+            }
+        });
+    }
+
+    // The server's SHS rule (AcademicProgramRepository): Senior High, SHS and strand labels are strands; the rest are programs.
+    function isShsProgram(program) {
+        const type = String(program?.program_type || '').trim().toLowerCase();
+        return type.includes('senior high') || type === 'shs' || type.includes('strand');
+    }
+
     function programDegreeLevel(program) {
         return program.program_type || 'Not specified';
     }
@@ -438,43 +522,13 @@
 
     function programRow(program) {
         const code = ui.escapeHtml(program.program_code);
-        // Inactive is not archived: only an archive timestamp ends the Archive action.
-        const isArchived = Boolean(program.archived_at);
-        const actions = permissions.updatePrograms
-            ? '<td class="row-actions"><div class="row-menu"><button type="button" class="row-menu__toggle" data-row-menu aria-haspopup="menu" aria-expanded="false" aria-label="Actions for ' + code + '"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button>' +
-                '<div class="row-menu__list" role="menu" hidden><button type="button" role="menuitem" data-edit-program="' + Number(program.id) + '">Edit</button>' +
-                (isArchived ? '' : '<button type="button" role="menuitem" data-archive-program="' + Number(program.id) + '">Archive</button>') + '</div></div></td>'
-            : '';
-        return '<tr data-record-view="' + Number(program.id) + '" tabindex="0" aria-label="Show curricula and versions of ' + code + '">' +
-            '<td><span class="csms-code-cell">' + code + '</span></td>' +
-            '<td><span class="record-name">' + ui.escapeHtml(program.program_name) + '</span></td>' +
+        return '<tr class="csms-row-click" data-record-view="' + Number(program.id) + '" tabindex="0" aria-label="Show curricula and versions of ' + code + '">' +
+            '<td class="csms-ctable__code csms-code-cell">' + code + '</td>' +
+            '<td>' + ui.escapeHtml(program.program_name) + '</td>' +
             '<td>' + ui.escapeHtml(programDegreeLevel(program)) + '</td>' +
-            '<td class="num">' + (permissions.viewCurricula ? (Number(program.curriculum_count) || 0) : '—') + '</td>' +
-            '<td>' + ui.statusBadge(program.status) + '</td>' + actions +
+            '<td class="csms-ctable__center">' + (permissions.viewCurricula ? (Number(program.curriculum_count) || 0) : '—') + '</td>' +
+            '<td class="csms-ctable__center">' + ui.statusBadge(program.status) + '</td>' +
             '</tr>';
-    }
-
-    // Row actions: a compact menu. Fixed position, because the table scroller would clip it.
-    function closeRowMenus(focusToggle) {
-        document.querySelectorAll('.row-menu__list:not([hidden])').forEach(function (list) {
-            list.hidden = true;
-            const toggle = list.parentElement.querySelector('[data-row-menu]');
-            toggle.setAttribute('aria-expanded', 'false');
-            if (focusToggle) toggle.focus();
-        });
-    }
-
-    function openRowMenu(toggle) {
-        const list = toggle.parentElement.querySelector('.row-menu__list');
-        const wasOpen = !list.hidden;
-        closeRowMenus(false);
-        if (wasOpen) return;
-        list.hidden = false;
-        toggle.setAttribute('aria-expanded', 'true');
-        const box = toggle.getBoundingClientRect();
-        list.style.top = Math.min(box.bottom + 4, window.innerHeight - list.offsetHeight - 8) + 'px';
-        list.style.left = Math.max(8, Math.min(box.right, window.innerWidth - 8) - list.offsetWidth) + 'px';
-        list.querySelector('button')?.focus();
     }
 
     async function allPages(endpoint, params, key) {
@@ -495,21 +549,25 @@
             const curricula = await allPages(endpoints.curricula, { search: '', status: '', academic_program_id: id }, 'curricula');
             const groups = await Promise.all(curricula.map(curriculum => allPages(endpoints.versions, { curriculum_id: curriculum.id }, 'versions')));
             if (request !== state.programDetailsRequest) return;
+            state.viewingCurricula = curricula;
+            // Versions tile and each card: the shared count rule (BCP versions; the CHED sample shown apart).
+            const total = ui.versionCount(groups.flat());
+            document.getElementById('programVersionsTotal').innerHTML = String(total.bcp) + (total.references ? '<small class="program-record__ref"> + reference' + (total.references > 1 ? 's' : '') + '</small>' : '');
             target.innerHTML = curricula.length ? curricula.map(function (curriculum, index) {
                 const rows = groups[index].map(function (version) {
                     const href = 'curriculum_builder.php?program_id=' + Number(curriculum.academic_program_id) + '&curriculum_id=' + Number(curriculum.id) + '&version_id=' + Number(version.id);
-                    return '<li><span class="program-record__version">' + ui.escapeHtml(version.version_label) + '</span>' + ui.statusBadge(version.status) +
+                    return '<li><span class="program-record__version">' + ui.escapeHtml(version.version_label) + '</span>' + ui.versionStatusChip(version) +
                         '<a class="secondary-action-button program-record__open" href="' + href + '">Open in Builder<span class="sr-only"> (' + ui.escapeHtml(curriculum.curriculum_code + ' ' + version.version_label) + ')</span> <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></li>';
                 }).join('');
-                const count = groups[index].length;
                 return '<details class="program-record__curriculum"' + (index === 0 ? ' open' : '') + '><summary><i class="fa-solid fa-chevron-right program-record__chevron" aria-hidden="true"></i>' +
                     '<span class="program-record__curriculum-name"><strong>' + ui.escapeHtml(curriculum.curriculum_code) + '</strong><small>' + ui.escapeHtml(curriculum.curriculum_name) + '</small></span>' +
-                    '<span class="program-record__count">' + count + (count === 1 ? ' version' : ' versions') + '</span>' + ui.statusBadge(curriculum.status) + '</summary>' +
+                    '<span class="program-record__count">' + ui.versionCount(groups[index]).text + '</span>' + ui.statusBadge(curriculum.status) + '</summary>' +
                     '<p class="program-record__label">Versions</p>' +
                     (rows ? '<ul>' + rows + '</ul>' : '<p class="program-record__none">No versions you can view yet.</p>') + '</details>';
             }).join('') : '<p class="state-cell">No curricula yet.</p>';
         } catch (error) {
             if (request !== state.programDetailsRequest) return;
+            document.getElementById('programVersionsTotal').textContent = 'Not loaded';
             target.innerHTML = '<p class="state-cell">' + ui.escapeHtml(error.message || 'Curricula could not be loaded.') + '</p>';
         }
     }
@@ -525,19 +583,23 @@
         });
     }
 
+    const SHS_LEVEL = 'Senior High School';
+
     async function loadPrograms(page) {
         if (!permissions.viewPrograms || !programRows) return;
-        const programColumns = 5 + (permissions.updatePrograms ? 1 : 0);
+        const programColumns = columns.programs;
         const sequence = ++state.programRequest;
         state.programPage = Number(page) || 1;
         tableState(programRows, programColumns, 'Loading academic programs…', false);
+        // "Senior High School" filters by the shared SHS rule (category), so every stored strand label matches.
+        const degreeLevel = document.getElementById('programDegreeLevelFilter')?.value || '';
         try {
             const payload = await ui.fetchJson(endpoints.programs, {
                 action: 'list', page: state.programPage, per_page: 10,
                 search: document.getElementById('programSearch').value.trim(),
                 status: document.getElementById('programStatus').value,
-                program_type: document.getElementById('programDegreeLevelFilter')?.value || '',
-                program_category: programCategory
+                program_type: degreeLevel === SHS_LEVEL ? '' : degreeLevel,
+                program_category: degreeLevel === SHS_LEVEL ? 'shs' : programCategory
             });
             if (sequence !== state.programRequest) return;
             state.programPage = Number(payload.pagination.page);
@@ -1159,7 +1221,7 @@
         tabs.innerHTML = years.map((year, index) => '<button type="button" role="tab" id="year-tab-' + index +
             '" aria-selected="' + String(year === state.selectedYear) + '" aria-controls="year-panel" class="year-tab' +
             (year === state.selectedYear ? ' is-active' : '') + '" data-year-value="' + ui.escapeHtml(year) + '">' +
-            ui.escapeHtml(year || 'Year not specified') + '</button>').join('');
+            ui.escapeHtml(year || window.CurriculumPlacementView.NO_TERM) + '</button>').join('');
         const yearGroups = grouped.years.get(state.selectedYear);
         if (!yearGroups) {
             placementRows.innerHTML = '<p class="state-cell">No placements are stored for this year.</p>';
@@ -1167,7 +1229,7 @@
         }
         placementRows.innerHTML = '<div id="year-panel" role="tabpanel" aria-labelledby="year-tab-' + years.indexOf(state.selectedYear) + '">' +
             Array.from(yearGroups.entries()).map(([semesterName, semester]) => '<section class="semester-panel"><header class="semester-panel-header"><strong>' +
-                ui.escapeHtml(semesterName || 'Semester not specified') + '</strong><span>' + semester.rows.length + ' Subjects · ' +
+                ui.escapeHtml(semesterName || window.CurriculumPlacementView.NO_TERM) + '</strong><span>' + semester.rows.length + ' Subjects · ' +
                 ui.escapeHtml(ui.formatUnits(semester.cents / 100)) + ' Units</span></header><div class="table-scroll"><table class="domain-table placement-table"><thead><tr><th>Code</th><th>Subject</th><th>Units</th><th>Placement</th>' +
                 '</tr></thead><tbody>' + semester.rows.map(row => '<tr><td><span class="record-code">' +
                     ui.escapeHtml(row.subject_code) + '</span></td><td><span class="record-name">' + ui.escapeHtml(row.subject_title) + '</span></td><td>' +
@@ -1564,7 +1626,10 @@
                 document.querySelectorAll('[data-program-tab]').forEach(function (other) { other.setAttribute('aria-pressed', String(other === tab)); });
                 const degree = document.getElementById('programDegreeLevelControl');
                 degree.hidden = programCategory === 'shs';
-                if (degree.hidden) document.getElementById('programDegreeLevelFilter').value = '';
+                const degreeFilter = document.getElementById('programDegreeLevelFilter');
+                const shsOption = degreeFilter.querySelector('[data-shs-level]');
+                shsOption.hidden = shsOption.disabled = programCategory === 'college';
+                if (degree.hidden || (shsOption.disabled && degreeFilter.value === SHS_LEVEL)) degreeFilter.value = '';
                 const url = new URL(location.href);
                 if (programCategory) url.searchParams.set('category', programCategory); else url.searchParams.delete('category');
                 history.replaceState(null, '', url);
@@ -1572,17 +1637,7 @@
             });
         });
         programRows.addEventListener('click', function (event) {
-            const action = event.target.closest('button, a, input, select');
-            if (action) {
-                event.stopPropagation();
-                if (action.matches('[data-row-menu]')) { openRowMenu(action); return; }
-                closeRowMenus(false);
-                const editButton = action.closest('[data-edit-program]');
-                if (editButton) openEditProgram(editButton.dataset.editProgram);
-                const archiveButton = action.closest('[data-archive-program]');
-                if (archiveButton) openProgramArchiveForId(archiveButton.dataset.archiveProgram);
-                return;
-            }
+            if (event.target.closest('button, a, input, select')) return;
             const row = event.target.closest('tr[data-record-view]');
             if (row) { row.focus(); openProgramDetails(row.dataset.recordView); }
         });
@@ -1591,20 +1646,9 @@
             if (row && event.target === row && (event.key === 'Enter' || event.key === ' ')) {
                 event.preventDefault();
                 openProgramDetails(row.dataset.recordView);
-                return;
             }
-            const list = event.target.closest('.row-menu__list');
-            if (!list || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
-            event.preventDefault();
-            const items = Array.from(list.querySelectorAll('button'));
-            items[(items.indexOf(event.target) + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
         });
-        document.addEventListener('click', function (event) { if (!event.target.closest('.row-menu')) closeRowMenus(false); });
-        window.addEventListener('scroll', function () { closeRowMenus(false); }, { passive: true, capture: true });
-        document.addEventListener('keydown', function (event) {
-            if (event.key !== 'Escape' || document.querySelector('.curriculum-modal:not([hidden])')) return;
-            if (document.querySelector('.row-menu__list:not([hidden])')) closeRowMenus(true);
-        });
+        wireProgramCurriculumForm();
         loadPrograms(1);
         loadProgramTabCounts();
         return;

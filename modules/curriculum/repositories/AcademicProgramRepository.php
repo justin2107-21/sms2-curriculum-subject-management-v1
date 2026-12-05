@@ -32,6 +32,18 @@ class AcademicProgramRepository
         return array_map('intval',$row)+['scope'=>'Curricula and the versions this account may read, including archived records; subjects are counted as version placements.'];
     }
 
+    /** College degree levels actually stored on live programs (SHS labels excluded: the filter offers one "Senior High School"). */
+    public function collegeDegreeLevels(): array
+    {
+        $result = $this->db->query(
+            "SELECT DISTINCT TRIM(program_type) AS level FROM academic_programs
+             WHERE archived_at IS NULL AND program_type IS NOT NULL AND TRIM(program_type) <> ''
+               AND NOT (LOWER(TRIM(program_type)) LIKE '%senior high%' OR LOWER(TRIM(program_type)) = 'shs' OR LOWER(TRIM(program_type)) LIKE '%strand%')
+             ORDER BY level"
+        );
+        return array_column($result->fetch_all(MYSQLI_ASSOC), 'level');
+    }
+
     public function codeExists(string $code, ?int $excludeId = null): bool
     {
         if ($excludeId === null) {

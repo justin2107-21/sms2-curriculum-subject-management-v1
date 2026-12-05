@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../shared/ui/access_chip.php';
+require_once __DIR__ . '/../repositories/AcademicProgramRepository.php';
 
 if (!is_authenticated()) {
     header('Location: ../../../auth/signin.php');
@@ -34,6 +35,10 @@ $canViewPrograms = $userId !== null && user_can($userId, 'program.view');
 $canViewCurricula = $userId !== null && user_can($userId, 'curriculum.view');
 $canCreatePrograms = $isProgramPage && $userId !== null && user_can($userId, 'program.create');
 $canUpdatePrograms = $userId !== null && user_can($userId, 'program.update');
+$canCreateCurricula = $userId !== null && user_can($userId, 'curriculum.create');
+$canCreateVersions = $userId !== null && user_can($userId, 'curriculum.version.create');
+// Degree level filter: the college levels stored on live programs, plus one "Senior High School" (matched by the shared SHS rule).
+$degreeLevels = (new AcademicProgramRepository($conn))->collegeDegreeLevels();
 $canViewSubjects = $userId !== null && user_can($userId, 'subject.view');
 $canExportCurricula = $userId !== null && user_can($userId, 'curriculum_export.view');
 $canAttachVersionReferences = $userId !== null && user_can($userId, 'curriculum.reference.attach');
@@ -41,7 +46,7 @@ $canClassifyReference = $userId !== null && user_can($userId, 'curriculum.refere
 $canCloneReference = $userId !== null && user_can($userId, 'curriculum.version.clone');
 $canSubmitReview = $userId !== null && user_can($userId, 'curriculum.review.submit');
 $canDecideReview = $userId !== null && user_can($userId, 'curriculum.review.decide');
-$programColumnCount = 5 + ($canUpdatePrograms ? 1 : 0);
+$programColumnCount = 5;
 $pageTitle = 'Academic Programs';
 $pageIcon = 'fa-graduation-cap';
 $pageSubtitle = 'College programs and Senior High School strands.';
@@ -91,6 +96,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
         data-can-view-curricula="<?= $canViewCurricula ? '1' : '0' ?>"
         data-can-create-programs="<?= $canCreatePrograms ? '1' : '0' ?>"
         data-can-update-programs="<?= $canUpdatePrograms ? '1' : '0' ?>"
+        data-can-create-curricula="<?= $canCreateCurricula ? '1' : '0' ?>"
         data-can-create-versions="<?= $canCreateVersions ? '1' : '0' ?>">
     <div class="page-title-bar curriculum-title-bar">
       <div>
@@ -105,23 +111,26 @@ require __DIR__ . '/../../../shared/sidebar.php';
       <?php if ($isProgramPage): ?>
       <article class="domain-card" id="programPanel">
         <span class="sr-only" id="programCount" aria-live="polite"></span>
-        <div class="program-tabs" role="group" aria-label="Level">
-          <?php foreach (['' => 'All', 'college' => 'College', 'shs' => 'Senior High'] as $tabValue => $tabLabel): ?>
-          <button type="button" class="program-tab" data-program-tab="<?= $tabValue ?>" aria-pressed="<?= $programCategory === $tabValue ? 'true' : 'false' ?>"><?= $tabLabel ?> <span class="program-tab__count" data-program-count="<?= $tabValue ?>" hidden></span></button>
-          <?php endforeach; ?>
+        <div class="program-toolbar">
+          <div class="program-tabs" role="group" aria-label="Level">
+            <?php foreach (['' => 'All', 'college' => 'College', 'shs' => 'Senior High'] as $tabValue => $tabLabel): ?>
+            <button type="button" class="program-tab" data-program-tab="<?= $tabValue ?>" aria-pressed="<?= $programCategory === $tabValue ? 'true' : 'false' ?>"><?= $tabLabel ?> <span class="program-tab__count" data-program-count="<?= $tabValue ?>" hidden></span></button>
+            <?php endforeach; ?>
+          </div>
+          <form class="csms-filter-row program-toolbar__filters" id="programSearchForm" role="search">
+            <label class="csms-search"><span class="sr-only">Search academic programs</span><input type="search" id="programSearch" placeholder="Search programs" maxlength="100"/></label>
+            <span class="csms-filter-slot" id="programDegreeLevelControl"<?= $programCategory === 'shs' ? ' hidden' : '' ?>><select class="csms-select" id="programDegreeLevelFilter" aria-label="Degree level"><option value="">All degree levels</option><?php foreach ($degreeLevels as $level): ?><option value="<?= htmlspecialchars($level, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($level, ENT_QUOTES, 'UTF-8') ?></option><?php endforeach; ?><option value="Senior High School" data-shs-level<?= $programCategory === 'college' ? ' hidden disabled' : '' ?>>Senior High School</option></select></span>
+            <select class="csms-select" id="programStatus" aria-label="Program status">
+              <option value="">All statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </form>
         </div>
-        <form class="csms-filter-row csms-filter-row--panel" id="programSearchForm" role="search">
-          <label class="csms-search"><span class="sr-only">Search academic programs</span><input type="search" id="programSearch" placeholder="Search programs" maxlength="100"/></label>
-          <span class="csms-filter-slot" id="programDegreeLevelControl"<?= $programCategory === 'shs' ? ' hidden' : '' ?>><select class="csms-select" id="programDegreeLevelFilter" aria-label="Degree level"><option value="">All degree levels</option><option value="Bachelor&#39;s Degree">Bachelor's Degree</option><option value="Associate Degree">Associate Degree</option><option value="Diploma / Certificate">Diploma / Certificate</option><option value="Other">Other</option></select></span>
-          <select class="csms-select" id="programStatus" aria-label="Program status">
-            <option value="">All statuses</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </select>
-        </form>
-        <div class="table-scroll">
-          <table class="domain-table">
-            <thead><tr><th>Code</th><th>Program / Strand</th><th>Degree Level</th><th class="num">Curricula</th><th>Status</th><?php if ($canUpdatePrograms): ?><th><span class="th-long">Actions</span><span class="th-short">More</span></th><?php endif; ?></tr></thead>
+        <div class="csms-table-scroll program-table-scroll">
+          <table class="csms-ctable csms-ctable--plan program-table">
+            <colgroup><col class="csms-col-code"><col><col class="program-col-level"><col class="program-col-count"><col class="program-col-status"></colgroup>
+            <thead><tr><th scope="col" class="csms-ctable__code">Code</th><th scope="col">Program / Strand</th><th scope="col">Degree level</th><th scope="col" class="csms-ctable__center">Curricula</th><th scope="col" class="csms-ctable__center">Status</th></tr></thead>
             <tbody id="programRows"><tr><td colspan="<?= $programColumnCount ?>" class="state-cell">Loading academic programs…</td></tr></tbody>
           </table>
         </div>
@@ -141,7 +150,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
   <section class="modal-dialog modal-dialog-large modal-dialog-scroll" role="dialog" aria-modal="true" aria-labelledby="programDetailsName">
     <div class="modal-header">
       <div class="program-record__identity">
-        <p class="program-record__code" id="programDetailsCode"></p>
+        <p class="program-record__code"><span id="programDetailsKind">PROGRAM</span> · <span id="programDetailsCode"></span></p>
         <h2 id="programDetailsName">Program Details</h2>
         <p class="program-record__meta"><span id="programDetailsType"></span> <span id="programDetailsStatusBadge"></span></p>
       </div>
@@ -155,16 +164,15 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <div><dt>Subject placements</dt><dd id="programPlacementsTotal">—</dd></div>
       </dl>
       <p id="programSummaryNotice" class="curriculum-notice" role="status" hidden></p>
-      <p class="program-record__label program-record__label--section">Curricula</p>
+      <div class="program-record__section-head"><p class="program-record__label program-record__label--section">Curricula</p><?php if ($canCreateCurricula): ?><button type="button" class="secondary-action-button program-record__new" id="programNewCurriculum"><i class="fa-solid fa-plus" aria-hidden="true"></i> New curriculum</button><?php endif; ?></div>
       <div id="programRecordCurricula" aria-live="polite"></div>
       <?php else: ?>
       <p class="subject-placement-detail">Curricula are not available with your current permissions.</p>
       <?php endif; ?>
     </div>
-    <div class="modal-footer program-details-footer">
-      <?php if ($canUpdatePrograms): ?><button type="button" class="button-primary" id="programDetailsEdit"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</button><button type="button" class="button-danger" id="programDetailsArchive"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Archive</button><?php endif; ?>
-      <button type="button" class="button-muted" data-modal-close>Close</button>
-    </div>
+    <?php if ($canUpdatePrograms): ?><div class="modal-footer program-details-footer">
+      <button type="button" class="button-danger button-danger--outline" id="programDetailsArchive"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Archive</button><button type="button" class="button-primary" id="programDetailsEdit"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</button>
+    </div><?php endif; ?>
   </section>
 </div>
 <?php if ($canUpdatePrograms): ?>
@@ -178,6 +186,8 @@ require __DIR__ . '/../../../shared/sidebar.php';
 </div>
 <?php endif; ?>
 <?php endif; ?>
+
+<?php if ($isProgramPage && $canCreateCurricula && $canViewCurricula) require __DIR__ . '/partials/curriculum_create_dialog.php'; ?>
 
 <?php if ($isProgramPage && ($canCreatePrograms || $canUpdatePrograms)): ?>
 <div class="curriculum-modal" id="programModal" hidden>

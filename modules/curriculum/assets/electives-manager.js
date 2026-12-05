@@ -209,7 +209,7 @@
         $('groupCards').innerHTML=groups.length?groupTables(groups,filtersActive()):emptyGroups();
         renderReview();
     }
-    const termLine = g => [g.year_level ? yearText(g.year_level) : 'Year level not specified', g.semester || 'Semester not specified'].join(' · ');
+    const termLine = g => (window.CurriculumPlacementView.isUnfixed(g) ? window.CurriculumPlacementView.NO_TERM : [yearText(g.year_level), g.semester].join(' · '));
     const subjectChip = m => ui.subjectReferenceChip(m) || (m.subject_status === 'active' ? '<span class="csms-chip csms-chip--approved">Active</span>' : m.subject_status ? '<span class="csms-chip csms-chip--inactive">Inactive</span>' : '—');
     function openView(g) {
         state.selected=g; $('viewGroupTitle').textContent=g.group_name; $('viewGroupContext').textContent=termLine(g);

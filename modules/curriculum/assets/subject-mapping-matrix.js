@@ -41,7 +41,7 @@
             '<span class="map-code" aria-hidden="true">' + esc(o.outcome_code) + '</span><span class="sr-only">' + esc(o.outcome_code + ': ' + o.outcome_text) + '</span></th>').join('') + '</tr>';
         let body = '';
         h.group(rows).years.forEach((semesters, year) => semesters.forEach((term, semester) => {
-            body += '<tr class="map-table__term"><th colspan="' + cols + '" scope="colgroup"><span>' + esc(h.yearLabel(year) || 'Year level not specified') + ' · ' + esc(semester || 'Semester not specified') +
+            body += '<tr class="map-table__term"><th colspan="' + cols + '" scope="colgroup"><span>' + (year === '' ? esc(window.CurriculumPlacementView.NO_TERM) : esc(h.yearLabel(year)) + ' · ' + esc(semester)) +
                 ' · ' + term.rows.length + (term.rows.length === 1 ? ' subject' : ' subjects') + '</span></th></tr>';
             term.rows.forEach(r => {
                 const set = idx.get(Number(r.placement_id)) || new Map();

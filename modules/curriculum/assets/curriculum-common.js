@@ -662,13 +662,22 @@
     function versionStatusChip(version) {
         const v = version || {};
         const status = String(v.version_status ?? v.status ?? ''), review = String(v.review_status ?? '');
-        const chip = (v.reference || v.record_source) ? ['Reference', 'csms-chip--reference']
+        const chip = (v.reference || v.record_source) ? ['Reference - CHED sample', 'csms-chip--reference']
             : status === 'archived' ? ['Archived', 'csms-chip--archived']
             : review === 'approved' ? ['Approved', 'csms-chip--approved']
             : review === 'under_review' ? ['In review', 'csms-chip--under_review']
             : review === 'returned' ? ['Returned', 'csms-chip--returned']
             : status === 'active' ? ['Active', 'csms-chip--active'] : ['Draft', 'csms-chip--draft'];
         return '<span class="csms-chip ' + chip[1] + '">' + chip[0] + '</span>';
+    }
+    // One version count rule: BCP versions only; the CHED sample (record_source) is shown apart, e.g. "1 version + reference".
+    // versions: the version records (record_source on the sample). Returns { bcp, references, text }.
+    function versionCount(versions) {
+        const list = versions || [];
+        const references = list.filter(v => v && (v.reference || v.record_source)).length;
+        const bcp = list.length - references;
+        return { bcp: bcp, references: references,
+            text: bcp + (bcp === 1 ? ' version' : ' versions') + (references ? ' + reference' + (references > 1 ? 's' : '') : '') };
     }
     function subjectReferenceChip(record) {
         return subjectStatusKind(record) === 'reference' ? '<span class="csms-chip csms-chip--reference" title="' + escapeHtml(SUBJECT_REFERENCE_TIP) + '">Reference only</span>' : '';
@@ -904,6 +913,7 @@
         subjectReferenceChip,
         typeChip,
         versionStatusChip,
+        versionCount,
         formatDate,
         formatUnits,
         setCount, setCountState,

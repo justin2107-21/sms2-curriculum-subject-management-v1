@@ -276,7 +276,7 @@ const select = (index, item) => { chosen[index] = item; document.dispatchEvent(n
     }
     // 7. One code path: no page filters the chips, the Builder card has no status pill of its own.
     {
-        const pages = fs.readdirSync('modules/curriculum/pages').map(f => fs.readFileSync('modules/curriculum/pages/' + f, 'utf8')).join('\n');
+        const pages = fs.readdirSync('modules/curriculum/pages').filter(f => f.endsWith('.php')).map(f => fs.readFileSync('modules/curriculum/pages/' + f, 'utf8')).join('\n');
         assert.ok(!/data-ctx-chip/.test(pages) && !/ctxChip/.test(fs.readFileSync('js/csms-context-bar.js', 'utf8')), 'no per-page chip switch');
         const bp = fs.readFileSync('modules/curriculum/pages/builder_workspace.php', 'utf8');
         const bw = fs.readFileSync('modules/curriculum/assets/builder-workspace.js', 'utf8');
@@ -341,5 +341,50 @@ const select = (index, item) => { chosen[index] = item; document.dispatchEvent(n
         select(2, versions[5]);
         assert.ok(summary.innerHTML.includes('<strong class="csms-ctx-sum-value" title="' + LONG + '"><span>' + LONG + '</span></strong>'), 'the value sits in a span (cut with an ellipsis), the full text is the tooltip');
     }
-    console.log('PASS: context bar picker (no status in the lists, one derived status beside Change, no horizontal scroll, Change moves nothing)');
+    // N. Opening a list starts on the CURRENT selection, at every level: the highlight (aria-activedescendant), aria-selected="true"
+    //    and a check icon are on the selected row only, and it is scrolled into view. Escape closes and keeps the selection.
+    {
+        const openOn = async (index) => {
+            const field = fields[index];
+            if (!part(field, '.csms-ctx-panel').hidden) part(field, '.csms-ctx-trigger').fire('click');   // close first
+            part(field, '.csms-ctx-trigger').fire('click');
+            await tick(); await tick();
+            const options = part(field, '.csms-ctx-options').children.filter(c => c.attributes.role === 'option');
+            return { field, options, active: byId.get(part(field, '.csms-ctx-search').attributes['aria-activedescendant']) };
+        };
+        const scrolled = [];
+        El.prototype.scrollIntoView = function () { scrolled.push(this); };
+        const cases = [[0, programs[1], 'STEM'], [1, lists[1][0], 'BSIT-2024'], [2, versions.find(v => v.id === 103), 'v4']];
+        for (const [index, item, code] of cases) {
+            if (index === 0) { select(0, item); } else if (index === 1) { select(0, programs[0]); select(1, item); } else { select(0, programs[0]); select(1, lists[1][0]); select(2, item); }
+            scrolled.length = 0;
+            const { field, options, active } = await openOn(index);
+            const selectedRows = options.filter(o => o.attributes['aria-selected'] === 'true');
+            assert.equal(selectedRows.length, 1, 'level ' + index + ': exactly one row is aria-selected');
+            assert.equal(selectedRows[0].children[0].textContent, code, 'level ' + index + ': the selected row is the current selection');
+            assert.equal(active, selectedRows[0], 'level ' + index + ': the keyboard highlight starts on the selected row, not the first');
+            assert.ok(active.classes.has('active') && active.classes.has('is-selected'), 'level ' + index + ': highlighted and marked');
+            assert.ok(selectedRows[0].children.some(c => c.tagName === 'I' && c.classes.has('fa-check')), 'level ' + index + ': the selected row shows a check icon');
+            assert.ok(options.filter(o => o !== selectedRows[0]).every(o => !o.children.some(c => c.tagName === 'I')), 'level ' + index + ': no check on other rows');
+            assert.ok(scrolled.includes(selectedRows[0]), 'level ' + index + ': the selected row is scrolled into view');
+            // ArrowDown moves the highlight on without changing the selection (aria-selected stays on the selected row).
+            part(field, '.csms-ctx-search').fire('keydown', { key: 'ArrowDown' });
+            if (options.length > 1) assert.notEqual(byId.get(part(field, '.csms-ctx-search').attributes['aria-activedescendant']), selectedRows[0], 'level ' + index + ': ArrowDown moves the highlight');
+            assert.equal(selectedRows[0].attributes['aria-selected'], 'true', 'level ' + index + ': moving the highlight keeps aria-selected on the selection');
+            // Hover moves the highlight too.
+            const hovered = options[options.length - 1];
+            part(field, '.csms-ctx-options').fire('mouseover', { target: { closest: () => hovered } });
+            assert.equal(byId.get(part(field, '.csms-ctx-search').attributes['aria-activedescendant']), hovered, 'level ' + index + ': hover moves the highlight');
+            part(field, '.csms-ctx-search').fire('keydown', { key: 'Escape' });
+            assert.equal(part(field, '.csms-ctx-panel').hidden, true, 'level ' + index + ': Escape closes the list');
+            assert.equal(chosen[index], item, 'level ' + index + ': Escape keeps the current selection');
+        }
+        // With nothing selected the highlight starts on the first row and no row is aria-selected.
+        chosen[0] = null; chosen[1] = null; chosen[2] = null;
+        document.dispatchEvent(new CustomEvent('csms:curriculum-context-selection', { detail: { index: 0, item: null, action: 'clear' } }));
+        const { options, active } = await openOn(0);
+        assert.equal(active, options[0], 'no selection: the highlight starts on the first row');
+        assert.ok(options.every(o => o.attributes['aria-selected'] === 'false'), 'no selection: no row is aria-selected');
+    }
+    console.log('PASS: context bar picker (no status in the lists, one derived status beside Change, no horizontal scroll, Change moves nothing, opens on the current selection)');
 })().catch(error => { console.error(error); process.exit(1); });

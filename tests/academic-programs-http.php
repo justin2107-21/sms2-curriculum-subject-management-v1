@@ -35,6 +35,8 @@ $failures = 0; $checks = 0;
 $check = static function (bool $ok, string $label) use (&$failures, &$checks): void { $checks++; if (!$ok) { $failures++; echo "FAIL $label\n"; } };
 $page = 'modules/curriculum/pages/academic_programs.php';
 $api = 'modules/curriculum/http/program_actions.php';
+$levels = array_column($db->query("SELECT DISTINCT TRIM(program_type) l FROM academic_programs WHERE archived_at IS NULL AND program_type IS NOT NULL AND TRIM(program_type) <> '' AND NOT (LOWER(TRIM(program_type)) LIKE '%senior high%' OR LOWER(TRIM(program_type)) = 'shs' OR LOWER(TRIM(program_type)) LIKE '%strand%') ORDER BY l")->fetch_all(MYSQLI_ASSOC), 'l');
+$createCurriculaKeys = [];
 try {
     $can = ['superadmin' => [true, true], 'admin' => [true, true], 'staff' => [false, false], 'acadoffice' => [false, false], 'acadfaculty' => [false, false]];
     $who = [];
@@ -51,11 +53,37 @@ try {
         $check(str_contains($body, 'id="newProgramButton"') === $create, "$key create button");
         $check(str_contains($body, 'id="programModal"') === ($create || $update), "$key program form");
         $check(str_contains($body, 'data-can-update-programs="' . ($update ? '1' : '0') . '"'), "$key update flag");
+        // One toolbar row: the level tabs, then search, degree level and status. Compact shared table, no Actions column.
+        $check((bool)preg_match('#<div class="program-toolbar">\s*<div class="program-tabs"[^>]*>.*?</div>\s*<form class="csms-filter-row program-toolbar__filters" id="programSearchForm"#s', $body), "$key has tabs and filters in one toolbar");
+        $check(str_contains($body, '<table class="csms-ctable csms-ctable--plan program-table">') && str_contains($body, '<th scope="col" class="csms-ctable__center">Curricula</th><th scope="col" class="csms-ctable__center">Status</th></tr>') && !str_contains($body, 'Actions</span>') && !str_contains($body, 'row-menu'), "$key compact table: Code, Program / Strand, Degree level, Curricula, Status; no actions");
+        // Degree levels: the stored college levels plus Senior High School; nothing that no program uses.
+        preg_match('#<select class="csms-select" id="programDegreeLevelFilter"[^>]*>(.*?)</select>#s', $body, $sel);
+        preg_match_all('#<option value="([^"]*)"#', $sel[1] ?? '', $opts);
+        $check(array_values(array_filter(array_map(static fn(string $v): string => html_entity_decode($v, ENT_QUOTES), $opts[1]))) === array_merge($levels, ['Senior High School']), "$key degree levels are the stored ones plus Senior High School: " . implode(', ', $opts[1]));
+        // Record modal: eyebrow, no Close button, Archive (danger outline) then Edit for editors, New curriculum for curriculum.create.
+        $check(str_contains($body, '<span id="programDetailsKind">PROGRAM</span> · <span id="programDetailsCode"></span>') && !str_contains($body, '<button type="button" class="button-muted" data-modal-close>Close</button>'), "$key modal eyebrow and no Close button");
+        $check(str_contains($body, 'id="programDetailsArchive"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Archive</button><button type="button" class="button-primary" id="programDetailsEdit">') === $update && str_contains($body, 'button-danger button-danger--outline" id="programDetailsArchive"') === $update, "$key footer: Archive then Edit only for editors");
+        $createCurricula = str_contains($body, 'data-can-create-curricula="1"');
+        $createCurriculaKeys[$key] = $createCurricula;
+        $check(str_contains($body, 'id="programNewCurriculum"') === $createCurricula && str_contains($body, 'id="builderCurriculumForm"') === $createCurricula, "$key New curriculum and the shared create dialog follow curriculum.create");
         foreach (['college', 'shs'] as $category) $check($c->req("$page?category=$category")[0] === 200, "$key category $category");
         $check($c->req("$page?category=bogus")[0] === 400, "$key invalid category is 400");
         $list = $c->req("$api?action=list&page=1&per_page=50&program_category=shs")[2]['programs'] ?? null;
         $check(is_array($list), "$key lists programs");
     }
+    $check(($createCurriculaKeys['superadmin'] ?? false) === true, 'Super Admin sees New curriculum');
+    // "Senior High School" filters by the SHS category: the list matches every SHS row.
+    $shsRows = (int)$db->query("SELECT COUNT(*) FROM academic_programs WHERE archived_at IS NULL AND (LOWER(TRIM(program_type)) LIKE '%senior high%' OR LOWER(TRIM(program_type)) = 'shs' OR LOWER(TRIM(program_type)) LIKE '%strand%')")->fetch_row()[0];
+    $check((int)($who['admin']->req("$api?action=list&page=1&per_page=10&program_category=shs")[2]['pagination']['total_records'] ?? -1) === $shsRows, "SHS filter matches the $shsRows SHS rows");
+    $js = (string)file_get_contents(__DIR__ . '/../modules/curriculum/assets/curriculum-builder.js');
+    $check(str_contains($js, "program_category: degreeLevel === SHS_LEVEL ? 'shs' : programCategory") && str_contains($js, 'ui.versionStatusChip(version)') && !str_contains($js, 'data-row-menu') && str_contains($js, "isShsProgram(program) ? 'STRAND' : 'PROGRAM'"), 'JS: SHS level maps to the SHS category, shared version chip, no row menu, STRAND eyebrow');
+    $check(str_contains($js, "select.disabled = true;") && str_contains($js, "data.set('academic_program_id', program.id);") && str_contains($js, 'loadProgramRecordCurricula(program.id, request);'), 'JS: New curriculum locks the program and refreshes the list');
+    $common = (string)file_get_contents(__DIR__ . '/../modules/curriculum/assets/curriculum-common.js');
+    $check(str_contains($common, "['Reference - CHED sample', 'csms-chip--reference']"), 'Shared version chip labels the CHED sample');
+    // One version count rule (BCP versions; the CHED sample apart) for the Versions tile and every curriculum card.
+    $check(str_contains($common, "(references ? ' + reference'") && str_contains($js, 'const total = ui.versionCount(groups.flat());') && str_contains($js, "ui.versionCount(groups[index]).text") && !str_contains($js, "programVersionsTotal').textContent=String(summary.versions)") && !str_contains($js, "count + (count === 1 ? ' version' : ' versions')"), 'JS: Versions tile and cards share versionCount; the summary endpoint no longer sets the tile');
+    // New curriculum suggestion: <PROGRAM>-<YYYY> / <PROGRAM> <YYYY>, the year after the latest one, else the current year; program locked.
+    $check(str_contains($js, "Math.max.apply(null, years) + 1 : new Date().getFullYear()") && str_contains($js, "return { code: code + '-' + year, name: code + ' ' + year };") && str_contains($js, 'form.elements.curriculum_code.value = suggestion.code;'), 'JS: New curriculum suggests program code + next start year');
     // Writes stay on the server's permission and CSRF rules.
     $form = ['action' => 'create', 'program_code' => 'T-' . bin2hex(random_bytes(3)), 'program_name' => 'Program page test', 'program_type' => "Bachelor's Degree", 'status' => 'active'];
     foreach (['staff', 'acadoffice', 'acadfaculty'] as $key) {

@@ -19,16 +19,29 @@
         if (match[3]) return /^first$/i.test(match[3]) ? 1 : 2;
         return Number(match[1] || match[2]);
     }
+    // Placements without a year level or a semester (e.g. CHED sample electives) form ONE group, "No fixed term", shown last.
+    // In group() it is the year key '' with the semester key ''.
+    const NO_TERM = 'No fixed term';
+    const NO_TERM_TIP = 'Listed in the source without a year or semester (e.g. electives).';
+    const isUnfixed = row => !String(row.year_level ?? '').trim() || !String(row.semester ?? '').trim();
+    let tipSeq = 0;
+    // The group's heading text with the shared ⓘ tooltip (the .csms-info controller in curriculum-common.js).
+    function noTermHeading(esc) {
+        const tipId = 'csmsNoTermTip' + (++tipSeq);
+        return esc(NO_TERM) + ' <span class="csms-info csms-no-term-info"><button type="button" class="csms-info__btn" aria-label="About ' + esc(NO_TERM) + '" aria-describedby="' + tipId + '"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="' + tipId + '">' + esc(NO_TERM_TIP) + '</span></span>';
+    }
     function group(rows) {
         const years = new Map();
         let cents = 0;
         const sorted = rows.slice().sort((a, b) =>
+            Number(isUnfixed(a)) - Number(isUnfixed(b)) ||
             compare(a.year_level || '', b.year_level || '') ||
             compare(a.semester || '', b.semester || '') ||
             compare(a.subject_code, b.subject_code) || Number(a.id) - Number(b.id));
         sorted.forEach(row => {
-            const yearKey = row.year_level || '';
-            const semesterKey = row.semester || '';
+            const unfixed = isUnfixed(row);
+            const yearKey = unfixed ? '' : row.year_level;
+            const semesterKey = unfixed ? '' : row.semester;
             if (!years.has(yearKey)) years.set(yearKey, new Map());
             const semesters = years.get(yearKey);
             if (!semesters.has(semesterKey)) semesters.set(semesterKey, { rows: [], cents: 0 });
@@ -70,9 +83,9 @@
         const units = cents => esc(ui.formatUnits(cents / 100));
         let html = '';
         data.years.forEach((semesters, year) => {
-            html += '<details class="placement-year" open><summary>' + esc(year || 'Year level not specified') + '</summary><div class="placement-year-body">';
+            html += '<details class="placement-year" open><summary>' + (year ? esc(year) : noTermHeading(esc)) + '</summary><div class="placement-year-body">';
             semesters.forEach((semester, label) => {
-                html += '<details class="placement-semester" open><summary><span>' + esc(label || 'Semester not specified') +
+                html += '<details class="placement-semester" open><summary><span>' + esc(label || NO_TERM) +
                     '</span><span class="placement-group-total">' + semester.rows.length + ' Subjects / ' +
                     units(semester.cents) + ' Units</span></summary><div class="table-scroll"><table class="domain-table placement-table">' +
                     '<thead><tr><th>Subject</th><th>Units</th><th>Placement</th>' + (canRemove ? '<th>Actions</th>' : '') + '</tr></thead><tbody>';
@@ -108,6 +121,13 @@
         slotLabel[2] = slotLabel[2] || '2nd Semester';
         let html = '';
         grouped.years.forEach(function (semesters, year) {
+            if (year === '') {
+                // "No fixed term": one full-width card, no semester columns.
+                const term = semesters.get('');
+                html += '<section class="builder-year builder-year--no-term" aria-label="' + esc(NO_TERM) + '"><header class="builder-year__head"><h3>' + noTermHeading(esc) + '</h3><span class="builder-year__count">' + yearCount(term.rows.length, term.cents) + '</span></header>'
+                    + termCard(year, NO_TERM, NO_TERM, term, ' builder-term--wide builder-term--no-term') + '</section>';
+                return;
+            }
             let yearCents = 0, count = 0;
             const pair = { 1: null, 2: null }, others = [];
             semesters.forEach(function (term, name) {
@@ -116,7 +136,7 @@
                 if (slot && !pair[slot]) pair[slot] = [name, term];
                 else others.push([name, term]);   // a second label for the same column (e.g. "Sem 1" next to "1st Semester") is not merged
             });
-            const yearName = year || 'Year level not specified';
+            const yearName = year;
             html += '<section class="builder-year" aria-label="' + esc(yearName) + '"><header class="builder-year__head"><h3>' + esc(yearName) + '</h3><span class="builder-year__count">' + yearCount(count, yearCents) + '</span></header>';
             if (pair[1] || pair[2]) {
                 html += '<div class="builder-year__pair">' + [1, 2].map(slot => pair[slot]
@@ -144,11 +164,11 @@
             else rest.push(record);
         });
         // One semester card; the year is read out with it.
-        const termCard = (year, yearName, name, term, extraClass) => '<article class="csms-term builder-term' + extraClass + '"><header><strong><span class="sr-only">' + esc(yearName) + ' · </span>' + esc(name || 'Semester not specified') + '</strong>'
+        const termCard = (year, yearName, name, term, extraClass) => '<article class="csms-term builder-term' + extraClass + '"><header><strong><span class="sr-only">' + esc(yearName) + ' · </span>' + esc(name || NO_TERM) + '</strong>'
             + '<span class="csms-term__count">' + (term ? count(term.rows.length) : '') + '</span></header>' + (term ? options.table(term.rows.map(r => r.__record)) : '<p class="builder-term__empty">No subjects</p>') + '</article>';
         return (placed.length ? renderYears(group(placed), termCard, n => count(n), { emptySlots: options.emptySlots !== false }) : '')
             + (rest.length ? '<section class="builder-year" aria-label="' + notPlaced + '"><header class="builder-year__head"><h3>' + notPlaced + '</h3><span class="builder-year__count">' + count(rest.length) + '</span></header>'
                 + '<article class="csms-term builder-term builder-term--wide">' + options.table(rest) + '</article></section>' : '');
     }
-    window.CurriculumPlacementView = { group, load, render, yearLabel, termSlot, renderYears, renderVersionGroups };
+    window.CurriculumPlacementView = { group, load, render, yearLabel, termSlot, renderYears, renderVersionGroups, NO_TERM, NO_TERM_TIP, isUnfixed };
 }());

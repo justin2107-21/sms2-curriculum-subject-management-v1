@@ -304,8 +304,17 @@
       }
       return rows;
     }
+    // The current selection of a level, as an id ('' when none): its row is marked (check icon, aria-selected="true") and the
+    // keyboard highlight starts there when the list opens.
+    function itemId(index, item) {
+      if (!item) return '';
+      const level = levels[index];
+      return String(level && typeof level.getId === 'function' ? level.getId(item) : (item.id ?? ''));
+    }
     function paint(index, rows, query, error) {
       const entry = fields[index];
+      const current = selectors[index].hasSelection() ? itemId(index, items[index]) : '';
+      entry.selected = -1;
       entry.list.replaceChildren();
       entry.shown = [];
       entry.active = -1;
@@ -339,12 +348,15 @@
         el.className = 'csms-ctx-option' + (row.kind === 'recent' ? ' is-recent' : '');
         el.id = id + 'Opt' + index + '_' + entry.shown.length;
         el.setAttribute('role', 'option');
-        el.setAttribute('aria-selected', 'false');
+        const isSelected = row.kind === 'item' && current !== '' && itemId(index, row.item) === current;
+        el.setAttribute('aria-selected', isSelected ? 'true' : 'false');
         el.dataset.index = String(entry.shown.length);
+        if (isSelected) { el.classList.add('is-selected'); entry.selected = entry.shown.length; }
         const code = document.createElement('strong');
         code.textContent = row.code;
         el.appendChild(code);
         if (row.name) { const span = document.createElement('span'); span.textContent = row.name; el.appendChild(span); }
+        if (isSelected) { const check = document.createElement('i'); check.className = 'fa-solid fa-check csms-ctx-check'; check.setAttribute('aria-hidden', 'true'); el.appendChild(check); }
         entry.list.appendChild(el);
         entry.shown.push(row);
         if (row.kind === 'item') found += 1;
@@ -388,14 +400,13 @@
       const entry = fields[index];
       if (entry.active >= 0) {
         const prev = document.getElementById(id + 'Opt' + index + '_' + entry.active);
-        if (prev) { prev.classList.remove('active'); prev.setAttribute('aria-selected', 'false'); }
+        if (prev) prev.classList.remove('active');
       }
       entry.active = entry.shown.length ? (i + entry.shown.length) % entry.shown.length : -1;
       if (entry.active < 0) { entry.search.removeAttribute('aria-activedescendant'); return; }
       const el = document.getElementById(id + 'Opt' + index + '_' + entry.active);
       if (!el) return;
       el.classList.add('active');
-      el.setAttribute('aria-selected', 'true');
       entry.search.setAttribute('aria-activedescendant', el.id);
       el.scrollIntoView({ block: 'nearest' });
     }
@@ -421,7 +432,8 @@
       entry.footer.hidden = !(footer && footer.label);
       if (footer && footer.label) entry.footerButton.textContent = footer.label;
       fit(entry);
-      load(index, '', preloaded).then(function () { if (entry.shown.length) setActive(index, 0); });
+      // The highlight starts on the current selection (scrolled into view), else on the first row.
+      load(index, '', preloaded).then(function () { if (entry.shown.length) setActive(index, entry.selected >= 0 ? entry.selected : 0); });
       entry.search.focus();
     }
 
@@ -484,6 +496,10 @@
         const footer = levels[index].footer;
         closeAll(false);
         if (footer && typeof footer.onClick === 'function') footer.onClick();
+      });
+      entry.list.addEventListener('mouseover', function (event) {
+        const option = event.target.closest('[role="option"]');
+        if (option && Number(option.dataset.index) !== entry.active) setActive(index, Number(option.dataset.index));
       });
       entry.list.addEventListener('mousedown', function (event) { if (event.target.closest('[role="option"]')) event.preventDefault(); });
       entry.list.addEventListener('click', function (event) {

@@ -47,6 +47,9 @@ body :is(.btn-danger, .button-danger) {
 body :is(.btn-danger, .button-danger):hover:not(:disabled, [aria-disabled="true"]) {
   background: #f8d3cf;
 }
+/* Danger outline: a quieter destructive action beside a primary one (white, red border and text). */
+body .button-danger.button-danger--outline { background: #fff; border-color: var(--csms-danger, #8f1d17); }
+body .button-danger.button-danger--outline:hover:not(:disabled, [aria-disabled="true"]) { background: var(--csms-danger-bg, #fbe5e3); }
 
 /* Small row actions (tables, lists): same radius and weight, 32px high. Their own tint colours are kept. */
 body :is(.row-action-button, .remove-action-button, .view-button) {
@@ -356,6 +359,9 @@ body .main .csms-ctx-option {
 body .main .csms-ctx-option strong { flex: 0 1 auto; font-weight: 700; max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
 body .main .csms-ctx-option span { color: var(--csms-text-muted, #4b5563); flex: 1 1 10rem; max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
 body .main .csms-ctx-option:hover, body .main .csms-ctx-option.active { background: var(--csms-navy-50, #e4eafa); }
+/* The current selection: a check at the row end (aria-selected="true"); the keyboard highlight starts on it when the list opens. */
+body .main .csms-ctx-option.is-selected strong { color: var(--csms-navy, #1a3a8c); }
+body .main .csms-ctx-option .csms-ctx-check { color: var(--csms-navy, #1a3a8c); flex: 0 0 auto; margin-left: auto; align-self: center; }
 body .main .csms-ctx-state { color: var(--csms-text-muted, #4b5563); font-size: var(--csms-text-sm, .875rem); margin: 0; padding: 10px; }
 
 /* Phones and tablets: header actions wrap under the title block, aligned with it. */
