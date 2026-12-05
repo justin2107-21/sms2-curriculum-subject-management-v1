@@ -384,7 +384,7 @@ body .sidebar .sidebar-submenu-item,
 body .sidebar .sidebar-builder-group .sidebar-submenu-item {
   padding-left: calc(var(--sms2-sidebar-nav-padding-x) + var(--sms2-sidebar-icon-column-size) + var(--sms2-sidebar-icon-gap));
 }
-/* Hover is quiet; the active page looks the same at every level: stronger fill, white text, 3px white edge, semibold. */
+/* Hover is quiet; the active page looks the same at every level: stronger fill, white text, semibold (no edge bar). */
 body .sidebar .nav-group { border-radius: 8px; }
 body .sidebar .nav-group:hover,
 body .sidebar .nav-group:has(.sidebar-item.open),
@@ -394,7 +394,6 @@ body .sidebar .sidebar-submenu-item:hover {
 body .sidebar .nav-group:has(.sidebar-item.active),
 body .sidebar .sidebar-submenu-item.active {
   background: var(--csms-sidebar-active-bg, rgba(255, 255, 255, .17));
-  box-shadow: inset 3px 0 0 #fff;
   color: #fff;
 }
 body .sidebar .sidebar-item.active,

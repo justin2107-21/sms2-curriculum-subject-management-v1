@@ -39,7 +39,7 @@
 // One active-item style everywhere (D7)
 .csms-sidebar__item.is-active,
 .csms-sidebar__subitem.is-active {
-  background: $csms-sidebar-active; font-weight: 600; box-shadow: inset 3px 0 0 #fff;
+  background: $csms-sidebar-active; font-weight: 600;
 }
 .csms-sidebar__sub { padding: .125rem 0 .25rem 2.125rem; }   // one indent for all sub-items
 .csms-sidebar__subitem { padding-top: .375rem; padding-bottom: .375rem; }
