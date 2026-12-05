@@ -34,7 +34,10 @@ try {
         case 'preview':
             curriculum_require_read('curriculum_export.view');
             $requireExportable($_GET);
-            json_response(true, 'Curriculum export preview loaded.', $service->dataset($_GET));
+            // The preview is the document template itself (the same HTML that Print uses), so the page shows what is printed.
+            $previewData = $service->dataset($_GET);
+            $previewData['document_html'] = CurriculumDocument::html($previewData, '../../../images/BCP_LOGO.png');
+            json_response(true, 'Curriculum export preview loaded.', $previewData);
 
         case 'download_csv':
             curriculum_require_mutation('curriculum_export.view');

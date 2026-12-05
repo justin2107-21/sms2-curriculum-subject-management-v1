@@ -53,6 +53,11 @@ try {
         $db->query("INSERT INTO curriculum_version_subjects(id,curriculum_version_id,subject_id,year_level,semester) VALUES($id,1,$id,'$year','$sem')");
     }
 
+    $db->query("UPDATE users SET first_name='Maria', last_name='Santos' WHERE id=2"); $db->query("UPDATE users SET first_name='Jose', last_name='Cruz' WHERE id=1");
+    $db->query("INSERT INTO curriculum_version_review_events(curriculum_version_id,actor_user_id,action,previous_status,new_status,created_at) VALUES(1,2,'submit','not_started','under_review','2026-11-03 09:00:00'),(1,1,'approve','under_review','approved','2026-11-04 10:00:00')");
+    $db->query("INSERT INTO curriculum_version_course_learning_outcomes(curriculum_version_subject_id,clo_code,clo_statement,sequence_order,created_by,record_state,withdrawn_by,withdrawn_at) VALUES(1,'CLO-A1','Active outcome statement',1,1,'active',NULL,NULL),(1,'CLO-W1','Withdrawn outcome statement',2,1,'withdrawn',1,NOW())");
+    $db->query("INSERT INTO curriculum_elective_groups(id,curriculum_version_id,group_name,required_selections) VALUES(1,1,'EP Professional Electives',1)");
+    $db->query("INSERT INTO curriculum_elective_group_subjects(elective_group_id,curriculum_version_id,subject_id) VALUES(1,1,5)");
     $socket = stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr); $address = stream_socket_get_name($socket, false); fclose($socket);
     $env = $envBefore; $env['DB_NAME'] = $name; $env['APP_ENV'] = 'development'; $env['SMS_SESSION_COOKIE_SECURE'] = '0';
     $server = proc_open([PHP_BINARY, '-d', 'session.save_path=' . $sessionDir, '-d', 'error_log=' . $log, '-S', $address, '-t', dirname(__DIR__)],
@@ -69,6 +74,7 @@ try {
         $client->request('modules/curriculum/pages/curriculum_export.php');   // loads the CSRF token
     }
     $q = ['academic_program_id' => 1, 'curriculum_id' => 1, 'curriculum_version_id' => 1];
+    $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Manila')))->format('Y-m-d');   // file names end with the Asia/Manila date
     $protect = fn(string $pw, ?string $confirm = null) => $q + ['protect' => '1', 'export_password' => $pw, 'export_password_confirm' => $confirm ?? $pw];
 
     // ---- Page ----
@@ -106,7 +112,7 @@ try {
     $r = $admin->api('export', 'download_csv', $protect($password), 'POST');
     ok($r['status'] === 200, 'Protected export succeeds');
     $headers = implode("\n", $admin->headers);
-    ok(stripos($headers, 'Content-Type: application/zip') !== false && preg_match('/filename="EP_EC_V1_protected\.zip"/', $headers) === 1, 'Protected export: application/zip with a _protected.zip name');
+    ok(stripos($headers, 'Content-Type: application/zip') !== false && preg_match('/filename="EP_EC_V1_' . $today . '_protected\.zip"/', $headers) === 1, 'Protected export: application/zip with a _protected.zip name');
     ok(!str_contains($headers, $password) && !str_contains($headers, rawurlencode($password)), 'Password not in response headers');
     $zip = $r['body'];
     ok(str_starts_with($zip, "PK\x03\x04"), 'Body is a ZIP archive');
@@ -120,9 +126,9 @@ try {
     [, $content] = readZip($zip, substr($password, 0, -1));
     ok($content === false, 'Almost-right password fails');
     [, $content, $entry] = readZip($zip, $password);
-    ok($content !== false && $entry === 'EP_EC_V1.csv', 'Right password opens the archive; entry is the CSV file');
+    ok($content !== false && $entry === 'EP_EC_V1_' . $today . '.csv', 'Right password opens the archive; entry is the CSV file');
     // The generation timestamp is not part of the rows; compare everything the plain export contains.
-    $strip = static fn(string $csv): string => preg_replace('/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}[^,"\r\n]*/', 'T', $csv);
+    $strip = static fn(string $csv): string => preg_replace('/^Generated,.*$/m', 'Generated,T', $csv);
     ok($strip($content) === $strip($plain['body']), 'Decrypted content equals the plain CSV');
     ok(count(tempZipFiles()) === $tmpBefore, 'No temporary archive is left behind');
 
@@ -157,6 +163,7 @@ try {
     };
     $csvCodes = static function (string $csv): array {
         $rows = array_map('str_getcsv', preg_split('/\r\n/', trim(ltrim($csv, "\xEF\xBB\xBF"))));
+        while ($rows && !in_array('Subject Code', $rows[0], true)) array_shift($rows);   // skip the Label,Value metadata rows
         $head = array_shift($rows); $i = array_search('Subject Code', $head, true); $codes = [];
         foreach ($rows as $r) if (isset($r[$i]) && preg_match('/^X\d$/', $r[$i])) $codes[] = $r[$i];
         sort($codes); return $codes;
@@ -166,7 +173,7 @@ try {
 
     $r = $admin->api('export', 'download_pdf', $q, 'POST');
     $h = implode("\n", $admin->headers);
-    ok($r['status'] === 200 && stripos($h, 'Content-Type: application/pdf') !== false && preg_match('/filename="EP_EC_V1\.pdf"/', $h) === 1, 'Unprotected PDF download: application/pdf, EP_EC_V1.pdf');
+    ok($r['status'] === 200 && stripos($h, 'Content-Type: application/pdf') !== false && preg_match('/filename="EP_EC_V1_' . $today . '\.pdf"/', $h) === 1, 'Unprotected PDF download: application/pdf, EP_EC_V1.pdf');
     $pdf = $r['body'];
     ok(str_starts_with($pdf, '%PDF-') && str_contains(substr($pdf, -16), '%%EOF'), 'PDF starts with %PDF- and ends with %%EOF');
     ok(preg_match('/\/Type \/Pages.*?\/Count (\d+)/s', $pdf, $pc) === 1 && (int)$pc[1] > 0, 'PDF has at least one page (' . ($pc[1] ?? '?') . ')');
@@ -176,8 +183,12 @@ try {
     ok(str_contains($text, 'Total units: ' . $dbUnits) && str_contains($text, 'Total subjects: ' . $dbCount), "PDF totals equal the database ($dbCount subjects, $dbUnits units)");
     $plainAll = $admin->api('export', 'download_csv', $q, 'POST')['body'];
     ok($pdfCodes($text) === $csvCodes($plainAll) && count($csvCodes($plainAll)) === $dbCount, 'PDF lists exactly the subject codes of the CSV: ' . implode(',', $pdfCodes($text)));
-    ok(str_contains($text, 'Curriculum Structure') && str_contains($text, 'EC - Export Curriculum') && str_contains($text, 'Entire Curriculum') && str_contains($text, 'Draft / review: not started') && str_contains($text, '1st Year') && str_contains($text, '2nd Semester'), 'PDF carries title, curriculum, scope, version status and year/semester groups');
-    ok(str_contains($text, 'Generated from stored curriculum data (draft/approved status as shown)') && str_contains($text, 'Page 1 of 1') && !preg_match('/officially approved|CHED approved|accredited by/i', $text), 'PDF footer wording and page numbers; no approval claim');
+    ok(str_contains($text, 'CURRICULUM STRUCTURE') && str_contains($text, 'Bestlink College of the Philippines, Inc.') && str_contains($text, 'EC - Export Curriculum') && str_contains($text, 'Entire Curriculum') && str_contains($text, '(Draft)') && str_contains($text, '1st Year') && str_contains($text, '2nd Semester') && str_contains($text, 'Year total: 9'), 'PDF carries the school header, title, curriculum, scope, derived status, year/semester groups and year totals');
+    ok(str_contains($text, '(Maria Santos)') && str_contains($text, 'Prepared by') && str_contains($text, 'Approved by') && !str_contains($text, 'Jose Cruz'), 'PDF signatures: the submitter from the review history; no approver while the version is not approved');
+    ok(!str_contains($text, 'Graduate outcome map') && !str_contains($text, 'Course outcomes'), 'PDF: outcome map and course outcomes are off by default');
+    $withClos = $pdfText($admin->api('export', 'download_pdf', $q + ['include_course_outcomes' => '1'], 'POST')['body']);
+    ok(str_contains($withClos, 'Course outcomes') && str_contains($withClos, 'CLO-A1') && !str_contains($withClos, 'CLO-W1') && !str_contains($withClos, 'Withdrawn outcome statement'), 'PDF with course outcomes: active CLO printed, withdrawn CLO never');
+    ok(str_contains($text, 'Generated from CSMS') && str_contains($text, 'Asia/Manila') && str_contains($text, 'Page 1 of 1') && !preg_match('/officially approved|CHED approved|accredited by/i', $text), 'PDF footer wording and page numbers; no approval claim');
     ok(str_contains($text, "Introducci\xF3n \x96 An\xE1lisis"), 'Accents and the en dash are mapped to Windows-1252');
     ok(str_contains($text, 'Seminar ? ? ?') || str_contains($text, 'Seminar ?'), 'Unmappable characters (check mark, CJK, omega) become "?" and do not break the PDF');
     ok(strlen($text) > 500 && !str_contains($pdf, 'Corr3ct'), 'PDF is non-trivial and holds no password');
@@ -195,14 +206,14 @@ try {
     $tmpBefore = count(tempZipFiles());
     $r = $admin->api('export', 'download_pdf', $protect($password), 'POST');
     $h = implode("\n", $admin->headers);
-    ok($r['status'] === 200 && stripos($h, 'Content-Type: application/zip') !== false && preg_match('/filename="EP_EC_V1_pdf_protected\.zip"/', $h) === 1, 'Protected PDF: application/zip named _pdf_protected.zip');
+    ok($r['status'] === 200 && stripos($h, 'Content-Type: application/zip') !== false && preg_match('/filename="EP_EC_V1_' . $today . '_pdf_protected\.zip"/', $h) === 1, 'Protected PDF: application/zip named _pdf_protected.zip');
     $zip = $r['body'];
     ok(str_starts_with($zip, "PK\x03\x04") && unpack('v', substr($zip, 8, 2))[1] === 99 && (unpack('v', substr($zip, 6, 2))[1] & 1), 'Protected PDF archive is WinZip AES and flagged encrypted');
     ok(!str_contains($zip, '%PDF') && !str_contains($zip, 'Curriculum Structure'), 'No PDF bytes visible in the archive');
     [$opened, $content, $entry] = readZip($zip, null); ok($opened && $content === false, 'PDF ZIP: unreadable without the password');
     [, $content] = readZip($zip, 'wrong-password-123'); ok($content === false, 'PDF ZIP: wrong password fails');
     [, $content, $entry] = readZip($zip, $password);
-    ok($content !== false && $entry === 'EP_EC_V1.pdf' && str_starts_with($content, '%PDF-'), 'PDF ZIP: right password gives EP_EC_V1.pdf');
+    ok($content !== false && $entry === 'EP_EC_V1_' . $today . '.pdf' && str_starts_with($content, '%PDF-'), 'PDF ZIP: right password gives EP_EC_V1.pdf');
     ok($pdfCodes($pdfText($content)) === $csvCodes($plainAll) && str_contains($pdfText($content), 'Total units: ' . $dbUnits), 'Decrypted PDF has the same subjects and totals');
     ok(count(tempZipFiles()) === $tmpBefore, 'No temporary archive left behind after PDF export');
 
@@ -238,18 +249,54 @@ try {
     ok(str_contains($page, 'Download CSV') && str_contains($page, 'Download PDF') && str_contains($page, 'id="printCurriculumExport"') && substr_count($page, 'Protect with password') === 1, 'Page: CSV, PDF and Print actions and ONE shared "Protect with password"');
     ok(substr_count($page, 'class="csms-select"') === 2 && str_contains($page, 'csms-filter-row') && str_contains($page, 'csms-empty') && str_contains($page, 'csms-info__tip'), 'Page: year and semester are shared csms-selects in a csms-filter-row, with csms-empty and csms-info');
     ok(substr_count($page, 'Preview generated from current stored curriculum data') === 0, 'Page: no duplicated "Preview generated" line');
-    ok(!str_contains($page, 'data-print-page') && !str_contains($page, 'export-summary-card') && str_contains($page, 'export-preview-head') && str_contains($page, 'class="export-top"') && str_contains($page, 'data-pw-toggle="exportPassword"') && str_contains($page, '10-128 characters') && preg_match('/id="exportProtectFields"[^>]*hidden/', $page) === 1, 'Page: no separate print page, summary card, password toggles, 10-128 hint, fields hidden by default');
+    ok(!str_contains($page, 'data-print-page') && !str_contains($page, 'export-summary-card') && !str_contains($page, 'export-preview-head') && !str_contains($page, 'exportPreviewSummary') && str_contains($page, 'class="export-top csms-ctx-row"') && str_contains($page, 'data-pw-toggle="exportPassword"') && str_contains($page, '10-128 characters') && preg_match('/id="exportProtectFields"[^>]*hidden/', $page) === 1, 'Page: no separate print page, no summary card, password toggles, 10-128 hint, fields hidden by default');
     $css = file_get_contents(__DIR__ . '/../modules/curriculum/assets/curriculum-export.css');
     ok(str_contains($css, '.export-protect-fields[hidden] { display: none !important; }'), 'CSS: the hidden attribute on the password block cannot be overridden by its grid display');
-    ok(preg_match('/<div class="export-preview-head">(?:(?!<div class="export-preview-head">).)*?<\/div>\s*<\/div>\s*<div id="curriculumExportPreview"/s', $page) === 1, 'Page: the preview host is a sibling of the preview header, not inside it (the print rule hides the header)');
+    ok(preg_match('/<div class="export-toolbar">\s*<div class="csms-filter-row export-toolbar__filters">.*?id="exportYear".*?id="exportSemester".*?<div class="export-toolbar__buttons">.*?Download CSV.*?Download PDF.*?id="printCurriculumExport"/s', $page) === 1, 'Page: toolbar row 1 = year and term filters on the left, CSV / PDF / Print on the right');
+    ok(preg_match('/<div class="export-options">.*?id="exportIncludeOutcomeMap".*?Include outcome map.*?id="exportIncludeClos".*?Include course outcomes.*?id="exportProtect".*?csms-info__tip/s', $page) === 1 && preg_match('/id="exportInclude(OutcomeMap|Clos)"[^>]*checked/', $page) === 0, 'Page: row 2 = Include outcome map, Include course outcomes (both off), Protect with password with its tooltip');
+    ok(str_contains($page, 'id="curriculumExportPreview" class="export-canvas"'), 'Page: the preview host is the grey paper canvas');
     ok(preg_match('/id="printCurriculumExport".*?id="exportProtect"/s', $page) === 1 && preg_match('/id="exportProtect".*?<\/div>\s*<div class="export-protect">/s', $page) === 1, 'Page: the Protect checkbox is in the toolbar row after Print; the password fields follow below it');
     $print = substr($css, strpos($css, '@media print'));
-    ok(str_contains($print, '.export-top, .export-actions, .export-preview-head { display: none !important; }') && str_contains($print, 'thead { display: table-header-group; }') && str_contains($print, 'break-inside:avoid') && !str_contains($print, 'max-height') && !str_contains($print, '.export-preview,') , 'CSS print: hides only siblings (context bar, actions, preview header), repeats table headers, keeps rows whole, no max-height');
+    ok(str_contains($print, '@page { size: A4 portrait; margin: 12mm; }') && str_contains($print, '.export-top, .export-actions { display: none !important; }') && preg_match('/\.sidebar, [^{]*\.topbar, [^{]*#csmsCimfLauncher[^{]*\{ display: none !important; \}/', $print) === 1, 'CSS print: A4 portrait, 12 mm margins; sidebar, top bar, AI button, toolbar and options hidden');
+    ok(preg_match('/html, body, \.main, \.export-content[^{]*\.export-sheet \{[^}]*display: block !important;[^}]*width: auto !important; max-width: none !important;[^}]*overflow: visible !important; transform: none !important;/', $print) === 1, 'CSS print: the app shell and the sheet are plain full-width blocks: no flex, fixed width, overflow clipping or transform');
+    ok(!preg_match('/export-doc-(foot|signatures|totals|disclaimer|generated|head|info)[^{]*\{[^}]*(display: none|visibility: hidden)/', $print) && str_contains($print, '.export-doc-foot { display: block !important; visibility: visible !important; }') && str_contains($print, '.export-doc-term, .export-doc-foot, .export-doc-signatures { break-inside: avoid; page-break-inside: avoid; }'), 'CSS print: header and footer (totals, signatures, disclaimer, generated date) print; signature block kept together');
+    ok(str_contains($print, '.export-doc-table { table-layout: fixed; width: 100% !important; }') && str_contains($css, '.export-doc-table col.c-code { width: 16%; }') && str_contains($css, '.export-doc-table col.c-units { width: 10%; }') && str_contains($css, '.export-doc-table col.c-type { width: 16%; }') && str_contains($print, 'thead { display: table-header-group; }') && !preg_match('/max-height: (?!none)/', $print), 'CSS print: fixed table layout at 100% (Code 16%, Units 10%, Type 16%), header rows repeat');
+    ok(preg_match('/id="printCurriculumExport" title="[^"]*Headers and footers[^"]*"/', $page) === 1 && !str_contains($page, 'export-print-hint'), 'Page: the "Headers and footers" hint is the Print button tooltip, not a line');
     $jsText = file_get_contents(__DIR__ . '/../modules/curriculum/assets/curriculum-export.js');
     ok(str_contains($jsText, "'download_pdf'") && !str_contains($jsText, 'activateTab') && !preg_match('/searchParams\.set\([^)]*password/i', $jsText), 'Script: PDF action present, tabs gone, password never placed in a URL');
     ok(is_file(__DIR__ . '/../shared/lib/fpdf/NOTICE.md') && is_file(__DIR__ . '/../shared/lib/fpdf/.htaccess') && str_contains(file_get_contents(__DIR__ . '/../shared/lib/fpdf/NOTICE.md'), 'permissive'), 'FPDF is vendored with a NOTICE (licence) and a deny rule');
     $svcSrc = file_get_contents(__DIR__ . '/../modules/curriculum/services/CurriculumPdfRenderer.php');
     ok(!str_contains($svcSrc, 'SetProtection') && !str_contains($svcSrc, '/Encrypt'), 'PDF renderer does no PDF-level encryption');
+
+    // ---- Preview = the document template; signatures follow the review history ----
+    $doc = $admin->api('export', 'preview', $q)['json']['document_html'] ?? '';
+    ok(str_contains($doc, 'class="export-sheet"') && str_contains($doc, 'images/BCP_LOGO.png') && str_contains($doc, '>CURRICULUM STRUCTURE</h1>') && str_contains($doc, '<dt>Status</dt><dd>Draft</dd>') && str_contains($doc, 'Maria Santos'), 'Preview API returns the document template (logo, title, derived status, submitter)');
+    ok(!str_contains($doc, 'export-doc-outcome-map') && !str_contains($doc, 'export-doc-clos') && !str_contains($doc, 'CLO-A1'), 'Preview: optional sections off by default');
+    $doc = $admin->api('export', 'preview', $q + ['include_course_outcomes' => '1'])['json']['document_html'] ?? '';
+    ok(str_contains($doc, 'CLO-A1') && !str_contains($doc, 'CLO-W1') && !str_contains($doc, 'Withdrawn outcome statement'), 'Preview with course outcomes: withdrawn CLO excluded');
+    $csvWithOptions = $admin->api('export', 'download_csv', $q + ['include_outcome_map' => '1', 'include_course_outcomes' => '1'], 'POST')['body'];
+    // ---- CSV: one clean table (metadata rows, one empty row, ONE header row); optional blocks only when ticked ----
+    $rowsOf = static function (string $csv): array { $rows = array_map('str_getcsv', explode("\r\n", rtrim($csv, "\r\n"))); $rows[0][0] = substr($rows[0][0], 0, 3) === "\xEF\xBB\xBF" ? substr($rows[0][0], 3) : $rows[0][0]; return $rows; };
+    $rows = $rowsOf($plainAll);
+    ok(str_starts_with($plainAll, "\xEF\xBB\xBF") && str_contains($plainAll, "Introducci\u{00F3}n \u{2013} An\u{00E1}lisis"), 'CSV: UTF-8 with BOM, accents kept');
+    ok(array_column(array_slice($rows, 0, 5), 0) === ['Program', 'Curriculum', 'Version', 'Status', 'Generated'] && $rows[0][1] === 'EP - Export Program' && $rows[1][1] === 'EC - Export Curriculum' && $rows[2][1] === 'V1' && $rows[3][1] === 'Draft' && preg_match('/^[A-Z][a-z]{2} \d{1,2}, \d{4} \d{1,2}:\d{2} [AP]M \(Asia\/Manila\)$/', $rows[4][1]) === 1 && max(array_map('count', array_slice($rows, 0, 5))) === 2, 'CSV rows 1-5: Label,Value metadata (Program, Curriculum, Version, Status, Generated as Asia/Manila text)');
+    ok($rows[5] === [null] && $rows[6] === ['Year Level', 'Semester', 'Subject Code', 'Subject Title', 'Units', 'Type', 'Elective Group'], 'CSV: one empty row, then ONE header row: Year Level, Semester, Subject Code, Subject Title, Units, Type, Elective Group');
+    $data = array_slice($rows, 7);
+    ok(count($data) === $dbCount && !str_contains(implode("\n", array_map(fn($r) => implode(',', $r), $data)), 'Export Program') && array_unique(array_map('count', $data)) === [7], 'CSV: one 7-column row per subject; program / curriculum / version are not repeated on rows');
+    ok(array_values(array_unique(array_column($data, 5))) === ['Required'] && $data[0][0] === '1st Year' && $data[0][1] === '1st Semester' && $data[0][4] === '3', 'CSV: Type is Required / Optional; year, semester and units per row');
+    $byCode = array_column($data, 6, 2);
+    ok($byCode['X5'] === 'EP Professional Electives (choose 1)' && $byCode['X1'] === '' && $byCode['X4'] === '', 'CSV: Elective Group only for subjects in an elective group');
+    ok(!str_contains($plainAll, 'Course outcomes') && !str_contains($plainAll, 'Outcome map') && !str_contains($plainAll, 'CLO-A1'), 'CSV: outcome map and course outcomes are off by default');
+    $opt = $rowsOf($csvWithOptions);
+    $at = array_search(['Course outcomes', 'Planning records only; no student attainment is represented.'], $opt, true);
+    ok($at !== false && $opt[$at - 1] === [null] && $opt[$at + 1] === ['Subject Code', 'CLO Code', 'CLO Statement', 'Aligned Outcomes', 'Planned Assessment'] && $opt[$at + 2][1] === 'CLO-A1' && count($opt) === $at + 3, 'CSV with course outcomes: a separate block after one empty row, its own header row, active CLO only');
+    ok(!str_contains($csvWithOptions, 'CLO-W1') && !str_contains($csvWithOptions, 'Withdrawn outcome statement') && array_slice($opt, 7, $dbCount) === $data, 'CSV: withdrawn CLOs never appear; the subject table is the same with options on');
+    $filtered = $rowsOf($admin->api('export', 'download_csv', $q + ['year_level' => '2nd Year'], 'POST')['body']);
+    ok(array_values(array_unique(array_column(array_slice($filtered, 7), 0))) === ['2nd Year'] && preg_match('/filename="EP_EC_V1_2nd-Year_' . $today . '\.csv"/', implode("\n", $admin->headers)) === 1, 'CSV respects the year filter; file name EP_EC_V1_<scope>_<date>.csv');
+    $db->query("UPDATE curriculum_versions SET review_status='approved' WHERE id=1");
+    $approvedText = $pdfText($admin->api('export', 'download_pdf', $q, 'POST')['body']);
+    ok(str_contains($approvedText, '(Approved)') && str_contains($approvedText, '(Maria Santos)') && str_contains($approvedText, '(Jose Cruz)') && str_contains($approvedText, 'Date: Nov 4, 2026'), 'Approved version: Prepared by the submitter, Approved by the approver, with dates from the review history');
+    $db->query("UPDATE curriculum_versions SET review_status='not_started' WHERE id=1");
 
     // ---- The password appears nowhere ----
     $found = [];

@@ -48,11 +48,11 @@ vm.runInNewContext(fs.readFileSync('modules/curriculum/assets/compliance-validat
 });
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const flush = async () => { while (timers.length) timers.shift()(); for (let i = 0; i < 6; i++) await tick(); };
-const result = (id, status, name) => ({ id, rule_name_snapshot: name, result_status: status, reference_code: 'CMO 25 s.2015', section_label: 'Art. V Sec. 8.1 table (BSIT components)', compliance_reference_id: 4,
-    requirement_snapshot: 'At least 146 units', actual_value_snapshot: '120 units', explanation: 'Stored units are below.', missing_data_text: status === 'NOT_EVALUATED' ? 'No subject category stored.' : null });
+const result = (id, status, name) => ({ id, rule_name_snapshot: name, result_status: status, reference_code: 'CMO 25 s.2015', section_label: 'Art. V Sec. 8.1 table (BSIT components)', compliance_reference_id: 4, source_page: '10',
+    requirement_snapshot: 'At least 146 units', actual_value_snapshot: '120 units', explanation: 'Stored units are below. More detail follows.', missing_data_text: status === 'NOT_EVALUATED' ? 'No subject category stored.' : null });
 const run = (id, at, counts) => ({ id, curriculum_version_id: 7, created_at: at, run_by: 3, run_by_first_name: 'Ana', run_by_last_name: 'Cruz', program_code: 'BSIT', curriculum_code: 'C1', version_label: 'v1',
     rules_evaluated: 3, passed_count: counts[0], failed_count: counts[1], not_evaluated_count: counts[2], met_count: counts[0], not_met_count: counts[1], cannot_determine_count: counts[2],
-    results: [result('a', 'PASS', 'Met rule'), result('b', 'NOT_EVALUATED', 'Unknown rule'), result('c', 'FAIL', 'Failing rule')] });
+    results: [result('a', 'PASS', 'Met rule'), result('b', 'NOT_EVALUATED', 'Unknown rule'), result('c', 'FAIL', 'Failing rule'), { ...result('d', 'PASS', 'BSIT minimum total units (CMO 25 s.2015 Art. V Sec. 8.1)'), actual_value_snapshot: '' }] });
 
 (async () => {
     // A version with a stored check: compact list, sorted, and "Last checked … by …".
@@ -105,14 +105,25 @@ const run = (id, at, counts) => ({ id, curriculum_version_id: 7, created_at: at,
     assert.deepEqual(toasts.at(-1), ['This version is locked.', 'error']);
     assert.equal(button.disabled, false);
 
-    // A row opens the rule check modal (Missing data only for Cannot determine).
-    el('resultsList').fire('click', { target: { closest: sel => (sel === '[data-result]' ? { dataset: { result: 'b' } } : null) } });
+    // A row opens the rule check modal: short title (citation stripped), "code · section · p. page", result chip on the title line,
+    // Requirement, Found (only with a value), Why (only Not met / Cannot determine: one sentence from the missing-data text).
+    const open = id => el('resultsList').fire('click', { target: { closest: sel => (sel === '[data-result]' ? { dataset: { result: id } } : null) } });
+    open('b');
     assert.equal(el('ruleCheckDialog').hidden, false);
     assert.equal(el('ruleCheckTitle').textContent, 'Unknown rule');
-    assert.match(el('ruleCheckSource').textContent, /CMO 25 s\.2015 · Art\. V Sec\. 8\.1/);
-    assert.match(el('ruleCheckBody').innerHTML, /Requirement.*Actual.*Result.*Cannot determine.*Explanation.*Missing data.*No subject category stored/);
-    el('resultsList').fire('click', { target: { closest: sel => (sel === '[data-result]' ? { dataset: { result: 'a' } } : null) } });
-    assert.doesNotMatch(el('ruleCheckBody').innerHTML, /Missing data/);
+    assert.equal(el('ruleCheckSource').textContent, 'CMO 25 s.2015 · Art. V Sec. 8.1 table (BSIT components) · p. 10');
+    assert.match(el('ruleCheckBadge').innerHTML, /Cannot determine/);
+    const body = el('ruleCheckBody').innerHTML;
+    assert.match(body, /Requirement.*Found.*120 units.*Why.*<p>No subject category stored\.<\/p>/);
+    assert.doesNotMatch(body, /Explanation|Missing data|Stored units are below|Cannot determine/);
+    open('a');
+    assert.equal(el('ruleCheckTitle').textContent, 'Met rule');
+    assert.doesNotMatch(el('ruleCheckBody').innerHTML, /Why/);
+    open('c');
+    assert.match(el('ruleCheckBody').innerHTML, /Why.*<p>Stored units are below\.<\/p>/);
+    open('d');
+    assert.equal(el('ruleCheckTitle').textContent, 'BSIT minimum total units');
+    assert.doesNotMatch(el('ruleCheckBody').innerHTML, /Found/);
 
     // Past checks: three identical checks within 5 minutes collapse to one row ×3; a different one stays apart.
     const same = (id, at) => ({ ...run(id, at, [1, 1, 1]), results: undefined });
@@ -125,5 +136,19 @@ const run = (id, at, counts) => ({ id, curriculum_version_id: 7, created_at: at,
     assert.match(rows, /×3<\/span>/);
     assert.match(rows, /<td class="compliance-oneline" title="C1 · v1">C1 · v1<\/td>/, 'version column without the program while the filter is on');
     assert.ok(gets.at(-1).curriculum_version_id === '7' && gets.at(-1).per_page === 100, 'only the selected version, everything on one page');
+
+    // Source modal evidence: the seeded note reads in plain words; the fingerprint is labelled "File fingerprint (SHA-256)", shortened, with a copy button.
+    const sha = 'a'.repeat(12) + 'b'.repeat(44) + 'c'.repeat(8);
+    const fetchBefore = ui.fetchJson;
+    ui.fetchJson = async (api, args) => args.action === 'reference_get' ? { reference: { id: 4, reference_code: 'CMO 25 s.2015', title: 'T', verification_status: 'verified', rule_count: 2,
+        evidence_events: [{ created_at: '2026-12-01 10:00:00', verification_subject: 'document_identity', result: 'confirmed', evidence_locator: 'File cmo25.pdf', evidence_sha256: sha, rationale: 'Fingerprint of the local copy reported by the user; pointer only, not a stored document; institutional adoption not assessed' }] } } : fetchBefore(api, args);
+    el('complianceDialogBody').fire('click', { target: { closest: sel => (sel === '[data-source-id]' ? { dataset: { sourceId: '4' } } : null) } });
+    await flush();
+    const sourceBody = el('complianceDialogBody').innerHTML;
+    assert.match(sourceBody, /<p class="compliance-evidence-card__why">Unique code of the exact file reviewed\. The file itself is not stored here\.<\/p>/);
+    assert.doesNotMatch(sourceBody, /Fingerprint of the local copy/);
+    assert.match(sourceBody, /File fingerprint \(SHA-256\)<\/span><code title="a{12}b{44}c{8}">a{12}…c{8}<\/code><button type="button" class="compliance-copy" data-copy="a{12}b{44}c{8}"/);
+    assert.match(sourceBody, /Rules using it<\/dt><dd>2<\/dd>/);
+    ui.fetchJson = fetchBefore;
     console.log('compliance-validator-ui: all checks passed');
 })().catch(error => { console.error(error); process.exit(1); });

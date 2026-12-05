@@ -95,11 +95,11 @@ class CurriculumExportRepository
         $stmt=RepositoryQuery::execute($this->db,
             'SELECT o.id outcome_id,o.outcome_code,o.outcome_text,o.source_order,o.document_code,o.document_title,
                     o.issuing_authority,o.source_section,o.printed_page,o.pdf_page_index,o.source_sha256,
-                    c.assessment_state,c.rationale coverage_rationale,m.mapping_id,m.mapping_rationale,m.mapping_origin,
+                    c.assessment_state,c.rationale coverage_rationale,m.mapping_id,m.mapping_rationale,m.mapping_level,m.mapping_origin,
                     m.inherited_from_mapping_id,m.placement_id,m.subject_code,m.subject_title,m.year_level,m.semester
              FROM curriculum_outcome_catalog o
              LEFT JOIN curriculum_version_outcome_coverage c ON c.curriculum_version_id=? AND c.outcome_id=o.id
-             LEFT JOIN (SELECT x.id mapping_id,x.outcome_id,x.rationale mapping_rationale,x.mapping_origin,
+             LEFT JOIN (SELECT x.id mapping_id,x.outcome_id,x.rationale mapping_rationale,x.level mapping_level,x.mapping_origin,
                         x.inherited_from_mapping_id,p.id placement_id,COALESCE(ref_snap.subject_code_snapshot,s.subject_code) subject_code,
                         COALESCE(ref_snap.subject_title_snapshot,s.subject_title) subject_title,p.year_level,p.semester
                         FROM curriculum_version_subject_outcomes x
@@ -116,12 +116,24 @@ class CurriculumExportRepository
             if($row['mapping_id']!==null)$result[$id]['mappings'][]=[
                 'id'=>(int)$row['mapping_id'],'placement_id'=>(int)$row['placement_id'],'subject_code'=>$row['subject_code'],
                 'subject_title'=>$row['subject_title'],'year_level'=>$row['year_level'],'semester'=>$row['semester'],
-                'rationale'=>$row['mapping_rationale'],'mapping_origin'=>$row['mapping_origin'],
+                'rationale'=>$row['mapping_rationale'],'level'=>$row['mapping_level'],'mapping_origin'=>$row['mapping_origin'],
                 'inherited_from_mapping_id'=>$row['inherited_from_mapping_id']===null?null:(int)$row['inherited_from_mapping_id']];
         }
         foreach($result as &$outcome){$count=count($outcome['mappings']);$outcome['mapping_count']=$count;
             $outcome['coverage_status']=OutcomeCoverageStatus::of($outcome['assessment_state'],$count);}
         unset($outcome);return array_values($result);
+    }
+
+    /** Review history of a version, oldest first: who submitted and who decided (the document's signature block). */
+    public function reviewEvents(int $versionId): array
+    {
+        $stmt = RepositoryQuery::execute($this->db,
+            "SELECT e.action, e.created_at, TRIM(CONCAT(u.first_name, ' ', u.last_name)) AS actor_name
+             FROM curriculum_version_review_events e JOIN users u ON u.id = e.actor_user_id
+             WHERE e.curriculum_version_id = ? ORDER BY e.id", 'i', [$versionId]);
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $rows;
     }
 
     /** Placement-scoped CLO, alignment and planning records; no attainment fields exist. */

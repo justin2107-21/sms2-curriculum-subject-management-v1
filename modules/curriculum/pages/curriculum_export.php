@@ -65,14 +65,23 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <button type="button" class="record-autocomplete-clear" data-autocomplete-clear aria-label="Clear curriculum version" hidden><i class="fa-solid fa-xmark" aria-hidden="true"></i></button><div class="record-autocomplete-options" id="exportVersionOptions" role="listbox" aria-label="Version suggestions" hidden></div>
       </div></label>
     </section>
+    </div>
     <div class="export-actions">
-        <div class="csms-filter-row export-toolbar">
-          <select class="csms-select" id="exportYear" aria-label="Year level" disabled><option value="">All year levels</option></select>
-          <select class="csms-select" id="exportSemester" aria-label="Semester or term" disabled><option value="">All semesters / terms</option></select>
-          <button type="button" class="primary-action-button" id="downloadCurriculumCsv" disabled><i class="fa-solid fa-file-csv" aria-hidden="true"></i> Download CSV</button>
-          <button type="button" class="primary-action-button" id="downloadCurriculumPdf" disabled><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Download PDF</button>
-          <button type="button" class="button-muted" id="printCurriculumExport" disabled><i class="fa-solid fa-print" aria-hidden="true"></i> Print</button>
-          <p class="export-protect-row"><label><input type="checkbox" id="exportProtect"/> Protect with password</label> <span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About password protection" aria-describedby="exportProtectInfoTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="exportProtectInfoTip">Applies to Download CSV and Download PDF: you get a ZIP encrypted with AES-256 that contains the file. Open it with 7-Zip, WinRAR or WinZip. As far as we know, Windows File Explorer cannot open AES-encrypted ZIPs, so 7-Zip is the safe choice. The password is used once and is not stored: if it is lost the file cannot be opened and the export must be generated again. Use at least <?= (int)CurriculumExportService::MIN_EXPORT_PASSWORD ?> characters. Print is not affected.</span></span></p>
+        <div class="export-toolbar">
+          <div class="csms-filter-row export-toolbar__filters">
+            <select class="csms-select" id="exportYear" aria-label="Year level" disabled><option value="">All year levels</option></select>
+            <select class="csms-select" id="exportSemester" aria-label="Semester or term" disabled><option value="">All semesters / terms</option></select>
+          </div>
+          <div class="export-toolbar__buttons">
+            <button type="button" class="primary-action-button" id="downloadCurriculumCsv" disabled><i class="fa-solid fa-file-csv" aria-hidden="true"></i> Download CSV</button>
+            <button type="button" class="primary-action-button" id="downloadCurriculumPdf" disabled><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Download PDF</button>
+            <button type="button" class="button-muted" id="printCurriculumExport" title="To hide the browser's date and web address, untick 'Headers and footers' in the print dialog." disabled><i class="fa-solid fa-print" aria-hidden="true"></i> Print</button>
+          </div>
+        </div>
+        <div class="export-options">
+          <label class="export-option"><input type="checkbox" id="exportIncludeOutcomeMap"/> Include outcome map</label>
+          <label class="export-option"><input type="checkbox" id="exportIncludeClos"/> Include course outcomes</label>
+          <p class="export-protect-row"><label class="export-option"><input type="checkbox" id="exportProtect"/> Protect with password</label> <span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About password protection" aria-describedby="exportProtectInfoTip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="exportProtectInfoTip">Applies to Download CSV and Download PDF: you get a ZIP encrypted with AES-256 that contains the file. Open it with 7-Zip, WinRAR or WinZip. As far as we know, Windows File Explorer cannot open AES-encrypted ZIPs, so 7-Zip is the safe choice. The password is used once and is not stored: if it is lost the file cannot be opened and the export must be generated again. Use at least <?= (int)CurriculumExportService::MIN_EXPORT_PASSWORD ?> characters. Print is not affected.</span></span></p>
         </div>
         <div class="export-protect">
           <div class="export-protect-fields" id="exportProtectFields" hidden>
@@ -84,17 +93,11 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <p class="export-error" id="exportPasswordError" role="alert" hidden></p>
         <p class="export-action-status" id="exportActionStatus" role="status" aria-live="polite"></p>
     </div>
-    </div>
     <section class="mapping-workspace-panel csms-panel csms-follows-ctx" aria-label="Curriculum export">
       <div class="csms-empty" id="exportEmpty" role="status"><i class="fa-solid fa-bullseye" aria-hidden="true"></i><strong>No curriculum version selected</strong><span>Use the context bar above to pick a curriculum version.</span></div>
       <div id="exportPanel" hidden>
-        <div class="export-preview">
-          <div class="export-preview-head">
-            <div class="export-preview-head__main"><h2 id="exportPreviewTitle">Curriculum Structure</h2><p id="exportPreviewSummary" class="export-preview-summary" role="status"></p></div>
-            <div class="export-preview-head__scope"><span id="exportPreviewScope"></span> <span class="csms-chip" id="exportPreviewStatus" hidden></span></div>
-          </div>
-          <div id="curriculumExportPreview" class="export-report-host"></div>
-        </div>
+        <!-- The paper preview is the document template itself (the same HTML that Print prints; the PDF draws the same sections). -->
+        <div id="curriculumExportPreview" class="export-canvas" role="region" aria-label="Document preview"></div>
       </div>
     </section>
     </section>

@@ -161,7 +161,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
 <div class="curriculum-modal mapping-details-modal csms-usage-dialog compliance-modal" id="complianceDialog" hidden>
   <div class="modal-backdrop" id="complianceBackdrop"></div>
   <section class="modal-dialog modal-dialog-scroll compliance-dialog" role="dialog" aria-modal="true" aria-labelledby="complianceDialogTitle" aria-describedby="complianceDialogContext">
-    <div class="modal-header"><div><p class="modal-kicker" id="complianceDialogKicker"></p><h2 id="complianceDialogTitle">Details</h2><p class="modal-context" id="complianceDialogContext"></p></div><button type="button" class="modal-close-button" id="complianceDialogX" aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+    <div class="modal-header"><div><p class="modal-kicker" id="complianceDialogKicker"></p><div class="compliance-title-row"><h2 id="complianceDialogTitle">Details</h2><span class="compliance-title-info" id="complianceDialogInfo" hidden></span><span class="compliance-title-badge" id="complianceDialogBadge" hidden></span></div><p class="modal-context" id="complianceDialogContext"></p></div><button type="button" class="modal-close-button" id="complianceDialogX" aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
     <form id="complianceForm" class="compliance-dialog__form" novalidate>
       <div class="modal-body" id="complianceDialogBody"></div>
       <div class="modal-footer" id="complianceDialogFooter"></div>
@@ -172,7 +172,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
 <div class="curriculum-modal mapping-details-modal csms-usage-dialog compliance-modal" id="ruleCheckDialog" hidden>
   <div class="modal-backdrop" data-modal-close></div>
   <section class="modal-dialog modal-dialog-scroll compliance-dialog" role="dialog" aria-modal="true" aria-labelledby="ruleCheckTitle" aria-describedby="ruleCheckSource">
-    <div class="modal-header"><div><p class="modal-kicker">Rule check</p><h2 id="ruleCheckTitle">Rule</h2><p class="modal-context" id="ruleCheckSource"></p></div><button type="button" class="modal-close-button" data-modal-close aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+    <div class="modal-header"><div><p class="modal-kicker">Rule check</p><div class="compliance-title-row"><h2 id="ruleCheckTitle">Rule</h2><span class="compliance-title-badge" id="ruleCheckBadge"></span></div><p class="modal-context" id="ruleCheckSource"></p></div><button type="button" class="modal-close-button" data-modal-close aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
     <div class="modal-body" id="ruleCheckBody"></div>
     <div class="modal-footer"><button type="button" class="button-muted" data-modal-close>Close</button></div>
   </section>

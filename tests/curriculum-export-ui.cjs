@@ -11,7 +11,7 @@ const make = (id, extra = {}) => {
 };
 const els = {};
 for (const id of ['curriculumExportWorkspace', 'exportProgram', 'exportCurriculum', 'exportVersion', 'exportProgramSearch', 'exportCurriculumSearch', 'exportVersionSearch', 'exportProgramOptions', 'exportCurriculumOptions', 'exportVersionOptions',
-    'downloadCurriculumCsv', 'downloadCurriculumPdf', 'printCurriculumExport', 'curriculumExportPreview', 'exportActionStatus', 'exportYear', 'exportSemester', 'exportEmpty', 'exportPanel', 'exportPreviewSummary', 'exportPreviewTitle', 'exportPreviewScope', 'exportPreviewStatus',
+    'downloadCurriculumCsv', 'downloadCurriculumPdf', 'printCurriculumExport', 'curriculumExportPreview', 'exportActionStatus', 'exportYear', 'exportSemester', 'exportEmpty', 'exportPanel', 'exportIncludeOutcomeMap', 'exportIncludeClos',
     'exportProtect', 'exportProtectFields', 'exportPassword', 'exportPasswordConfirm', 'exportPasswordError']) els[id] = make(id);
 els.curriculumExportWorkspace.dataset = { exportApi: '/api' };
 for (const id of ['exportProgram', 'exportCurriculum', 'exportVersion']) els[id].value = '1';
@@ -30,11 +30,17 @@ vm.runInContext(source, ctx);
 const reply = (ok, type, body = 'x', message) => ({ ok, headers: { get: h => /type/i.test(h) ? type : 'attachment; filename="a.zip"' }, blob: async () => ({ size: body.length }), json: async () => ({ message }) });
 (async () => {
     // Make the page "ready": a loaded dataset is set by the preview fetch.
-    ui.fetchJson = async (api, args) => args.action === 'preview' ? { summary: { total_subjects: 2, total_units: 6 }, context: { curriculum_name: 'C', version_label: 'V', curriculum_code: 'c', program_name: 'p' }, scope: { label: 'All' }, years: [], generated_at: 'now', disclaimer: 'd' } : { year_levels: [], semesters: [] };
+    const previews = [];
+    ui.fetchJson = async (api, args) => { if (args.action !== 'preview') return { year_levels: [], semesters: [] }; previews.push(args); return { summary: { total_subjects: 2, total_units: 6 }, context: {}, scope: { label: 'All' }, years: [], document_html: '<article class="export-sheet">DOC ' + args.include_outcome_map + args.include_course_outcomes + '</article>' }; };
     await els.exportYear.fire('change'); await new Promise(r => setTimeout(r, 20));
     check(els.downloadCurriculumCsv.disabled === false, 'buttons enabled once a preview is loaded');
     check(els.exportProtectFields.hidden === true, 'password fields hidden on load');
-    check(els.exportPreviewScope.textContent === 'All' && els.exportPreviewStatus.hidden === true, 'preview header shows scope; no status chip when the version has no status');
+    check(els.curriculumExportPreview.innerHTML === '<article class="export-sheet">DOC 00</article>', 'the preview is the server-rendered document template (no summary card); optional sections off by default');
+    check(previews.at(-1).include_outcome_map === '0' && previews.at(-1).include_course_outcomes === '0', 'preview request: outcome map and course outcomes off by default');
+    els.exportIncludeOutcomeMap.checked = true; await els.exportIncludeOutcomeMap.fire('change'); await new Promise(r => setTimeout(r, 20));
+    check(previews.at(-1).include_outcome_map === '1' && els.curriculumExportPreview.innerHTML.includes('DOC 10'), 'ticking Include outcome map refreshes the preview with it');
+    els.exportIncludeClos.checked = true; await els.exportIncludeClos.fire('change'); await new Promise(r => setTimeout(r, 20));
+    check(previews.at(-1).include_course_outcomes === '1' && els.curriculumExportPreview.innerHTML.includes('DOC 11'), 'ticking Include course outcomes refreshes the preview with it');
     // Checkbox shows / hides and clears the fields
     els.exportProtect.checked = true; await els.exportProtect.fire('change');
     check(els.exportProtectFields.hidden === false, 'ticking shows the password fields');
@@ -54,6 +60,7 @@ const reply = (ok, type, body = 'x', message) => ({ ok, headers: { get: h => /ty
         els.exportPassword.value = 'Valid-password-1'; els.exportPasswordConfirm.value = 'Valid-password-1'; nextResponse = reply(true, 'application/zip'); const before = downloads;
         await els[button].fire('click');
         check(downloads === before + 1 && lastForm.m.get('action') === action && lastForm.m.get('protect') === '1' && lastForm.m.get('export_password') === 'Valid-password-1', button + ': ticked + valid password downloads the ZIP');
+        check(lastForm.m.get('include_outcome_map') === '1' && lastForm.m.get('include_course_outcomes') === '1', button + ': the same section options go with the download');
         check(els.exportPassword.value === '' && els.exportPasswordConfirm.value === '' && els.exportPasswordError.hidden === true && !els.exportActionStatus.textContent.includes('Valid-password'), button + ': fields and error cleared after download');
         check(els.exportActionStatus.textContent.includes('downloaded'), 'status shows the result (fades later)');
     }

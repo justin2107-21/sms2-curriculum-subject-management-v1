@@ -21,6 +21,9 @@
     const semesterSelect = document.getElementById('exportSemester');
     const emptyBox = document.getElementById('exportEmpty');
     const panelBox = document.getElementById('exportPanel');
+    // Optional document sections, off by default; the same choice applies to the preview, the PDF and Print (the CSV ignores them).
+    const includeOutcomeMap = document.getElementById('exportIncludeOutcomeMap');
+    const includeClos = document.getElementById('exportIncludeClos');
     // Same pattern as Offering History: an empty state until a version is chosen, then the panel.
     function showPanel(visible) { emptyBox.hidden = visible; panelBox.hidden = !visible; }
     let dataset = null;
@@ -33,7 +36,9 @@
             curriculum_id: values[1].value,
             curriculum_version_id: values[2].value,
             year_level: yearSelect.value,
-            semester: semesterSelect.value
+            semester: semesterSelect.value,
+            include_outcome_map: includeOutcomeMap.checked ? '1' : '0',
+            include_course_outcomes: includeClos.checked ? '1' : '0'
         };
     }
 
@@ -45,20 +50,8 @@
         printButton.disabled = !hasSubjects;
     }
 
-    function escape(value) {
-        return value === null || value === undefined || value === '' ? '&mdash;' : ui.escapeHtml(String(value));
-    }
-
-    function displayUnits(value) {
-        const number = Number(value);
-        return Number.isFinite(number) ? ui.escapeHtml(number.toFixed(2).replace(/\.00$/, '')) : '&mdash;';
-    }
-
     function clearPreview(message) {
         dataset = null;
-        document.getElementById('exportPreviewSummary').textContent = '';
-        document.getElementById('exportPreviewScope').textContent = '';
-        document.getElementById('exportPreviewStatus').hidden = true;
         preview.innerHTML = '<div class="csms-empty" role="status"><i class="fa-solid fa-spinner" aria-hidden="true"></i><strong>' + ui.escapeHtml(message) + '</strong></div>';
     }
 
@@ -98,37 +91,13 @@
         }
     }
 
+    // The server renders the document template (the same HTML Print prints; the PDF draws the same sections).
     function renderReport(data) {
-        const context = data.context;
-        const count = Number(data.summary.total_subjects || 0);
-        document.getElementById('exportPreviewTitle').textContent = context.curriculum_name;
-        document.getElementById('exportPreviewSummary').textContent = context.version_label + ' · ' + count + (count === 1 ? ' subject' : ' subjects') + ' · ' + displayUnits(data.summary.total_units).replace(/&mdash;/g, '0') + ' units';
-        document.getElementById('exportPreviewScope').textContent = data.scope.label;
-        const statusChip = document.getElementById('exportPreviewStatus');
-        const versionStatus = String(context.version_status || '');
-        statusChip.hidden = !versionStatus;
-        statusChip.textContent = versionStatus.replace(/_/g, ' ');
-        statusChip.className = 'csms-chip csms-chip--' + versionStatus;
-        const graduateOutcomes = Array.isArray(data.graduate_outcomes) ? data.graduate_outcomes : [];
-        const outcomeMarkup = graduateOutcomes.length ? '<section class="export-outcomes"><h2>CHED BSIT Graduate Outcome Mapping</h2><p>CHED Memorandum Order No. 25, series of 2015 · Section 6.3. Institutional adoption/approval not verified. Curriculum mapping does not establish student outcome attainment, regulatory compliance, or institutional approval.</p>' + graduateOutcomes.map(outcome => '<article><h3>' + escape(outcome.outcome_code) + ' · ' + escape(outcome.coverage_status.replace('_',' ')) + '</h3><p>' + escape(outcome.outcome_text) + '</p><small>' + escape(outcome.document_code + ' · ' + outcome.document_title + ' · ' + outcome.source_section + ' · printed p. ' + outcome.printed_page + ' / PDF p. ' + outcome.pdf_page_index + ' · SHA-256 ' + outcome.source_sha256) + '</small><ul>' + outcome.mappings.map(mapping => '<li><strong>' + escape(mapping.subject_code + ' · ' + mapping.subject_title) + '</strong> — ' + escape(mapping.rationale) + '</li>').join('') + (outcome.mappings.length ? '' : '<li>No subject links recorded.</li>') + '</ul></article>').join('') + '</section>' : '';
-        const clos = Array.isArray(data.course_learning_outcomes) ? data.course_learning_outcomes : [];
-        const cloMarkup = clos.length ? '<section class="export-outcomes"><h2>Course Learning Outcomes &amp; Planned Assessment</h2><p>These are placement-scoped user-authored planning records. They do not establish student attainment, regulatory compliance, or institutional approval.</p>' + clos.map(clo => '<article><h3>' + escape(clo.subject_code + ' · ' + clo.subject_title + ' · ' + clo.clo_code) + (clo.origin === 'inherited' ? ' · Inherited' : '') + '</h3><p>' + escape(clo.clo_statement) + '</p><small>' + escape(clo.record_state + ' · ' + clo.review_state + ' · sequence ' + clo.sequence_order) + '</small><h4>Graduate outcome alignment</h4>' + (clo.alignments.length ? '<ul>' + clo.alignments.map(a => '<li>' + escape(a.outcome_code + ' · ' + a.rationale + ' · ' + a.record_state + ' · ' + a.review_state) + '</li>').join('') + '</ul>' : '<p>No alignment recorded.</p>') + '<h4>Planned assessment</h4>' + (clo.assessment_plans.length ? clo.assessment_plans.map(p => '<p>' + escape([p.assessment_method,p.planned_task,p.evidence_description,p.performance_indicator,p.rubric_or_standard,p.record_state,p.review_state].filter(Boolean).join(' · ')) + '</p>').join('') : '<p>No assessment plan recorded.</p>') + '</article>').join('') + '</section>' : '';
-        if (!count) {
-            preview.innerHTML = '<div class="csms-empty" role="status"><i class="fa-solid fa-filter" aria-hidden="true"></i><strong>No subjects in this scope</strong><span>No mapped subjects were found for the selected export scope.</span></div>' + outcomeMarkup + cloMarkup + '<p>' + escape(data.disclaimer) + '</p>';
+        if (!Number(data.summary.total_subjects || 0)) {
+            preview.innerHTML = '<div class="csms-empty" role="status"><i class="fa-solid fa-filter" aria-hidden="true"></i><strong>No subjects in this scope</strong><span>No mapped subjects were found for the selected export scope.</span></div>';
             return;
         }
-
-        const yearMarkup = data.years.map(function (year) {
-            const semesterMarkup = year.semesters.map(function (semester) {
-                const rows = semester.subjects.map(function (subject) {
-                    return '<tr><td><strong class="csms-code-cell">' + escape(subject.subject_code) + '</strong></td><td>' + escape(subject.subject_title) + '</td><td class="number-cell">' + displayUnits(subject.units) + '</td><td>' + escape(subject.placement_type) + '</td></tr>';
-                }).join('');
-                return '<section class="export-semester"><h4>' + escape(semester.semester) + '</h4><div class="export-table-scroll"><table class="export-report-table"><thead><tr><th>Subject Code</th><th>Subject Title</th><th>Units</th><th>Type / Placement</th></tr></thead><tbody>' + rows + '</tbody></table></div><p class="export-subtotal">Semester Units: <strong>' + displayUnits(semester.total_units) + '</strong></p></section>';
-            }).join('');
-            return '<section class="export-year"><h3>' + escape(year.year_level) + '</h3>' + semesterMarkup + '<p class="export-year-total">Year Total Units: <strong>' + displayUnits(year.total_units) + '</strong></p></section>';
-        }).join('');
-
-        preview.innerHTML = '<article class="export-report"><header class="export-document-header"><p>' + escape(context.program_name).toUpperCase() + '</p><h2>Curriculum Structure</h2><div>' + escape(context.curriculum_code) + ' · ' + escape(context.version_label) + '</div><h3>' + escape(context.curriculum_name) + '</h3><p class="export-print-summary">Export scope: ' + escape(data.scope.label) + '</p></header>' + yearMarkup + outcomeMarkup + cloMarkup + '<footer class="export-document-footer"><strong>Total Subjects: ' + count + '</strong><strong>Total Units: ' + displayUnits(data.summary.total_units) + '</strong><p>' + escape(data.disclaimer) + '</p><small>Generated from CSMS · ' + escape(data.generated_at) + '</small></footer></article>';
+        preview.innerHTML = data.document_html || '';
     }
 
     async function generatePreview() {
@@ -306,9 +275,6 @@
                 showPanel(true);
                 dataset = null;
                 setActionsEnabled(false);
-                document.getElementById('exportPreviewSummary').textContent = '';
-                document.getElementById('exportPreviewScope').textContent = '';
-                document.getElementById('exportPreviewStatus').hidden = true;
                 window.CSMSContextLoading?.contentLoaded(id);
                 preview.innerHTML = '<div class="csms-reference-empty" role="status" id="exportReferenceNotice"><i class="fa-solid fa-ban" aria-hidden="true"></i><br/><strong>Not available for the CHED reference sample</strong><br/><span>The reference is read-only and is never exported. No file or snapshot is created for it.</span></div>';
             } else if (index === 2 && action === 'select') { showPanel(true); loadScopeOptions(true); } else showPanel(false);
@@ -320,6 +286,8 @@
         loadScopeOptions(false);
     });
     semesterSelect.addEventListener('change', generatePreview);
+    includeOutcomeMap.addEventListener('change', generatePreview);
+    includeClos.addEventListener('change', generatePreview);
     csvButton.addEventListener('click', () => download('csv'));
     pdfButton.addEventListener('click', () => download('pdf'));
     printButton.addEventListener('click', printCurrent);

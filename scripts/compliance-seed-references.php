@@ -48,7 +48,7 @@ $database = (string)($conn->query('SELECT DATABASE() AS d')->fetch_assoc()['d'] 
 if ($database === '') $fail('No database selected.');
 echo "Database: $database\n";
 
-const EVIDENCE_NOTE = 'Fingerprint of the local copy reported by the user; pointer only, not a stored document; institutional adoption not assessed';
+const EVIDENCE_NOTE = 'Unique code of the exact file reviewed. The file itself is not stored here.';
 $REPORTED = 'SHA-256 as reported by the user on 2026-11-03';
 
 // [code, title, type, issuing body, effective date or null, file name, sha256]

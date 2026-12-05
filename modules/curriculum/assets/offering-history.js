@@ -299,7 +299,7 @@
     FILTERS.forEach(id => $(id).addEventListener('change', () => { const mine = rowsTicket; renderRows(() => mine === rowsTicket).catch(e => ui.showToast(e.message, 'error')); }));
 
     // ---- Tooltips inside the dialog: the dialog scrolls (overflow clips an absolutely placed tip), so a tip is placed with fixed positioning
-    // inside the visible part of the dialog, whichever side has room. Shown by the shared CSS on hover and keyboard focus; we only place it.
+    // inside the visible part of the dialog, whichever side has room. Opened by the shared controller (CurriculumUI.infoTips); we only place it.
     // The "Last offered" (i) in a table header uses the same placement inside the window (the semester cards clip overflow).
     function placeTip(info, box = $('historyDetailsModal').querySelector('.modal-dialog')) {
         const tip = info.querySelector('.csms-info__tip'), button = info.querySelector('.csms-info__btn');
@@ -317,8 +317,8 @@
     const dialog = $('historyDialog');
     ['mouseover', 'focusin'].forEach(type => dialog.addEventListener(type, e => { const info = e.target.closest?.('.csms-info'); if (info) placeTip(info); }));
     ['mouseover', 'focusin'].forEach(type => renderGroups.addEventListener(type, e => { const info = e.target.closest?.('.csms-info'); if (info) placeTip(info, null); }));
-    window.addEventListener('scroll', () => { const open = renderGroups.querySelector('.csms-info:hover, .csms-info:focus-within'); if (open) placeTip(open, null); }, true);
-    dialog.addEventListener('scroll', () => { const open = document.querySelector('#historyDetailsModal .csms-info:hover, #historyDetailsModal .csms-info:focus-within'); if (open) placeTip(open); }, true);
+    window.addEventListener('scroll', () => { const open = renderGroups.querySelector('.csms-info.is-open'); if (open) placeTip(open, null); }, true);
+    dialog.addEventListener('scroll', () => { const open = document.querySelector('#historyDetailsModal .csms-info.is-open'); if (open) placeTip(open); }, true);
     Object.keys(sections).forEach(key => {
         $('history' + key + 'Search').addEventListener('input', e => { sections[key].query = e.target.value.trim().toLowerCase(); drawSection(key); });
         $('history' + key + 'More').addEventListener('click', () => showAll(key));

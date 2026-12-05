@@ -219,8 +219,11 @@ class ComplianceReferenceRepository
     {
         return 'SELECT references_table.*, YEAR(references_table.effective_date) AS reference_year, (' . ComplianceDemo::referenceIsDemo('references_table') . ') AS is_demo,
                        creator.username AS creator_username,
-                       (SELECT COUNT(*) FROM compliance_rules AS linked_rules
-                        WHERE linked_rules.compliance_reference_id = references_table.id) AS rule_count,
+                       -- Rules using it: custom rules and library rules (the CMO rules are library rules).
+                       ((SELECT COUNT(*) FROM compliance_rules AS linked_rules
+                         WHERE linked_rules.compliance_reference_id = references_table.id)
+                        + (SELECT COUNT(*) FROM compliance_library_rules AS linked_library
+                           WHERE linked_library.compliance_reference_id = references_table.id)) AS rule_count,
                        (SELECT CASE WHEN e.reference_code_snapshot <=> references_table.reference_code
                                           AND e.title_snapshot <=> references_table.title
                                           AND e.source_kind_snapshot <=> references_table.source_kind

@@ -192,13 +192,22 @@
             )).filter(function (item) { return !item.hidden; });
         }
 
+        function dialogContainer() {
+            return element.querySelector('[role="dialog"], [role="alertdialog"]') || element.querySelector('.modal-dialog') || element;
+        }
+
         function open() {
             previousFocus = document.activeElement;
             element.hidden = false;
             element.setAttribute('aria-hidden', 'false');
             document.body.classList.add('curriculum-modal-open');
+            // Initial focus goes to the dialog container (tabindex="-1"), never to its first control: a first ⓘ would open its
+            // tooltip. A caller that already moved focus into the dialog (a form field, a confirm button) keeps it.
             requestAnimationFrame(function () {
-                focusableElements()[0]?.focus();
+                if (element.contains(document.activeElement)) return;
+                const target = dialogContainer();
+                if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+                target.focus({ preventScroll: true });
             });
         }
 
@@ -228,7 +237,7 @@
             if (!focusable.length) return;
             const first = focusable[0];
             const last = focusable[focusable.length - 1];
-            if (event.shiftKey && document.activeElement === first) {
+            if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogContainer())) {
                 event.preventDefault();
                 last.focus();
             } else if (!event.shiftKey && document.activeElement === last) {
@@ -822,7 +831,61 @@
         }
     };
 
+    // ⓘ tooltips (.csms-info): one shared controller. Opens on mouseenter, and on focus only when the focus came from the keyboard
+    // (so a dialog's initial focus or a click never opens one). Hover never closes an open tip; it closes on mouseleave after a
+    // short delay (moving onto the tip keeps it open), on blur and on Escape. The open tip carries .is-open (csms-components.css).
+    const infoTips = (function () {
+        const CLOSE_DELAY = 150;
+        let open = null, timer = 0, keyboard = false;
+        const on = (type, fn, capture) => { if (typeof document.addEventListener === 'function') document.addEventListener(type, fn, capture); };
+        on('keydown', function (event) { if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) keyboard = true; }, true);
+        on('pointerdown', function () { keyboard = false; }, true);
+        const infoOf = node => node && node.closest ? node.closest('.csms-info') : null;
+        function cancel() { clearTimeout(timer); timer = 0; }
+        function show(info) {
+            cancel();
+            if (open && open !== info) open.classList.remove('is-open');
+            open = info;
+            info.classList.add('is-open');
+            info.querySelector('.csms-info__btn')?.setAttribute('aria-expanded', 'true');
+        }
+        function hide() {
+            cancel();
+            if (!open) return;
+            open.classList.remove('is-open');
+            open.querySelector('.csms-info__btn')?.setAttribute('aria-expanded', 'false');
+            open = null;
+        }
+        const fromKeyboard = node => { try { return keyboard && node.matches(':focus-visible'); } catch (error) { return keyboard; } };
+        on('mouseover', function (event) {
+            const info = infoOf(event.target);
+            if (!info) return;
+            if (info === open) { cancel(); return; }
+            if (!info.contains(event.relatedTarget)) show(info);
+        });
+        on('mouseout', function (event) {
+            const info = infoOf(event.target);
+            if (!info || info !== open || info.contains(event.relatedTarget)) return;
+            cancel();
+            timer = setTimeout(function () { if (open === info && !(info.contains(document.activeElement) && fromKeyboard(document.activeElement))) hide(); }, CLOSE_DELAY);
+        });
+        on('focusin', function (event) {
+            const info = infoOf(event.target);
+            if (info && fromKeyboard(event.target)) show(info);
+        });
+        on('focusout', function (event) {
+            const info = infoOf(event.target);
+            if (info && info === open && !info.contains(event.relatedTarget)) hide();
+        });
+        // Escape closes an open tip first; a dialog under it stays open.
+        on('keydown', function (event) {
+            if (event.key === 'Escape' && open) { event.stopPropagation?.(); event.preventDefault?.(); hide(); }
+        }, true);
+        return { show, hide, isOpen: () => open };
+    }());
+
     window.CurriculumUI = {
+        infoTips,
         sources,
         normalizeSearch, searchRank, searchRecords, statusLabel,
         escapeHtml,

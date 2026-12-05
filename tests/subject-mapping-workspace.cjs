@@ -150,7 +150,7 @@ class FormDataMock extends Map {
 let popstateHandler = null;
 const context = { window: { CurriculumUI: ui, location: new URL('http://localhost/?program_id=1&curriculum_id=2&version_id=3'), innerWidth: 1440, innerHeight: 900, addEventListener(type, fn) { if (type === 'popstate') popstateHandler = fn; }, history: {pushState(_a,_b,url) { context.window.location = new URL(url); }} },
     document: { getElementById: el, createElement: () => Object.assign(new Element('option'), { offsetWidth: 320, offsetHeight: 60 }),
-        body: { appended: [], appendChild(node) { this.appended.push(node); } }, keyHandlers: [], addEventListener(type, fn) { if (type === 'keydown') this.keyHandlers.push(fn); } },
+        body: { appended: [], appendChild(node) { this.appended.push(node); } }, keyHandlers: [], pointerHandlers: [], addEventListener(type, fn) { if (type === 'keydown') this.keyHandlers.push(fn); if (type === 'pointerdown') this.pointerHandlers.push(fn); } },
     Option: class { constructor(text, value) { this.text = text; this.value = value; } },
     URL, URLSearchParams, FormData: FormDataMock, setTimeout, clearTimeout, console };
 vm.runInNewContext(fs.readFileSync('modules/curriculum/assets/subject-mapping-data.js', 'utf8'), context);
@@ -204,8 +204,15 @@ const terms = () => [...el('mappingMap').innerHTML.matchAll(/<tr class="map-tabl
         assert.equal(tipNode().style.left, '1110px', 'flips to the left of the trigger near the right edge'); assert.equal(tipNode().style.top, '236px');
         context.document.keyHandlers.forEach(fn => fn({ key: 'Escape' }));
         assert.equal(tipNode().hidden, true, 'Escape closes'); assert.equal(tipNode().textContent, '', 'a closed tooltip describes nothing');
-        root.handlers.focusin({ target: trigger }); assert.equal(tipNode().hidden, false, 'opens on keyboard focus');
-        root.handlers.mouseout({ target: trigger, relatedTarget: null }); assert.equal(tipNode().hidden, true, 'mouse-out closes');
+        root.handlers.focusin({ target: trigger }); assert.equal(tipNode().hidden, false, 'opens on keyboard focus (the last input was a key)');
+        root.handlers.mouseover({ target: trigger }); assert.equal(tipNode().hidden, false, 'hovering an open tooltip never closes it');
+        root.handlers.mouseout({ target: trigger, relatedTarget: null }); assert.equal(tipNode().hidden, false, 'mouse-out closes after a short delay, not at once');
+        root.handlers.mouseover({ target: trigger }); await new Promise(resolve => setTimeout(resolve, 200)); assert.equal(tipNode().hidden, false, 'coming back within the delay keeps it open');
+        root.handlers.mouseout({ target: trigger, relatedTarget: null }); await new Promise(resolve => setTimeout(resolve, 200)); assert.equal(tipNode().hidden, true, 'mouse-out closes');
+        // Focus that follows a pointer press (a click, a dialog's initial focus) never opens it.
+        context.document.pointerHandlers.forEach(fn => fn({}));
+        root.handlers.focusin({ target: trigger }); assert.equal(tipNode().hidden, true, 'pointer focus does not open the tooltip');
+        root.handlers.focusout({ target: trigger });
         assert.equal(context.document.body.appended.filter(node => node.id === 'outcomeTip').length, 1, 'one tooltip element');
     }
     assert.ok(el('mappingMap').innerHTML.includes('<span class="sr-only">IT01: Apply knowledge'));

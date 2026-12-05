@@ -637,7 +637,8 @@ body .main .module-views a:focus-visible { outline: 3px solid var(--csms-focus, 
 .csms-info__btn:hover, .csms-info__btn:focus-visible { color: var(--csms-navy, #1a3a8c); }
 .csms-info__btn:focus-visible { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: 1px; }
 .csms-info__tip { white-space: normal; text-align: left; position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; width: min(22rem, 80vw); padding: 10px 12px; background: #1f2937; color: #fff; border-radius: 8px; font-size: 13px; font-weight: 400; line-height: 1.45; box-shadow: 0 6px 20px rgba(15, 23, 42, .2); visibility: hidden; opacity: 0; transition: opacity .12s; pointer-events: none; }
-.csms-info:hover .csms-info__tip, .csms-info:focus-within .csms-info__tip { visibility: visible; opacity: 1; }
+/* Opened by the shared controller (curriculum-common.js): mouseenter, or keyboard focus; never by a dialog's initial focus. */
+.csms-info.is-open .csms-info__tip { visibility: visible; opacity: 1; pointer-events: auto; }
 @media (max-width: 600px) { .csms-info { margin-left: auto; } .csms-info__tip { right: 0; } }
 
 /* ---- Shared review component (js/csms-review.js) and row link / action cells. Moved from Subject Mapping. ---- */
@@ -956,8 +957,12 @@ button.avatar[aria-expanded="true"] { background: var(--csms-navy, #1a3a8c); }
 
 /* Shared viewport tooltip (js/csms-viewport-tip.js): fixed to the viewport, above dialogs, wraps at 320 px. Same look as Subject
    Mapping's outcome tooltip. */
-.csms-viewport-tip { position: fixed; z-index: 2300; top: 0; left: 0; box-sizing: border-box; width: max-content; max-width: min(320px, calc(100vw - 16px)); padding: 8px 10px; background: #1f2937; color: #fff; border-radius: 8px; box-shadow: 0 6px 20px rgba(15, 23, 42, .2); font-size: 13px; font-weight: 400; line-height: 1.45; text-align: left; white-space: normal; overflow-wrap: anywhere; pointer-events: none; }
+.csms-viewport-tip { position: fixed; z-index: 2300; top: 0; left: 0; box-sizing: border-box; width: max-content; max-width: min(320px, calc(100vw - 16px)); padding: 8px 10px; background: #1f2937; color: #fff; border-radius: 8px; box-shadow: 0 6px 20px rgba(15, 23, 42, .2); font-size: 13px; font-weight: 400; line-height: 1.45; text-align: left; white-space: normal; overflow-wrap: anywhere; pointer-events: auto; }
 .csms-viewport-tip[hidden] { display: none; }
 
 /* Type in curriculum: Required is .csms-chip--type; Optional is this amber chip (CurriculumUI.typeChip). */
 .csms-chip--optional { background: #fff4df; color: var(--csms-warning, #6b4600); }
+/* Modal header subtitle (source line, context): always wraps onto more lines, never clipped or ellipsed. */
+.curriculum-modal .modal-header > div { min-width: 0; }
+.curriculum-modal .modal-context { display: block; white-space: normal; overflow: visible; text-overflow: clip; -webkit-line-clamp: unset; max-height: none; overflow-wrap: anywhere; }
+.curriculum-modal [role="dialog"][tabindex="-1"]:focus { outline: none; }

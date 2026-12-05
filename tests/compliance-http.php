@@ -260,6 +260,9 @@ try {
     // No double counting, unconfirmed sources, deactivation.
     $db->query("INSERT INTO compliance_rules(compliance_reference_id,rule_name,rule_type,description,numeric_value,academic_program_id,technical_status,created_by) VALUES({$refIds['CMO 25 s.2015']},'Legacy BSIT 146','MIN_TOTAL_UNITS','',146,3,'active',1)");
     ok(count($run($manager, 4)['json']['run']['results']) === 6, 'A legacy custom rule with the same source, program and number is not counted twice');
+    $cmoRules = (int)$db->query("SELECT COUNT(*) FROM compliance_library_rules WHERE compliance_reference_id={$refIds['CMO 25 s.2015']}")->fetch_row()[0];
+    $cmoListed = array_values(array_filter($api($manager, 'reference_list', ['search' => 'CMO 25'])['json']['references'], fn($r) => $r['reference_code'] === 'CMO 25 s.2015'))[0] ?? [];
+    ok($cmoRules > 0 && (int)($cmoListed['rule_count'] ?? -1) === $cmoRules + 1 && (int)$api($manager, 'reference_get', ['id' => $refIds['CMO 25 s.2015']])['json']['reference']['rule_count'] === $cmoRules + 1, 'Sources: "Rules" counts library rules and custom rules (list and detail)');
     $db->query("UPDATE compliance_references SET verification_status='draft' WHERE id={$refIds['CMO 25 s.2015']}");
     ok(count($run($manager, 4)['json']['run']['results']) === 4, 'A library rule whose source is not confirmed is not checked');
     $db->query("UPDATE compliance_references SET verification_status='verified' WHERE id={$refIds['CMO 25 s.2015']}");
@@ -312,7 +315,7 @@ try {
     $built = (new CIMFGlobalContextBuilder($db))->build($profile, 'finding', ['run_id' => (int)$latest4['id'], 'finding_id' => array_column($latest4['results'], null, 'rule_name_snapshot')['BSIT minimum total units (CMO 25 s.2015 Art. V Sec. 8.1)']['id'], 'academic_program_id' => 3, 'curriculum_id' => 3, 'curriculum_version_id' => 4]);
     ok(count($built['facts']['validation']['results']) === 1, 'CIMF: a library finding can be selected by its id');
     $js2 = file_get_contents(__DIR__ . '/../modules/curriculum/assets/compliance-validator.js');
-    ok(str_contains($js2, 'Pending BCP confirmation') && str_contains($js2, 'Page not recorded') && str_contains($js2, 'library_rule_active'), 'JS: pending chip, "Page not recorded", library dialog actions');
+    ok(str_contains($js2, 'Pending BCP confirmation') && str_contains($js2, 'library_rule_active') && str_contains($js2, "'Deactivate rule'") && !preg_match("/\\['(Source status|Source class|How it is used|Status)', /", $js2), 'JS: pending chip, library dialog actions; the rule dialog has no Source status / Source class / How it is used / Status rows');
 
     // ---- Builder verification path for sources, and the retired code ----
     $js = file_get_contents(__DIR__ . '/../modules/curriculum/assets/compliance-validator.js');

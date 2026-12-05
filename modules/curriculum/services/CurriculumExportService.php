@@ -7,6 +7,7 @@ require_once __DIR__ . '/../repositories/CurriculumRepository.php';
 require_once __DIR__ . '/../repositories/CurriculumVersionRepository.php';
 require_once __DIR__ . '/../repositories/CurriculumExportRepository.php';
 require_once __DIR__ . '/../../../shared/audit.php';
+require_once __DIR__ . '/CurriculumDocument.php';
 require_once __DIR__ . '/CurriculumPdfRenderer.php';
 
 class CurriculumExportService
@@ -132,6 +133,7 @@ class CurriculumExportService
         $totalUnitsHundredths = 0;
         $totalSubjects = count($subjects);
         $electiveTypes = [];
+        $electiveGroups = [];   // "BSIT Professional Electives (choose 1)": the CSV's Elective Group column
         foreach ($this->exports->electiveRows($versionId) as $electiveRow) {
             if ($electiveRow['membership_id'] === null || $electiveRow['subject_id'] === null) continue;
             $subjectId = (int)$electiveRow['subject_id'];
@@ -139,6 +141,7 @@ class CurriculumExportService
             $selections = (int)$electiveRow['required_selections'];
             $label = $groupName . ($selections > 0 ? ' · Choose ' . $selections : '');
             $electiveTypes[$subjectId][] = $label;
+            $electiveGroups[$subjectId][] = $groupName . ($selections > 0 ? ' (choose ' . $selections . ')' : '');
         }
         foreach ($subjects as &$subject) {
             $yearLabel = (string)($subject['year_level'] ?: 'Not specified');
@@ -153,6 +156,7 @@ class CurriculumExportService
             }
             $units = $this->decimalHundredths((string)$subject['units']);
             $totalUnitsHundredths += $units;
+            $subject['elective_group'] = implode('; ', array_values(array_unique($electiveGroups[(int)$subject['subject_id']] ?? [])));
             $subject['placement_type'] = isset($electiveTypes[(int)$subject['subject_id']])
                 ? implode('; ', array_values(array_unique($electiveTypes[(int)$subject['subject_id']])))
                 : ((int)$subject['is_required'] === 1 ? 'Required' : 'Optional');
@@ -192,7 +196,9 @@ class CurriculumExportService
             'elective_groups' => $options['electives'] ? $this->groupElectives($this->exports->electiveRows($versionId)) : [],
             'grade_weighting' => $options['grade_weighting'] ? $this->groupWeighting($this->exports->gradeWeightingRows($versionId)) : [],
             'latest_compliance_run' => $options['compliance'] ? $this->decorateComplianceRun($this->exports->latestComplianceRun($versionId)) : null,
-            'generated_at' => (new DateTimeImmutable('now'))->format('Y-m-d H:i:s P'),
+            'signatures' => CurriculumDocument::signatures($this->exports->reviewEvents($versionId), (string)$context['version_review_status']),
+            'generated_at' => (new DateTimeImmutable('now', new DateTimeZone(CurriculumDocument::TIMEZONE)))->format('Y-m-d H:i:s P'),
+            'generated_label' => CurriculumDocument::generatedLabel(),
             'disclaimer' => 'This report is generated from stored curriculum data in the system and does not by itself constitute official CHED, DepEd, accreditation, or institutional approval. Curriculum mapping does not establish student outcome attainment, regulatory compliance, or institutional approval.',
         ];
     }
@@ -203,6 +209,7 @@ class CurriculumExportService
         $parts = [$context['program_code'], $context['curriculum_code'], $context['version_label']];
         if (($dataset['scope']['year_level'] ?? '') !== '') $parts[] = $dataset['scope']['year_level'];
         if (($dataset['scope']['semester'] ?? '') !== '') $parts[] = $dataset['scope']['semester'];
+        $parts[] = substr((string)($dataset['generated_at'] ?? (new DateTimeImmutable('now', new DateTimeZone(CurriculumDocument::TIMEZONE)))->format('Y-m-d')), 0, 10);   // Asia/Manila date
         $filename = implode('_', array_map([$this, 'filenamePart'], $parts));
         return substr($filename, 0, 180) . '.csv';
     }
@@ -365,6 +372,12 @@ class CurriculumExportService
         );
     }
 
+    /**
+     * One clean, sortable table. Rows 1-5: "Label,Value" metadata (Program, Curriculum, Version, Status, Generated as text in
+     * Asia/Manila); one empty row; ONE header row and one row per subject in the year/term scope. The outcome map and the course
+     * outcomes (never withdrawn ones) follow only when their options are ticked, each after one empty row with its own title and
+     * header row. Content comes from CurriculumDocument::model(), the same as the preview, the PDF and print. UTF-8 with BOM.
+     */
     public function writeCsv($stream, array $dataset): void
     {
         if (!is_resource($stream)) {
@@ -372,39 +385,31 @@ class CurriculumExportService
         }
         fwrite($stream, "\xEF\xBB\xBF");
         $context = $dataset['context'];
-        $this->csvRow($stream, [
-            'Program Code', 'Program Name', 'Curriculum Code', 'Curriculum Name',
-            'Curriculum Version', 'Year Level', 'Semester / Term', 'Subject Code',
-            'Subject Title', 'Units', 'Placement Type',
-        ]);
-        foreach ($dataset['subjects'] as $subject) {
-            $this->csvRow($stream, [
-                $context['program_code'], $context['program_name'],
-                $context['curriculum_code'], $context['curriculum_name'], $context['version_label'],
-                $subject['year_level'] ?? '', $subject['semester'] ?? '',
-                $subject['subject_code'], $subject['subject_title'], $subject['units'], $subject['placement_type'],
-            ]);
+        $model = CurriculumDocument::model($dataset);
+        foreach ([
+            ['Program', $context['program_code'] . ' - ' . $context['program_name']],
+            ['Curriculum', $context['curriculum_code'] . ' - ' . $context['curriculum_name']],
+            ['Version', $context['version_label']],
+            ['Status', CurriculumDocument::statusLabel($context)],
+            ['Generated', $dataset['generated_label'] ?? CurriculumDocument::generatedLabel()],
+        ] as $meta) $this->csvRow($stream, $meta);
+        $this->csvRow($stream, []);
+        $this->csvRow($stream, ['Year Level', 'Semester', 'Subject Code', 'Subject Title', 'Units', 'Type', 'Elective Group']);
+        foreach ($model['years'] as $year) foreach ($year['terms'] as $term) foreach ($term['rows'] as $row) {
+            $this->csvRow($stream, [$year['name'], $term['name'], $row['code'], $row['title'], $row['units'], $row['type'], $row['group']]);
         }
-        if (!empty($dataset['graduate_outcomes'])) {
+        if ($model['outcome_map'] !== null && $model['outcome_map']['codes']) {
+            $map = $model['outcome_map'];
             $this->csvRow($stream, []);
-            $this->csvRow($stream, ['CHED CMO 25 BSIT Graduate Outcome Mapping — source and coverage; not attainment or compliance evidence']);
-            $this->csvRow($stream, ['Disclaimer','Curriculum mapping does not establish student outcome attainment, regulatory compliance, or institutional approval.']);
-            $this->csvRow($stream, ['Outcome Code','Outcome Description','Source Document','Document Title','Section','Printed Page','PDF Page','Source SHA-256','Coverage Status','Subject Code','Subject Title','Year','Semester','Why this subject supports this outcome','Mapping Origin']);
-            foreach ($dataset['graduate_outcomes'] as $outcome) {
-                if (!$outcome['mappings']) $this->csvRow($stream,[$outcome['outcome_code'],$outcome['outcome_text'],$outcome['document_code'],$outcome['document_title'],$outcome['source_section'],$outcome['printed_page'],$outcome['pdf_page_index'],$outcome['source_sha256'],$outcome['coverage_status']]);
-                foreach($outcome['mappings'] as $mapping)$this->csvRow($stream,[$outcome['outcome_code'],$outcome['outcome_text'],$outcome['document_code'],$outcome['document_title'],$outcome['source_section'],$outcome['printed_page'],$outcome['pdf_page_index'],$outcome['source_sha256'],$outcome['coverage_status'],$mapping['subject_code'],$mapping['subject_title'],$mapping['year_level'],$mapping['semester'],$mapping['rationale'],$mapping['mapping_origin']]);
-            }
+            $this->csvRow($stream, ['Outcome map', $map['source']]);
+            $this->csvRow($stream, array_merge(['Subject Code'], $map['codes']));
+            foreach ($map['rows'] as $row) $this->csvRow($stream, array_merge([$row['code']], $row['cells']));
         }
-        if (!empty($dataset['course_learning_outcomes'])) {
+        if ($model['course_outcomes'] !== null && $model['course_outcomes']) {
             $this->csvRow($stream, []);
-            $this->csvRow($stream, ['Course Learning Outcomes and Planned Assessment','Planning records only; no student attainment is represented.']);
-            $this->csvRow($stream, ['Subject','CLO code','CLO statement','CLO status','Review state','Record type','Graduate outcome','Why this CLO supports this outcome','Assessment method','Planned task','Evidence','Performance indicator','Rubric / standard','Record review state']);
-            foreach ($dataset['course_learning_outcomes'] as $clo) {
-                $identity=[$clo['subject_code'].' · '.$clo['subject_title'],$clo['clo_code'],$clo['clo_statement'],$clo['record_state'],$clo['review_state']];
-                if (!$clo['alignments'] && !$clo['assessment_plans']) $this->csvRow($stream,array_merge($identity,['CLO','','','','','','','','']));
-                foreach($clo['alignments'] as $alignment) $this->csvRow($stream,array_merge($identity,['Graduate outcome alignment',$alignment['outcome_code'],$alignment['rationale'],'','','','','',$alignment['review_state']]));
-                foreach($clo['assessment_plans'] as $plan) $this->csvRow($stream,array_merge($identity,['Planned assessment','','',$plan['assessment_method'],$plan['planned_task'],$plan['evidence_description'],$plan['performance_indicator'],$plan['rubric_or_standard'],$plan['review_state']]));
-            }
+            $this->csvRow($stream, ['Course outcomes', 'Planning records only; no student attainment is represented.']);
+            $this->csvRow($stream, ['Subject Code', 'CLO Code', 'CLO Statement', 'Aligned Outcomes', 'Planned Assessment']);
+            foreach ($model['course_outcomes'] as $clo) $this->csvRow($stream, [$clo['subject'], $clo['clo'], $clo['statement'], $clo['aligned'], $clo['assessment']]);
         }
     }
 
@@ -415,6 +420,9 @@ class CurriculumExportService
             'electives' => $this->booleanOption($input, 'include_electives'),
             'grade_weighting' => $this->booleanOption($input, 'include_grade_weighting'),
             'compliance' => $this->booleanOption($input, 'include_compliance'),
+            // Document sections (preview, PDF, print); both off by default. The CSV is not affected.
+            'outcome_map' => $this->booleanOption($input, 'include_outcome_map'),
+            'course_outcomes' => $this->booleanOption($input, 'include_course_outcomes'),
         ];
     }
 

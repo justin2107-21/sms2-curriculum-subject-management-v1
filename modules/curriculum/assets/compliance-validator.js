@@ -18,7 +18,6 @@
     // Check version order: what needs work first.
     const RESULT_ORDER = { FAIL: 0, NOT_EVALUATED: 1, PENDING_BCP: 2, PASS: 3 };
     const PAGE_ALL = 100;   // Rules, Sources and Past checks show everything on one page (largest page the API allows).
-    const SOURCE_CLASS = { public_regulation: 'Public regulation', client_reply: 'BCP client reply' };
     const MODE_LABEL = { evaluate: 'Checked in runs', display_only: 'Shown for reference', pending_bcp: 'Pending BCP confirmation' };
     const RULE_TYPES = { MIN_TOTAL_UNITS: 'Minimum total units', MAX_TOTAL_UNITS: 'Maximum total units', REQUIRED_SUBJECT: 'Required subject', MIN_SUBJECT_UNITS: 'Minimum subject units', MAX_SUBJECT_UNITS: 'Maximum subject units', COMPONENT_UNITS: 'Units by component', GE_UNITS: 'General education units', PE_UNITS: 'Physical education', NSTP_REQUIREMENT: 'NSTP requirement', NSTP_PREREQUISITE: 'NSTP prerequisite', NSTP_COMPONENTS: 'NSTP components', SHS_HOURS: 'Senior High hours', GRADING_WEIGHTS: 'Grading weights' };
     const SOURCE_STATUS = { draft: ['Draft', 'csms-chip--draft'], verified: ['Source confirmed', 'csms-chip--approved'], inactive: ['Inactive', 'csms-chip--archived'] };
@@ -79,6 +78,13 @@
         return id ? '<button type="button" class="compliance-link csms-code-cell" data-source-id="' + id + '" title="' + esc(text) + '">' + esc(text) + '</button>' : '<span class="compliance-source-text csms-code-cell" title="' + esc(text) + '">' + esc(text) + '</span>';
     };
     const resultChip = status => chip(RESULT_CHIP[status] || RESULT_CHIP.NOT_EVALUATED);
+    // Dialog titles: the rule's short name, without a trailing citation such as "(CMO 25 s.2015 Sec. 8.1)".
+    const shortTitle = name => String(name || '').replace(/\s*\((?=[^()]*(?:CMO|DepEd|\bDO\b|\bDM\b|\bRA\b|Sec\.|Art\.|\bs\.\s*\d{4}))[^()]*\)\s*$/i, '').trim() || String(name || '');
+    // Dialog subtitle: "<source code> · <section> · p. <page>".
+    const sourceLine = row => [row.reference_code || row.reference_title || row.source_label || row.reference_identifier_snapshot, row.section_label, row.source_page ? 'p. ' + row.source_page : ''].filter(Boolean).join(' · ');
+    // One short sentence (the first one), ending with a full stop.
+    const oneSentence = value => { const first = String(value || '').trim().split(/(?<=[.!?])\s+/)[0] || ''; return first && !/[.!?]$/.test(first) ? first + '.' : first; };
+    const hasValue = value => !['', '—', '-'].includes(String(value ?? '').trim());
     function requirementText(rule) {
         const subject = rule.subject_code ? rule.subject_code + (rule.subject_title ? ' — ' + rule.subject_title : '') : 'The chosen subject';
         const n = rule.numeric_value === null || rule.numeric_value === undefined ? '' : num(rule.numeric_value);
@@ -379,6 +385,10 @@
         $('complianceDialogKicker').textContent = head.kicker || '';
         $('complianceDialogKicker').hidden = !head.kicker;
         $('complianceDialogTitle').textContent = head.title;
+        $('complianceDialogBadge').innerHTML = head.badge || '';
+        $('complianceDialogBadge').hidden = !head.badge;
+        $('complianceDialogInfo').innerHTML = head.info ? infoTip('complianceDialogInfoTip', head.info[0], head.info[1]) : '';
+        $('complianceDialogInfo').hidden = !head.info;
         $('complianceDialogContext').textContent = head.context || '';
         $('complianceDialogContext').hidden = !head.context;
         $('complianceDialogBody').innerHTML = body;
@@ -401,7 +411,22 @@
     $('complianceBackdrop').addEventListener('click', closeDialog);
     dialogEl.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeDialog(); } }, true);
     const EVIDENCE_TEXT = 'Evidence is a locator and fingerprint recorded by a person. It is not a stored document.';
-    const evidenceHead = (id, label) => '<div class="compliance-section-row"><h3 class="compliance-section">' + label + '</h3><span class="csms-info"><button type="button" class="csms-info__btn" aria-label="About evidence" aria-describedby="' + id + '"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="' + id + '">' + esc(EVIDENCE_TEXT) + '</span></span></div>';
+    // The seeded evidence note is shown in plain words (the stored text is unchanged).
+    const EVIDENCE_NOTE_PLAIN = { 'Fingerprint of the local copy reported by the user; pointer only, not a stored document; institutional adoption not assessed': 'Unique code of the exact file reviewed. The file itself is not stored here.' };
+    const evidenceRationale = text => EVIDENCE_NOTE_PLAIN[String(text).trim().replace(/\.$/, '')] || text;
+    const SOURCE_CONFIRM_TEXT = 'A source is confirmed only after a recorded, confirmed document-identity assessment; institutional adoption is not assessed.';
+    const infoTip = (id, label, text) => '<span class="csms-info"><button type="button" class="csms-info__btn" aria-label="' + esc(label) + '" aria-describedby="' + id + '"><i class="fa-solid fa-circle-info" aria-hidden="true"></i></button><span class="csms-info__tip" role="tooltip" id="' + id + '">' + esc(text) + '</span></span>';
+    const evidenceHead = (id, label, text, side) => '<div class="compliance-section-row"><h3 class="compliance-section">' + label + '</h3>' + (side || '') + infoTip(id, 'About evidence', text || EVIDENCE_TEXT) + '</div>';
+    const sectionHead = (label, side) => '<div class="compliance-section-row"><h3 class="compliance-section">' + esc(label) + '</h3>' + (side || '') + '</div>';
+    // Compact two-column details: [label, value, wide?].
+    const grid = rows => '<dl class="compliance-grid">' + rows.filter(Boolean).map(([label, value, wide]) => '<div' + (wide ? ' class="compliance-grid__wide"' : '') + '><dt>' + esc(label) + '</dt><dd>' + value + '</dd></div>').join('') + '</dl>';
+    // In a dialog: a source code opens the source; a copy button copies its value.
+    $('complianceDialogBody').addEventListener('click', event => {
+        const copy = event.target.closest?.('[data-copy]');
+        if (copy) { navigator.clipboard?.writeText(copy.dataset.copy).then(() => ui.showToast('Fingerprint copied.', 'success'), () => ui.showToast('The fingerprint could not be copied.', 'error')); return; }
+        const link = event.target.closest?.('[data-source-id]');
+        if (link) openSource(Number(link.dataset.sourceId));
+    });
     const detail = rows => '<dl class="csms-detail-list compliance-detail">' + rows.filter(Boolean).map(([label, value]) => '<dt>' + esc(label) + '</dt><dd>' + value + '</dd>').join('') + '</dl>';
     const field = (label, control, hint) => '<label class="form-field"><span>' + esc(label) + '</span>' + control + (hint ? '<small>' + esc(hint) + '</small>' : '') + '</label>';
     // Document kind, grouped: curriculum documents (can become the reference in the Builder), then regulations and policies.
@@ -430,25 +455,24 @@
 
     // ---------- rule dialogs ----------
     // Library rules are read-only: a manager can only switch one off or on again; its numbers and text never change here.
+    // Rule dialog body (library and custom rules): Requirement, Source (one line, opens the source), Applies to, Note.
+    function ruleBody(rule, requirement, note) {
+        const line = sourceLine(rule);
+        const id = Number(rule.compliance_reference_id || 0);
+        const source = !line ? '<span class="csms-sub">—</span>' : id ? '<button type="button" class="compliance-link compliance-link--wrap" data-source-id="' + id + '">' + esc(line) + '</button>' : esc(line);
+        return detail([['Requirement', requirement], ['Source', source], ['Applies to', esc(appliesTo(rule))], note ? ['Note', esc(note)] : null]);
+    }
     async function openLibraryRule(id) {
         try {
             const rule = { ...(await ui.fetchJson(api, { action: 'library_rule_get', id })).rule, origin: 'library' };
             state.dialog = { kind: 'libraryRule', rule };
-            const hasSource = Boolean(rule.reference_code || rule.reference_title);
-            const source = hasSource ? [rule.reference_code || rule.reference_title, rule.issuing_body, rule.reference_year].filter(Boolean).join(' · ') : (rule.source_label || '');
             const toggle = Number(rule.active) === 1 ? ['Deactivate rule', '0', 'fa-ban'] : ['Activate rule', '1', 'fa-check'];
-            setDialog({ kicker: 'Library rule', title: rule.title, context: shortSource(rule) }, errorBox + detail([
-                ['Rule', esc(rule.title)], ['Requirement', esc(rule.requirement_text)], ['Source', esc(source)],
-                hasSource ? ['Source status', chip(SOURCE_STATUS[rule.verification_status] || SOURCE_STATUS.draft)] : null,
-                ['Section', esc(rule.section_label)], ['Page', rule.source_page ? 'p. ' + esc(rule.source_page) : '<span class="csms-sub">Page not recorded</span>'],
-                ['Source class', esc(SOURCE_CLASS[rule.source_class] || rule.source_class)], ['Applies to', esc(appliesTo(rule))],
-                ['How it is used', esc(ruleUse(rule))], ['Status', esc(Number(rule.active) === 1 ? 'Active' : 'Inactive')],
-                rule.note ? ['Note', esc(rule.note)] : null
-            ]) + '<p class="compliance-evidence-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Library rules are recorded from the sources listed above and are not edited here. Pending rules are never evaluated, and no overall verdict is given.</p>',
-            [closeButton, canManage ? { html: '<i class="fa-solid ' + toggle[2] + '" aria-hidden="true"></i> ' + toggle[0], click: async () => {
+            setDialog({ kicker: 'Library rule', title: shortTitle(rule.title), context: sourceLine(rule), badge: ruleStatusChip(rule) + (Number(rule.is_demo) ? ' ' + demoChip : ''),
+                info: ['About library rules', 'Library rules are recorded from their sources and are not edited here. Pending rules are never evaluated, and no overall verdict is given.'] }, errorBox + ruleBody(rule, esc(rule.requirement_text), rule.note),
+            [canManage ? { html: '<i class="fa-solid ' + toggle[2] + '" aria-hidden="true"></i> ' + toggle[0], click: async () => {
                 const data = new FormData(); data.set('action', 'library_rule_active'); data.set('id', rule.id); data.set('active', toggle[1]);
                 try { const payload = await ui.postForm(api, data); await afterSave(payload.message); } catch (error) { ui.showFormError(form, error.message); }
-            } } : null].filter(Boolean), true);
+            } } : null, closeButton].filter(Boolean));
             dialog.open();
         } catch (error) { ui.showToast(error.message, 'error'); }
     }
@@ -457,14 +481,9 @@
         try {
             const rule = (await ui.fetchJson(api, { action: 'rule_get', id })).rule;
             state.dialog = { kind: 'rule', rule };
-            const source = [rule.reference_code || rule.reference_title, rule.issuing_body, rule.reference_year].filter(Boolean).join(' · ');
-            setDialog({ kicker: 'Rule', title: rule.rule_name, context: shortSource(rule) }, errorBox + detail([
-                ['Rule', esc(rule.rule_name) + (Number(rule.is_demo) ? ' ' + demoChip : '')], ['Type', esc(RULE_TYPES[rule.rule_type] || rule.rule_type)], ['Requirement', esc(requirementText(rule))],
-                ['Source', esc(source) + (rule.source_url ? ' <a href="' + esc(rule.source_url) + '" target="_blank" rel="noopener noreferrer">link</a>' : '')],
-                ['Source status', chip(SOURCE_STATUS[rule.verification_status] || SOURCE_STATUS.draft)], ['Applies to', esc(appliesTo(rule))], ['Status', esc(rule.technical_status === 'active' ? 'Active' : 'Inactive')], ['How it is used', esc(ruleUse(rule))],
-                rule.description ? ['Description', esc(rule.description)] : null, ['Used in runs', Number(rule.has_history) ? 'Yes: its type, number, subject and scope can no longer be changed' : 'Not yet']
-            ]) + '<p class="compliance-evidence-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> A rule is checked against a version only when it is active and its source is confirmed.</p>',
-            [closeButton, canManage ? { html: '<i class="fa-solid fa-pen" aria-hidden="true"></i> Edit rule', click: () => openRuleForm(rule) } : null].filter(Boolean));
+            setDialog({ kicker: 'Rule', title: shortTitle(rule.rule_name), context: sourceLine(rule), badge: ruleStatusChip(rule) + (Number(rule.is_demo) ? ' ' + demoChip : ''),
+                info: ['About rules', 'A rule is checked against a version only when it is active and its source is confirmed.'] }, errorBox + ruleBody(rule, esc(requirementText(rule)), rule.description),
+            [canManage ? { html: '<i class="fa-solid fa-pen" aria-hidden="true"></i> Edit rule', click: () => openRuleForm(rule) } : null, closeButton].filter(Boolean));
             dialog.open();
             window.CSMSCIMF?.updateContext?.();
         } catch (error) { ui.showToast(error.message, 'error'); }
@@ -516,16 +535,20 @@
         try {
             const ref = (await ui.fetchJson(api, { action: 'reference_get', id })).reference;
             state.dialog = { kind: 'source', reference: ref };
-            const events = (ref.evidence_events || []).map(e => '<tr><td>' + esc(dateTime(e.created_at)) + '</td><td>' + esc(SUBJECTS[e.verification_subject] || e.verification_subject) + '</td><td>' + chip(EVIDENCE_RESULT[e.result] || EVIDENCE_RESULT.not_assessed) + '</td><td>' + (e.evidence_locator ? esc(e.evidence_locator) : '—') +
-                (e.evidence_sha256 ? '<span class="csms-sub">SHA-256 ' + esc(e.evidence_sha256) + '</span>' : '') + '</td><td>' + esc(e.rationale) + '<span class="csms-sub">' + esc(e.recorded_by_username || '') + '</span></td></tr>').join('');
-            setDialog({ kicker: 'Source', title: ref.reference_code || ref.title, context: ref.reference_code ? ref.title : '' }, errorBox + detail([
-                ['Code', esc(ref.reference_code || '—') + (Number(ref.is_demo) ? ' ' + demoChip : '')], ['Title', esc(ref.title || '—')], ['Issuing body', esc(ref.issuing_body) + ' (' + esc(CATEGORIES[ref.reference_type] || ref.reference_type) + ')'],
-                ['Year', esc(ref.reference_year || '—') + (ref.effective_date ? ' <span class="csms-sub">effective ' + esc(ref.effective_date) + '</span>' : '')], ['Kind', esc(SOURCE_KINDS[ref.source_kind] || ref.source_kind)],
-                ['Source status', chip(SOURCE_STATUS[ref.verification_status] || SOURCE_STATUS.draft)], ['Link', ref.source_url ? '<a href="' + esc(ref.source_url) + '" target="_blank" rel="noopener noreferrer">' + esc(ref.source_url) + '</a>' : '—'],
-                ref.notes ? ['Notes', esc(ref.notes)] : null, ['Rules using it', Number(ref.rule_count || 0)]
-            ]) + evidenceHead('evidenceTipDetail', 'Evidence') + '<p class="compliance-evidence-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> A source is confirmed only after a recorded, confirmed document-identity assessment; institutional adoption is not assessed.</p>' +
-                (events ? '<div class="csms-page-table table-scroll" tabindex="0" aria-label="Evidence events"><table class="csms-ctable"><thead><tr><th>Recorded</th><th>About</th><th>Result</th><th>Locator and fingerprint</th><th>Rationale</th></tr></thead><tbody>' + events + '</tbody></table></div>' : '<p class="compliance-none">No evidence has been recorded for this source yet.</p>'),
-            [closeButton, canVerify ? { html: '<i class="fa-solid fa-stamp" aria-hidden="true"></i> Record evidence', click: () => openEvidenceForm(ref) } : null, canManage ? { html: '<i class="fa-solid fa-pen" aria-hidden="true"></i> Edit source', click: () => openSourceForm(ref) } : null].filter(Boolean), true);
+            const events = ref.evidence_events || [];
+            const fingerprint = sha => '<span class="compliance-sha"><span class="compliance-sha__label">File fingerprint (SHA-256)</span><code title="' + esc(sha) + '">' + esc(sha.length > 24 ? sha.slice(0, 12) + '…' + sha.slice(-8) : sha) + '</code><button type="button" class="compliance-copy" data-copy="' + esc(sha) + '" aria-label="Copy file fingerprint (SHA-256)" title="Copy"><i class="fa-regular fa-copy" aria-hidden="true"></i></button></span>';
+            const cards = events.map(e => '<li class="compliance-evidence-card"><div class="compliance-evidence-card__head">' + chip(EVIDENCE_RESULT[e.result] || EVIDENCE_RESULT.not_assessed) + '<span class="compliance-evidence-card__about">' + esc(SUBJECTS[e.verification_subject] || e.verification_subject) + '</span><span class="compliance-evidence-card__when"' + (e.recorded_by_username ? ' title="Recorded by ' + esc(e.recorded_by_username) + '"' : '') + '>' + esc(dateTime(e.created_at)) + '</span></div>' +
+                (e.evidence_locator ? '<p class="compliance-evidence-card__locator">' + esc(e.evidence_locator) + '</p>' : '') + (e.evidence_sha256 ? fingerprint(String(e.evidence_sha256)) : '') + (e.rationale ? '<p class="compliance-evidence-card__why">' + esc(evidenceRationale(e.rationale)) + '</p>' : '') + '</li>').join('');
+            const link = ref.source_url ? '<a href="' + esc(ref.source_url) + '" target="_blank" rel="noopener noreferrer" title="' + esc(ref.source_url) + '">' + esc(String(ref.source_url).replace(/^https?:\/\/(www\.)?/i, '').split('/')[0] || ref.source_url) + ' <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>' : '—';
+            setDialog({ kicker: 'Source', title: ref.reference_code || ref.title, context: ref.reference_code ? ref.title : '' }, errorBox +
+                sectionHead('Details', '<span class="compliance-section-chips">' + chip(SOURCE_STATUS[ref.verification_status] || SOURCE_STATUS.draft) + (Number(ref.is_demo) ? ' ' + demoChip : '') + '</span>') + grid([
+                    ['Issuing body', esc(ref.issuing_body || '—') + (CATEGORIES[ref.reference_type] ? ' <span class="csms-sub">' + esc(CATEGORIES[ref.reference_type]) + '</span>' : '')],
+                    ['Year', esc(ref.reference_year || '—') + (ref.effective_date ? ' <span class="csms-sub">effective ' + esc(ref.effective_date) + '</span>' : '')],
+                    ['Kind', esc(SOURCE_KINDS[ref.source_kind] || ref.source_kind)], ['Link', link], ['Rules using it', String(Number(ref.rule_count || 0))],
+                    ref.notes ? ['Notes', esc(ref.notes), true] : null
+                ]) + evidenceHead('evidenceTipDetail', 'Evidence (' + events.length + ')', EVIDENCE_TEXT + ' ' + SOURCE_CONFIRM_TEXT) +
+                (cards ? '<ul class="compliance-evidence-list" aria-label="Evidence">' + cards + '</ul>' : '<p class="compliance-none">No evidence has been recorded for this source yet.</p>'),
+            [canVerify ? { html: '<i class="fa-solid fa-stamp" aria-hidden="true"></i> Record evidence', click: () => openEvidenceForm(ref) } : null, canManage ? { html: '<i class="fa-solid fa-pen" aria-hidden="true"></i> Edit source', click: () => openSourceForm(ref) } : null, closeButton].filter(Boolean));
             dialog.open();
             window.CSMSCIMF?.updateContext?.();
         } catch (error) { ui.showToast(error.message, 'error'); }
@@ -581,11 +604,12 @@
         if (!result) return;
         const section = (label, html) => '<section class="compliance-check-section"><h3 class="csms-modal-heading">' + label + '</h3>' + html + '</section>';
         const text = value => '<p>' + esc(value || '—') + '</p>';
-        const missing = result.result_status === 'NOT_EVALUATED' ? section('Missing data', text(result.missing_data_text || 'The stored data does not show what this rule needs.')) : '';
-        $('ruleCheckTitle').textContent = result.rule_name_snapshot;
-        $('ruleCheckSource').textContent = [result.reference_code || result.source_label || result.reference_identifier_snapshot, result.section_label, result.source_page ? 'p. ' + result.source_page : ''].filter(Boolean).join(' · ');
-        $('ruleCheckBody').innerHTML = section('Requirement', text(result.requirement_snapshot)) + section('Actual', text(result.actual_value_snapshot)) + section('Result', '<p>' + resultChip(result.result_status) + '</p>') +
-            section('Explanation', text(result.explanation)) + missing;
+        const needsWhy = ['FAIL', 'NOT_EVALUATED'].includes(result.result_status);
+        const why = needsWhy ? oneSentence(result.missing_data_text) || oneSentence(result.explanation) || 'The stored data does not show what this rule needs.' : '';
+        $('ruleCheckTitle').textContent = shortTitle(result.rule_name_snapshot);
+        $('ruleCheckSource').textContent = sourceLine(result);
+        $('ruleCheckBadge').innerHTML = resultChip(result.result_status);
+        $('ruleCheckBody').innerHTML = section('Requirement', text(result.requirement_snapshot)) + (hasValue(result.actual_value_snapshot) ? section('Found', text(result.actual_value_snapshot)) : '') + (why ? section('Why', text(why)) : '');
         ruleCheck.open();
     }
 

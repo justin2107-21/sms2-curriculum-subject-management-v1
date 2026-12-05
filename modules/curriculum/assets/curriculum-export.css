@@ -1,207 +1,151 @@
 :root {
   --export-ink: #172033;
   --export-muted: #64748b;
-  --export-line: #dbe3ee;
+  --export-line: #94a3b8;
+  --export-soft-line: #dbe3ee;
 }
 
 .export-content { padding-bottom: 36px; }
 
-/* Layout: context bar on the left, actions (toolbar, protect option) on the right; the actions drop below at 1024px and under. */
-/* Spacing as on Pre-requisite Configuration: 16px under the header and under the version bar, 20px from the toolbar to the preview. */
-/* The row (bar takes the rest, actions keep their size) is the shared .csms-ctx-row in css/csms-components.css; only its gap is this page's. */
+/* Context bar (the shared .csms-ctx-row), then the toolbar under it, then the paper preview. */
 body .main .export-top.csms-ctx-row { gap: var(--csms-space-4, 16px); margin: 0; }
-.export-workspace > .mapping-workspace-panel.csms-follows-ctx { padding-top: 20px; }
-.export-actions { align-items: flex-end; display: flex; flex-direction: column; }
+.export-context-picker { margin: 14px 0 0; overflow: visible; position: relative; z-index: 4; }
+.export-workspace > .mapping-workspace-panel.csms-follows-ctx { padding-top: 16px; }
+.export-actions { display: flex; flex-direction: column; margin-top: var(--csms-space-3, 12px); }
+/* Row 1: year / term filters on the left, CSV / PDF / Print on the right. */
+.export-toolbar { align-items: center; display: flex; flex-wrap: wrap; gap: var(--csms-space-2, 8px) var(--csms-space-4, 16px); justify-content: space-between; }
+.export-toolbar__filters { flex: 0 1 auto; margin: 0; }
+.export-toolbar__buttons { display: flex; flex-wrap: wrap; gap: var(--csms-space-2, 8px); margin-left: auto; }
+/* Row 2: small option checkboxes on the left. */
+.export-options { align-items: center; display: flex; flex-wrap: wrap; gap: 4px var(--csms-space-5, 20px); margin-top: var(--csms-space-2, 8px); }
+.export-option { align-items: center; color: var(--csms-text-secondary, #374151); cursor: pointer; display: inline-flex; font-size: 13px; gap: 6px; }
+.export-option input { height: 15px; margin: 0; width: 15px; }
+.export-protect-row { align-items: center; display: inline-flex; gap: 4px; margin: 0; }
 /* Space only above what is actually shown, so the empty option and status lines add nothing under the toolbar. */
 .export-protect-fields:not([hidden]), .export-action-status:not(:empty), .export-error:not([hidden]) { margin-top: var(--csms-space-2, 8px); }
-.export-actions .export-toolbar { flex-wrap: wrap; justify-content: flex-end; }
-.export-toolbar .export-protect-row { flex: none; }
-@media (max-width: 1280px) { body .main .export-top > .export-actions { align-items: stretch; flex: 1 1 100%; } .export-actions .export-toolbar { justify-content: flex-start; } .export-protect-fields { justify-content: start; } }
-.export-protect { align-items: flex-end; display: flex; flex-direction: column; gap: var(--csms-space-2, 8px); }
-.export-protect-row { align-items: center; display: flex; gap: var(--csms-space-2, 8px); justify-content: flex-end; margin: 0; }
-.export-protect-row label { align-items: center; cursor: pointer; display: inline-flex; gap: var(--csms-space-2, 8px); }
+.export-protect { display: flex; flex-direction: column; gap: var(--csms-space-2, 8px); }
 .export-protect-fields { align-items: start; display: grid; gap: var(--csms-space-2, 8px) var(--csms-space-3, 12px); grid-template-columns: repeat(2, minmax(0, 14rem)); }
 .export-protect-fields[hidden] { display: none !important; }
 .export-protect-fields .form-field { margin: 0; }
-.export-preview { background: #e9eef5; border: 1px solid #d7e0eb; border-radius: var(--csms-radius-surface, 12px); overflow: hidden; }
-.export-preview-head { align-items: center; background: #fff; border-bottom: 1px solid var(--csms-border, #dfe4ee); display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: space-between; padding: 12px 20px; }
-.export-preview-head h2 { color: var(--csms-text, #1f2937); font-size: 18px; margin: 0; }
-.export-preview-head__scope { align-items: center; color: var(--export-muted); display: inline-flex; font-size: 14px; gap: 8px; }
-.export-preview-summary { color: var(--export-muted); font-size: 14px; margin: 0; }
-.export-error, .export-action-status { margin: 0; text-align: right; }
 .export-pw { display: block; position: relative; }
 .export-pw input { box-sizing: border-box; padding-right: 40px; width: 100%; }
 .export-pw__toggle { background: none; border: 0; border-radius: var(--csms-radius-sm, 6px); color: var(--csms-text-secondary, #374151); cursor: pointer; height: 32px; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 32px; }
 .export-pw__toggle:focus-visible { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: 1px; }
 .export-pw-hint { color: var(--export-muted); grid-column: 1 / -1; }
-.export-error { background: #fdecec; border: 1px solid #f3b8b8; border-radius: var(--csms-radius-md, 8px); color: #8a1c1c; font-size: 14px; margin: 0 0 var(--csms-space-3, 12px); padding: 8px 12px; }
+.export-error { background: #fdecec; border: 1px solid #f3b8b8; border-radius: var(--csms-radius-md, 8px); color: #8a1c1c; font-size: 14px; margin: 0; padding: 8px 12px; }
 .export-error[hidden] { display: none; }
-@media (max-width: 600px) { .export-protect-fields { grid-template-columns: 1fr; } .export-protect, .export-protect-row { align-items: flex-start; justify-content: flex-start; } .export-error, .export-action-status { text-align: left; } }
+.export-action-status { color: var(--export-muted); font-size: var(--csms-text-xs, .75rem); margin: 0; }
+@media (max-width: 600px) { .export-protect-fields { grid-template-columns: 1fr; } .export-toolbar__buttons { margin-left: 0; } }
 
-.export-action-status { color: #66748a; font-size: var(--csms-text-xs, .75rem); }
+.export-empty-state { align-items: center; color: var(--csms-text-muted, #4b5563); display: flex; flex-direction: column; justify-content: center; min-height: 250px; padding: 30px; text-align: center; }
 
-.export-preview-shell {
-  background: #e9eef5;
-  border: 1px solid #d7e0eb;
-  border-radius: 12px;
-  overflow: hidden;
-}
-
-.export-empty-state {
-  align-items: center;
-  color: var(--csms-text-muted, #4b5563);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 250px;
-  padding: 30px;
-  text-align: center;
-}
-
-.export-empty-state i { color: #94a3b8; font-size: var(--csms-icon-xl, 28px); margin-bottom: 12px; }
-.export-empty-state h3 { color: #445269; font-size: .94rem; margin-bottom: 6px; }
-.export-empty-state p { font-size: .76rem; line-height: 1.55; max-width: 430px; }
-
-.export-report-host { padding: 12px; }
-
-.export-report {
+/* ---- Paper preview: a grey canvas with a centred A4 sheet. The sheet is the document template (CurriculumDocument::html),
+   the same HTML that Print prints; the PDF draws the same sections. ---- */
+.export-canvas { background: #e5e9f0; border: 1px solid #d7dde6; border-radius: var(--csms-radius-surface, 12px); padding: 28px 24px; }
+.export-canvas > .csms-empty { background: #fff; border-radius: var(--csms-radius-md, 8px); margin: 0 auto; max-width: 820px; }
+.export-sheet {
   background: #fff;
-  border-radius: var(--csms-radius-md, 8px);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, .08);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 8px 24px rgba(15, 23, 42, .10);
+  box-sizing: border-box;
   color: var(--export-ink);
+  font-size: 12px;
+  line-height: 1.45;
   margin: 0 auto;
-  max-width: none;
-  padding: 18px 20px;
+  max-width: 820px;
+  aspect-ratio: 210 / 297;   /* A4; the sheet still grows with its content (min-height stays auto) */
+  padding: 56px 60px 48px;
+  width: 100%;
+}
+/* The sheet uses the PDF's typeface (Helvetica / Arial) and is shielded from the app's heading and table styles. */
+.export-sheet { font-family: Helvetica, Arial, sans-serif; }
+body .main .export-sheet :is(table, th, td, dt, dd, p), body .export-sheet :is(table, th, td, dt, dd, p) { font-family: inherit; }
+body .export-sheet :is(h1, h2, h3) { color: var(--export-ink); font-family: inherit; font-weight: 700; letter-spacing: normal; line-height: 1.3; }
+body .main .export-sheet .export-doc-table thead th, body .export-sheet .export-doc-table thead th { font-size: 11px; font-weight: 700; }
+.export-doc-head { text-align: center; }
+/* Letterhead: logo on the left, school name and address to its right, centred as one group. */
+.export-doc-letterhead { align-items: center; display: flex; gap: 12px; justify-content: center; }
+.export-doc-logo { display: block; flex: none; height: 60px; width: auto; }
+.export-doc-letterhead__text { text-align: left; }
+body .export-sheet .export-doc-school { font-size: 18px; font-weight: 700; line-height: 1.25; margin: 0; }
+.export-doc-address { color: var(--export-muted); font-size: 11px; margin: 2px 0 0; }
+body .export-sheet .export-doc-title { font-size: 17px; letter-spacing: .18em; margin: 16px 0 4px; }
+.export-doc-program { font-size: 13px; margin: 0; }
+.export-doc-info { border: 1px solid var(--export-line); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 18px 0 22px; }
+.export-doc-info > div { align-items: baseline; background: #f8fafc; border-bottom: 1px solid var(--export-soft-line); display: flex; gap: 10px; min-width: 0; padding: 5px 10px; }
+.export-doc-info > div:nth-child(odd) { border-right: 1px solid var(--export-soft-line); }
+.export-doc-info dt { color: var(--export-muted); flex: 0 0 76px; font-size: 10.5px; }
+.export-doc-info dd { font-weight: 600; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.export-doc-year { margin: 0 0 18px; }
+body .export-sheet :is(.export-doc-year, .export-doc-extra) > h2 { border-bottom: 1.5px solid var(--export-ink); font-size: 14px; font-weight: 700; margin: 0 0 8px; padding-bottom: 4px; }
+.export-doc-term { break-inside: avoid; margin: 0 0 10px; page-break-inside: avoid; }
+body .export-sheet .export-doc-term > h3 { font-size: 12.5px; font-weight: 700; margin: 0 0 5px; }
+.export-doc-table { border-collapse: collapse; table-layout: fixed; width: 100%; }
+.export-doc-table th, .export-doc-table td { border: 1px solid var(--export-line); font-size: 11.5px; padding: 3px 7px; text-align: left; vertical-align: top; }
+.export-doc-table thead th { background: #f1f5f9; font-weight: 700; }
+.export-doc-table .num { text-align: right; white-space: nowrap; }
+.export-doc-table col.c-code { width: 16%; }
+.export-doc-table col.c-units { width: 10%; }
+.export-doc-table col.c-type { width: 16%; }
+.export-doc-table col.c-clo { width: 10%; }
+.export-doc-table td small { color: var(--export-muted); display: block; font-size: 10.5px; margin-top: 2px; }
+.export-doc-subtotal, .export-doc-yeartotal { margin: 4px 0 0; text-align: right; }
+.export-doc-subtotal { font-size: 11.5px; }
+.export-doc-yeartotal { font-size: 12.5px; }
+.export-doc-extra { margin: 0 0 18px; }
+.export-doc-map th, .export-doc-map td { font-size: 10.5px; padding: 2px 3px; text-align: center; }
+.export-doc-map th:first-child { text-align: left; width: 15%; }
+.export-doc-source, .export-doc-note { color: var(--export-muted); font-size: 10.5px; margin: 4px 0 0; }
+.export-doc-empty { color: var(--export-muted); font-style: italic; }
+.export-doc-foot { border-top: 1.5px solid var(--export-ink); break-inside: avoid; margin-top: 22px; padding-top: 8px; page-break-inside: avoid; }
+.export-doc-totals { display: flex; font-size: 13px; justify-content: space-between; margin: 0; }
+.export-doc-signatures { display: grid; gap: 48px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 34px 0 20px; }
+.export-doc-sign { display: flex; flex-direction: column; }
+.export-doc-sign__label { color: var(--export-muted); font-size: 11px; }
+.export-doc-sign__name { border-bottom: 1px solid var(--export-ink); font-weight: 700; min-height: 1.45em; padding: 18px 0 2px; text-align: center; }
+.export-doc-sign__date { color: var(--export-muted); font-size: 11px; margin-top: 3px; }
+.export-doc-disclaimer, .export-doc-generated { color: var(--export-muted); font-size: 10px; margin: 0; }
+.export-doc-generated { margin-top: 4px; }
+
+@media (max-width: 1100px) {
+  .export-canvas { padding: 20px 16px; }
+  .export-sheet { padding: 40px 36px 36px; }
+}
+@media (max-width: 680px) {
+  .export-canvas { padding: 10px 6px; }
+  .export-sheet { padding: 22px 14px; }
+  .export-doc-info { grid-template-columns: 1fr; }
+  .export-doc-info > div:nth-child(odd) { border-right: 0; }
 }
 
-.export-report-header { border-bottom: 3px solid var(--sms2-sidebar-blue); margin-bottom: 20px; padding-bottom: 15px; }
-.export-report-kicker { color: var(--sms2-sidebar-blue); font-size: var(--csms-text-xs, .75rem); font-weight: 800; letter-spacing: .09em; text-transform: uppercase; }
-.export-report-title { color: #102e63; font-size: 1.45rem; line-height: 1.25; margin: 5px 0 3px; }
-.export-report-subtitle { color: var(--export-muted); font-size: .78rem; }
-
-.export-context-summary {
-  display: grid;
-  gap: 1px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-bottom: 18px;
-}
-
-.export-context-item { background: #f7f9fc; border: 1px solid #e6ebf2; margin: -1px 0 0 -1px; padding: 9px 11px; }
-.export-context-item span { color: var(--csms-text-muted, #4b5563); display: block; font-size: var(--csms-text-xs, .75rem); font-weight: 750; letter-spacing: .04em; margin-bottom: 3px; text-transform: uppercase; }
-.export-context-item strong { color: #28364e; font-size: .75rem; font-weight: 650; }
-
-.export-unit-summary { display: grid; gap: 9px; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 22px; }
-.export-unit-summary div { border: 1px solid #dae3ef; border-radius: 7px; padding: 10px 11px; }
-.export-unit-summary span { color: #6a778b; display: block; font-size: var(--csms-text-xs, .75rem); margin-bottom: 4px; }
-.export-unit-summary strong { color: #173771; font-size: 1rem; }
-
-.export-report-section { margin-top: 22px; }
-.export-report-section h2 { border-bottom: 1px solid #dce4ef; color: #173771; font-size: .94rem; margin-bottom: 10px; padding-bottom: 7px; }
-.export-report-section h3 { color: #34425a; font-size: .76rem; margin: 13px 0 7px; }
-.export-section-note { color: var(--csms-text-muted, #4b5563); font-size: var(--csms-text-xs, .75rem); line-height: 1.45; margin: -4px 0 9px; }
-
-.export-table-scroll {
-  -ms-overflow-style: none;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.export-table-scroll::-webkit-scrollbar { display: none; height: 0; width: 0; }
-
-.export-report-table { border-collapse: collapse; min-width: 0; width: 100%; }
-.export-report-table th,
-.export-report-table td { border: 1px solid #dfe5ed; font-size: var(--csms-text-xs, .75rem); padding: 4px 8px; text-align: left; vertical-align: top; }
-.export-report-table th { background: #f1f5f9; color: #4c5b70; font-size: var(--csms-text-xs, .75rem); letter-spacing: .035em; text-transform: uppercase; }
-.export-report-table td { color: #2f3d52; }
-.export-report-table .number-cell { text-align: right; white-space: nowrap; }
-.export-report-table .empty-report-cell { color: var(--csms-text-muted, #4b5563); padding: 16px; text-align: center; }
-
-.export-report-notice { background: #f6f8fb; border-left: 3px solid var(--sms2-sidebar-blue); color: #57657a; font-size: var(--csms-text-xs, .75rem); line-height: 1.5; margin-top: 24px; padding: 9px 11px; }
-.export-generated-at { color: var(--csms-text-muted, #4b5563); font-size: var(--csms-text-xs, .75rem); margin-top: 10px; text-align: right; }
-
-.export-screen-toolbar {
-  align-items: center;
-  background: #fff;
-  border-bottom: 1px solid #dbe3ee;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, .08);
-  display: flex;
-  gap: 10px;
-  justify-content: space-between;
-  padding: 11px max(18px, calc((100vw - 1120px) / 2));
-  position: sticky;
-  top: 0;
-  z-index: 10;
-}
-
-.export-screen-toolbar a,
-.export-screen-toolbar button { border-radius: 7px; cursor: pointer; font-family: inherit; font-size: .75rem; font-weight: 700; padding: 8px 12px; text-decoration: none; }
+/* Standalone print page (curriculum_print.php) uses the same sheet. */
+.export-screen-toolbar { align-items: center; background: #fff; border-bottom: 1px solid #dbe3ee; box-shadow: 0 2px 8px rgba(15, 23, 42, .08); display: flex; gap: 10px; justify-content: space-between; padding: 11px max(18px, calc((100vw - 1120px) / 2)); position: sticky; top: 0; z-index: 10; }
+.export-screen-toolbar a, .export-screen-toolbar button { border-radius: 7px; cursor: pointer; font-family: inherit; font-size: .75rem; font-weight: 700; padding: 8px 12px; text-decoration: none; }
 .export-screen-toolbar a { background: #fff; border: 1px solid #cbd5e1; color: #334155; }
 .export-screen-toolbar button { background: var(--sms2-sidebar-blue); border: 1px solid var(--sms2-sidebar-blue); color: #fff; }
-.export-print-body { background: #e9eef5; margin: 0; min-height: 100vh; padding: 0 0 32px; }
-.export-print-body > .export-report { margin-top: 24px; }
-
-/* Compact curriculum document shared by the live preview and print endpoint. */
-.export-context-picker { margin: 14px 0 14px; overflow: visible; position: relative; z-index: 4; }
-.export-document-header { border:0; border-bottom:1px solid var(--export-line); margin:0 0 12px; padding:0 0 10px; text-align:center; }
-.export-document-header > p { color:#1c5cae; font-size:.76rem; font-weight:800; letter-spacing:.06em; margin:0 0 10px; text-transform:uppercase; }
-.export-document-header h1 { color:var(--export-ink); font-size:1.35rem; font-weight:500; margin:0 0 8px; }
-.export-document-header > div { color:var(--export-muted); font-size:.76rem; }
-.export-document-header h2 { color:#263449; font-size:.95rem; margin:12px 0 0; }
-.export-document-header h3 { color:#263449; font-size:.95rem; margin:8px 0 0; }
-.export-document-header .export-print-summary { color:var(--export-muted); font-size:var(--csms-text-xs, .75rem); font-weight:400; letter-spacing:0; margin:8px 0 0; text-transform:none; }
-.export-year { margin:12px 0 0; }
-.export-year > h2, .export-year > h3 { border-bottom:1px solid var(--export-line); color:var(--export-ink); font-size:.98rem; padding-bottom:7px; }
-.export-semester { margin:8px 0 0; }
-.export-semester > h3, .export-semester > h4 { color:#334155; font-size:.8rem; margin:0 0 7px; }
-.export-subtotal { color:#536176; font-size:var(--csms-text-xs, .75rem); margin:6px 0 0; text-align:right; }
-.export-year-total { color:#334155; font-size:var(--csms-text-xs, .75rem); margin:8px 0 0; text-align:right; }
-.export-document-footer { border-top:2px solid #294d7c; display:flex; flex-wrap:wrap; gap:12px 24px; justify-content:flex-end; margin-top:24px; padding-top:12px; }
-.export-document-footer > strong { color:#203a5f; font-size:.78rem; }
-.export-document-footer > p,
-.export-document-footer > small { color:var(--export-muted); flex-basis:100%; font-size:var(--csms-text-xs, .75rem); margin:0; text-align:right; }
-.export-document-footer > small { font-size:var(--csms-text-xs, .75rem); }
-.export-action-status { color:var(--export-muted); font-size:var(--csms-text-xs, .75rem); margin:0; }
-.export-document-totals { border-top:2px solid #294d7c; display:flex; gap:24px; justify-content:flex-end; margin-top:22px; padding-top:11px; }
-.export-document-totals strong { color:#203a5f; font-size:.82rem; }
-.export-report-table tfoot th { background:#f8fafc; border:1px solid #dfe5ed; color:#34445b; font-size:var(--csms-text-xs, .75rem); padding:7px 8px; text-align:left; }
-
-@media (max-width: 900px) {
-  .export-report-host { padding: 8px; }
-  .export-report { padding: 14px 12px; }
-}
-
-@media (max-width: 680px) {
-  .export-context-summary,
-  .export-unit-summary { grid-template-columns: 1fr; }
-  .export-report-host { padding: 6px; }
-  .export-report { padding: 12px 10px; }
-  .export-report-title { font-size: 1.15rem; }
-  .export-screen-toolbar { padding: 10px 12px; }
-}
+.export-print-body { background: #e5e9f0; margin: 0; min-height: 100vh; }
+.export-print-body > .export-canvas { border: 0; border-radius: 0; }
 
 @media print {
-  @page { margin: 13mm 11mm; size: auto; }
+  @page { size: A4 portrait; margin: 12mm; }
   html, body { background: #fff !important; }
-  /* Printing from the Export page: only the preview document (current year / semester selection) is printed. */
+  /* App chrome never prints: sidebar, top bar, AI button, page title, context bar, toolbar and options. Only the sheet prints. */
   .sidebar, .csms-sidebar, .topbar, .sidebar-overlay, #csmsCimfLauncher, #csmsCimfPanel, .page-title-bar, .export-context-picker, #exportEmpty,
-  .export-top, .export-preview-head, .export-toolbar, .export-protect, .export-error, .export-action-status { display: none !important; }
-  .main { margin: 0 !important; padding: 0 !important; width: auto !important; }
-  .export-content, .export-content .mapping-workspace-shell, .export-content .mapping-workspace-panel { background: none !important; border: 0 !important; box-shadow: none !important; margin: 0 !important; padding: 0 !important; }
-  .export-top, .export-actions, .export-preview-head { display: none !important; }
-  .export-preview { background: none; border: 0; border-radius: 0; overflow: visible; }
-  .export-report-host { padding: 0; }
-  .export-screen-toolbar { display: none !important; }
-  .export-print-body { padding: 0; }
-  .export-print-body > .export-report,
-  .export-report { box-shadow: none; margin: 0; max-width: none; padding: 0; }
-  .export-table-scroll { overflow: visible; }
-  .export-report-table { min-width: 0; }
-  .export-report-table thead { display: table-header-group; }
-  .export-report-table tr,
-  .export-context-item,
-  .export-unit-summary div { break-inside: avoid; page-break-inside: avoid; }
-  .export-report-section { break-before: auto; }
-  .export-year, .export-semester { break-inside:auto; page-break-inside:auto; }
-  .export-report-table tr { break-inside:avoid; page-break-inside:avoid; }
-  .export-document-header { break-after:avoid; }
-  .export-report a { color: inherit; text-decoration: none; }
+  .export-toolbar, .export-options, .export-protect, .export-error, .export-action-status, .export-screen-toolbar { display: none !important; }
+  .export-top, .export-actions { display: none !important; }
+  /* The app shell is a flex row with a scrolling content pane; a scrolling or flex box is not split across printed pages, which cut
+     the right edge and every page after the first (footer included). In print the whole chain is plain, full-width, unclipped blocks. */
+  html, body, .main, .export-content, .export-content .mapping-workspace-shell, .export-content .mapping-workspace-panel, #exportPanel, .export-canvas, .export-sheet {
+    display: block !important; position: static !important; float: none !important; width: auto !important; max-width: none !important; min-width: 0 !important;
+    height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; transform: none !important; transition: none !important;
+    margin: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  }
+  .export-sheet { aspect-ratio: auto !important; background: #fff !important; }
+  .export-print-body { background: #fff; }
+  .export-doc-table { table-layout: fixed; width: 100% !important; }
+  .export-doc-table thead { display: table-header-group; }
+  .export-doc-table tr { break-inside: avoid; page-break-inside: avoid; }
+  .export-doc-term, .export-doc-foot, .export-doc-signatures { break-inside: avoid; page-break-inside: avoid; }
+  .export-doc-foot { display: block !important; visibility: visible !important; }
+  .export-doc-year > h2, .export-doc-term > h3, .export-doc-extra > h2 { break-after: avoid; page-break-after: avoid; }
+  .export-doc-info > div, .export-doc-table thead th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
