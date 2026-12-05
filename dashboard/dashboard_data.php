@@ -18,13 +18,12 @@ try {
         ? DomainValidator::positiveId($_GET['program_id'], 'Program or strand') : null;
     $versionId = isset($_GET['version_id']) && $_GET['version_id'] !== ''
         ? DomainValidator::positiveId($_GET['version_id'], 'Curriculum version') : null;
-    if ($versionId !== null && $programId === null) {
-        throw new DomainValidationException('Choose a program or strand before choosing a version.');
-    }
-
     $permissions = DashboardAnalyticsService::PERMISSIONS;
     $can = [];
     foreach ($permissions as $permission) $can[$permission] = user_can($userId, $permission);
+    if ($versionId !== null && $programId === null && DashboardAnalyticsService::profile($can) !== 'acad_faculty') {
+        throw new DomainValidationException('Choose a program or strand before choosing a version.');
+    }
 
     $config = require __DIR__ . '/dashboard_config.php';
     $service = new DashboardAnalyticsService($db, $config);

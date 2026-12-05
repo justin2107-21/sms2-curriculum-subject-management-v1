@@ -194,11 +194,14 @@ class WorkingContextService
     }
 
     /**
-     * Newest content-changing audit entry by this user that still leads to an existing version. The version comes from
+     * Newest content-changing audit entry by this user that still leads to an existing version (one of $among, when given). The version comes from
      * the entry itself, its metadata, or the placement / elective group / weighting scheme or component it refers to.
      */
-    private function lastEditedVersion(int $userId): ?int
+    public function lastEditedVersion(int $userId, ?array $among = null): ?int
     {
+        if ($among === []) return null;
+        $among = array_values(array_map('intval', $among ?? []));
+        $only = $among === [] ? '' : ' AND v.id IN (' . implode(',', array_fill(0, count($among), '?')) . ')';
         $marks = implode(',', array_fill(0, count(self::CONTENT_ACTIONS), '?'));
         $stmt = RepositoryQuery::execute($this->db,
             "SELECT v.id
@@ -222,9 +225,9 @@ class WorkingContextService
                  placement.curriculum_version_id,
                  elective.curriculum_version_id,
                  scheme_placement.curriculum_version_id)
-             WHERE a.user_id = ? AND a.action IN ($marks)
+             WHERE a.user_id = ? AND a.action IN ($marks)$only
              ORDER BY a.id DESC LIMIT 1",
-            'i' . str_repeat('s', count(self::CONTENT_ACTIONS)), array_merge([$userId], self::CONTENT_ACTIONS));
+            'i' . str_repeat('s', count(self::CONTENT_ACTIONS)) . str_repeat('i', count($among)), array_merge([$userId], self::CONTENT_ACTIONS, $among));
         $row = $stmt->get_result()->fetch_row();
         $stmt->close();
         return $row ? (int)$row[0] : null;

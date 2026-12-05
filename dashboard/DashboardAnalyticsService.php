@@ -5,6 +5,7 @@ require_once __DIR__ . '/DashboardShaper.php';
 require_once __DIR__ . '/../modules/curriculum/services/OutcomeCoverageStatus.php';
 require_once __DIR__ . '/../modules/curriculum/validators/DomainExceptions.php';
 require_once __DIR__ . '/../database/ProvisionalRoles.php';
+require_once __DIR__ . '/../modules/curriculum/services/WorkingContextService.php';
 
 /**
  * Builds one role's dashboard. Read-only. The profile comes from the user's permissions; only that
@@ -23,6 +24,7 @@ final class DashboardAnalyticsService
     private const PROGRAMS = 'modules/curriculum/pages/academic_programs.php';
     private const VALIDATION = 'modules/curriculum/pages/validate_curriculum.php';
     private const COMPLIANCE = 'modules/curriculum/pages/compliance_validator.php';
+    private const WEIGHTING = 'modules/curriculum/pages/grade_weighting_setup.php';
     /** Long item lists show this many rows; the rest is behind the module's own page. */
     public const TOP = 10;
 
@@ -34,7 +36,7 @@ final class DashboardAnalyticsService
     private array $versions = [];
     private array $counted = [];
 
-    public function __construct(mysqli $db, private array $config = [])
+    public function __construct(private mysqli $db, private array $config = [])
     {
         $this->repo = new DashboardAnalyticsRepository($db);
     }
@@ -65,14 +67,18 @@ final class DashboardAnalyticsService
             static fn(array $v): bool => CurriculumReadScope::allows($v, $userId))) : [];
         $this->counted = array_values(DashboardShaper::countedVersions($this->versions));
 
-        $usesVersion = in_array($profile, ['staff', 'acad_faculty'], true);
-        $selected = $usesVersion ? $this->selectVersion($versionId) : null;
+        $approved = $profile === 'acad_faculty' ? $this->approvedCurricula() : [];
+        $selected = match ($profile) {
+            'staff' => $versionId === null ? $this->staffVersion() : $this->selectVersion($versionId),
+            'acad_faculty' => $this->approvedSelection($approved, $versionId),
+            default => null,
+        };
         $cards = match ($profile) {
             'super_admin' => $this->superAdmin(),
             'admin' => $this->admin(),
             'staff' => $this->staff($selected),
             'acad_office' => $this->acadOffice(),
-            'acad_faculty' => $this->acadFaculty($selected),
+            'acad_faculty' => $this->acadFaculty($selected, $approved),
             default => ['stats' => [], 'charts' => [], 'lists' => []],
         };
         if (empty($this->config['dashboard.show_pending_charts'] ?? true)) {
@@ -85,16 +91,12 @@ final class DashboardAnalyticsService
             'filter' => [
                 'program_id' => $programId,
                 'version_id' => $selected !== null ? (int)$selected['id'] : null,
-                'versions' => $usesVersion && $programId !== null ? array_map(static fn($v) => [
-                    'id' => (int)$v['id'], 'label' => $v['version_label'], 'status' => $v['status'], 'curriculum_code' => $v['curriculum_code'],
-                ], $this->versions) : [],
+                'versions' => $profile === 'staff' && $programId !== null ? DashboardShaper::versionOptions($this->versions) : [],
             ],
             'stats' => array_slice($cards['stats'], 0, 4),
             'charts' => $cards['charts'],
             'lists' => $cards['lists'],
             'layout' => $cards['layout'] ?? [],
-            // Admin shows this rule as an ⓘ tooltip on the cards that use it, not as a separate line.
-            'version_rule' => $profile !== 'admin' && (isset($cards['charts']['completeness']) || isset($cards['charts']['prerequisite_health'])) ? self::VERSION_RULE_NOTE : '',
             'show_pending_charts' => (bool)($this->config['dashboard.show_pending_charts'] ?? true),
         ];
     }
@@ -272,39 +274,114 @@ final class DashboardAnalyticsService
             $this->stat('waiting', 'Awaiting decision', count($waiting), self::CURRICULA),
             $this->stat('failing', 'Not met checks', count($failing), 'modules/curriculum/pages/validation_history.php'),
         ];
-        $charts = ['term_load' => $this->termLoad($selected), 'prerequisite_health' => $this->prerequisiteHealth(),
-            'compliance_working' => $this->complianceWorking($selected)];
-        $charts['units_by_category'] = $this->unitsByCategory();
+        $rule = ['info' => self::VERSION_RULE_NOTE];
+        $mineRows = array_merge($returned, $drafts);
+        $charts = [
+            'term_load' => $this->termLoad($selected) + $rule,
+            'readiness' => $this->readiness($selected) + $rule,
+            'outcome_coverage' => $this->outcomeStatus($selected),
+            'compliance_working' => $this->complianceWorking($selected),
+            'prerequisite_health' => $this->prerequisiteHealth(),
+            'needs_attention' => $this->staffAttention($mine, $returned, $failing),
+            'my_versions' => $this->meta('My versions', 'versions', self::CURRICULA, 'Returned for changes first, then your drafts.', $mineRows === [] ? DashboardShaper::empty('No drafts or returned versions.')
+                : DashboardShaper::ok(['total_rows' => count($mineRows), 'rows' => array_map(fn($v) => [
+                    'program' => (string)$v['program_code'], 'curriculum' => (string)$v['curriculum_code'], 'version' => (string)$v['version_label'],
+                    'status_key' => $v['review_status'] === 'returned' ? 'returned' : 'draft', 'status' => $v['review_status'] === 'returned' ? 'Returned' : 'Draft',
+                    'placements' => (int)$v['placements'],
+                    'next' => $v['review_status'] === 'returned' ? 'Revise and resubmit' : DashboardShaper::draftNextStep((int)$v['placements'], (int)$v['runs']),
+                    'note' => $v['review_status'] === 'returned' ? ($v['last_reason'] ?: 'none recorded') : null,
+                    'href' => $this->versionHref(self::CURRICULA, $v),
+                ], array_slice($mineRows, 0, self::TOP))])) + ['wide' => true],
+        ];
+        $lists = [];
+        $layout = array_keys($charts);
+        return compact('stats', 'charts', 'lists', 'layout');
+    }
 
-        $attention = [];
-        foreach ($failing as $v) {
-            $attention[] = ['primary' => $this->versionName($v), 'secondary' => (int)$v['failed_count'] . ' not met checks', 'meta' => ''];
+    /** Graduate outcome rows of a version with their coverage status; null when the catalog does not cover the program or is not loaded. */
+    private function outcomeStatuses(array $v): ?array
+    {
+        $rows = $this->outcomeRows($v);
+        return $rows === null ? null : DashboardShaper::outcomeStatusCounts($rows);
+    }
+
+    private function outcomeRows(array $v): ?array
+    {
+        if (strtoupper((string)$v['program_code']) !== self::OUTCOME_PROGRAM_CODE) return null;
+        return $this->repo->outcomeCoverage((int)$v['id'], self::OUTCOME_SOURCE_KEY) ?: null;
+    }
+
+    private function noOutcomes(array $v): string
+    {
+        return strtoupper((string)$v['program_code']) !== self::OUTCOME_PROGRAM_CODE
+            ? 'Graduate outcomes are loaded only for BSIT.' : 'The BSIT graduate-outcome catalog has not been loaded yet.';
+    }
+
+    private function outcomeStatus(?array $selected): array
+    {
+        $title = 'Outcome coverage';
+        if ($selected === null) return $this->meta($title, 'donut', self::MAPPING, 'Graduate outcomes by coverage status.', DashboardShaper::empty('Pick a program and version.'));
+        $counts = $this->outcomeStatuses($selected);
+        $description = 'Graduate outcomes by coverage status in ' . $this->versionName($selected) . '.';
+        if ($counts === null) return $this->meta($title, 'donut', self::MAPPING, $description, DashboardShaper::empty($this->noOutcomes($selected)));
+        // "Not assessed" (linked, no coverage review yet) is shown only when it occurs, so the total stays the whole catalog.
+        if ($counts['Not assessed'] === 0) unset($counts['Not assessed']);
+        return $this->meta($title, 'donut', self::MAPPING, $description, $this->donut(array_map(static fn($k, $v) => ['label' => $k, 'value' => $v], array_keys($counts), $counts), 'No graduate outcomes to count.'));
+    }
+
+    /** What the working version still needs. Only facts that are stored: there is no prerequisite review record, so no bar for it. */
+    private function readiness(?array $selected): array
+    {
+        $title = 'Submission readiness';
+        $description = 'What is still missing before you submit.';
+        if ($selected === null) return $this->meta($title, 'readiness', self::CURRICULA, $description, DashboardShaper::empty('Pick a program and version'));
+        $id = (int)$selected['id'];
+        $bars = [];
+        $bar = function (string $key, string $label, string $path, ?int $done, int $total, string $none) use (&$bars, $selected): void {
+            $bars[] = ['key' => $key, 'label' => $label, 'done' => $done, 'total' => $total, 'note' => $total > 0 ? '' : $none, 'href' => $this->versionHref($path, $selected)];
+        };
+        $assigned = array_flip($this->repo->assignedSubjectIds((int)$selected['program_id']));
+        $placed = [];
+        foreach ($this->repo->placementsForVersions([$id]) as $p) if (isset($assigned[(int)$p['subject_id']])) $placed[(int)$p['subject_id']] = true;
+        $bar('placed', 'Subjects placed', self::MAPPING, count($placed), count($assigned), 'No subjects are assigned to this program.');
+        if ($this->allow('grade_weighting.view')) {
+            $w = $this->repo->gradeWeightingForVersions([$id])[$id] ?? ['placements' => 0, 'complete' => 0];
+            $bar('weighting', 'Grade weighting complete', self::WEIGHTING, $w['complete'], $w['placements'], 'No placements yet.');
+        }
+        $outcomes = $this->outcomeStatuses($selected);
+        $bar('outcomes', 'Outcomes mapped', self::MAPPING, $outcomes['Mapped'] ?? null, $outcomes === null ? 0 : array_sum($outcomes), $this->noOutcomes($selected));
+        if ($this->allow('compliance.view')) {
+            $run = $this->repo->latestComplianceRuns([$id])[0] ?? null;
+            $total = $run === null ? 0 : (int)$run['passed_count'] + (int)$run['failed_count'] + (int)$run['not_evaluated_count'];
+            $bar('check', 'Latest check met', self::VALIDATION, $run === null ? null : (int)$run['passed_count'], $total, $run === null ? 'Not checked yet.' : 'The latest run evaluated no rules.');
+        }
+        return $this->meta($title, 'readiness', self::CURRICULA, $description, DashboardShaper::ok(['version' => $this->versionName($selected), 'bars' => $bars]));
+    }
+
+    /** One line per thing to fix in my versions, each linking to the module that fixes it. */
+    private function staffAttention(array $mine, array $returned, array $failing): array
+    {
+        $lines = [];
+        $add = function (string $key, array $v, string $what, int $count, string $path, string $module) use (&$lines): void {
+            $lines[] = ['key' => $key, 'label' => $this->versionName($v) . ': ' . $what, 'count' => $count, 'module' => $this->versionHref($path, $v), 'module_label' => $module];
+        };
+        foreach ($returned as $v) $add('returned', $v, 'returned for changes', 1, self::CURRICULA, 'Curriculum Builder');
+        foreach ($failing as $v) $add('not_met', $v, 'checks not met', (int)$v['failed_count'], self::VALIDATION, 'Validate Curriculum');
+        $open = [];
+        foreach ($mine as $v) if ($v['status'] !== 'archived' && (int)$v['placements'] > 0) $open[(int)$v['id']] = $v;
+        foreach ($open as $v) {
+            $unmapped = $this->outcomeStatuses($v)['Unmapped'] ?? 0;
+            if ($unmapped > 0) $add('unmapped', $v, 'outcomes unmapped', $unmapped, self::MAPPING, 'Subject Mapping');
         }
         if ($this->allow('grade_weighting.view')) {
-            $ids = [];
-            foreach ($mine as $v) if ($v['status'] !== 'archived' && (int)$v['placements'] > 0) $ids[(int)$v['id']] = $v;
-            $weights = $this->repo->gradeWeightingForVersions(array_keys($ids));
-            foreach ($ids as $id => $v) {
+            $weights = $this->repo->gradeWeightingForVersions(array_keys($open));
+            foreach ($open as $id => $v) {
                 $w = $weights[$id] ?? ['placements' => 0, 'complete' => 0];
-                $incomplete = $w['placements'] - $w['complete'];
-                if ($w['placements'] > 0 && $incomplete > 0) {
-                    $attention[] = ['primary' => $this->versionName($v), 'secondary' => $incomplete . ' of ' . $w['placements'] . ' placements with incomplete grade weighting', 'meta' => ''];
-                }
+                if ($w['placements'] > $w['complete']) $add('weighting', $v, 'placements with incomplete grade weighting', $w['placements'] - $w['complete'], self::WEIGHTING, 'Grade Weighting Setup');
             }
         }
-        $lists = [
-            'returned_list' => $this->meta('Returned for changes', 'list', self::CURRICULA, '', $this->listOf(array_map(fn($v) => [
-                'primary' => $this->versionName($v), 'secondary' => 'Reason: ' . ($v['last_reason'] ?: 'none recorded'), 'meta' => $v['updated_at'],
-            ], array_slice($returned, 0, 5)), 'Nothing returned.')),
-            'my_drafts' => $this->meta('My drafts', 'list', self::CURRICULA, '', $this->listOf(array_map(fn($v) => [
-                'primary' => $this->versionName($v),
-                'secondary' => (int)$v['placements'] . ' placements · Next: ' . DashboardShaper::draftNextStep((int)$v['placements'], (int)$v['runs']),
-                'meta' => $v['updated_at'],
-            ], array_slice($drafts, 0, 5)), 'No drafts.')),
-            'needs_attention' => $this->meta('Needs attention', 'list', self::CURRICULA, 'Not met checks and incomplete grade weighting in your versions.',
-                $this->listOf(array_slice($attention, 0, 8), 'Nothing needs attention.')),
-        ];
-        return compact('stats', 'charts', 'lists');
+        return $this->meta('Needs attention', 'checks', null, 'Things to fix in your versions.', $lines === [] ? DashboardShaper::empty('Nothing needs attention.')
+            : DashboardShaper::ok(['checks' => array_slice($lines, 0, 8), 'total_rows' => count($lines)]));
     }
 
     private function acadOffice(): array
@@ -337,7 +414,7 @@ final class DashboardAnalyticsService
         $queue = array_map(fn($r) => [
             'program' => (string)$r['program_code'], 'curriculum' => (string)$r['curriculum_code'], 'version' => (string)$r['version_label'],
             'submitted_by' => $this->person($r), 'submitted_at' => (string)$r['submitted_at'], 'days_waiting' => $waitDays($r),
-            'href' => self::CURRICULA . '?program_id=' . (int)$r['program_id'] . '&curriculum_id=' . (int)$r['curriculum_id'] . '&version_id=' . (int)$r['id'],
+            'href' => $this->versionHref(self::CURRICULA, $r),
         ] + ($canCheck ? ['check' => DashboardShaper::checkResult($runs[(int)$r['id']] ?? null)] : []), array_slice($awaiting, 0, self::TOP));
 
         $charts = [
@@ -404,30 +481,78 @@ final class DashboardAnalyticsService
             + ($this->programId === null ? [] : ['info' => 'Pairs where either subject is placed in a curriculum of this program.']);
     }
 
-    private function acadFaculty(?array $selected): array
+    private function acadFaculty(?array $selected, array $approved): array
     {
-        $outcomes = $this->outcomeCoverage($selected);
+        $subjects = [];
+        foreach ($this->repo->placementsForVersions(array_map(static fn($v) => (int)$v['id'], $approved)) as $p) $subjects[(int)$p['subject_id']] = true;
+        $latest = $approved[0] ?? null;
         $stats = [
-            $this->stat('approved', 'Approved curricula', $this->countReview('approved'), self::CURRICULA),
+            $this->stat('approved', 'Approved curricula', count($approved), self::CURRICULA),
+            $this->stat('approved_programs', 'Programs with an approved curriculum', count(array_unique(array_map(static fn($v) => (int)$v['program_id'], $approved))), self::PROGRAMS),
+            $this->stat('approved_subjects', 'Subjects in approved curricula', count($subjects), self::MAPPING),
+            $this->stat('latest_approved', 'Latest approved', $latest === null ? '-' : $latest['curriculum_code'] . ' · ' . $latest['version_label'], self::CURRICULA,
+                $latest === null ? '' : $this->approvedOn($latest)) + ['text' => true],
         ];
-        $stats[] = $outcomes['status'] === DashboardShaper::OK
-            ? $this->stat('outcomes', 'Outcomes covered', count(array_filter($outcomes['data']['outcomes'], static fn($o) => $o['mapped_subjects'] > 0)), self::MAPPING, 'of ' . count($outcomes['data']['outcomes']) . ' · ' . $selected['version_label'])
-            : ['key' => 'outcomes', 'label' => 'Outcomes covered', 'value' => null, 'detail' => 'Not available yet', 'module' => self::MAPPING];
-        $stats[] = ['key' => 'my_subjects', 'label' => 'My subjects', 'value' => null, 'detail' => 'Pending: no faculty-subject link', 'module' => null];
+        $lists = [];
+        if ($selected === null) {
+            // Nothing approved in this filter: one card explains it, instead of a page of empty charts.
+            $charts = ['no_approved' => $this->meta($this->programId === null ? 'No approved curriculum yet' : 'No approved curriculum for this program yet', 'notice', null,
+                'Approved curricula appear here once the Academic Office approves them.', DashboardShaper::ok([])) + ['wide' => true, 'notice' => true]];
+            $layout = array_keys($charts);
+            return compact('stats', 'charts', 'lists', 'layout');
+        }
+        $line = 'Version: ' . $this->versionName($selected);
+        $term = array_merge($this->termLoad($selected), ['description' => $line]);
+        if (!empty($term['data']['merged_labels'])) {
+            // No footnotes on this page: the combined spellings go into the ⓘ tooltip.
+            $term['info'] = 'Labels combined: ' . implode('; ', array_map(static fn($m) => $m['label'] . ' (stored as ' . implode(', ', $m['stored_values']) . ')', $term['data']['merged_labels']));
+            $term['data']['merged_labels'] = [];
+        }
+        $siblings = array_values(array_filter($approved, static fn($v) => (int)$v['program_id'] === (int)$selected['program_id']));
+        if (count($siblings) > 1) {
+            $term['selector'] = ['label' => 'Curriculum', 'value' => (int)$selected['id'],
+                'options' => array_map(static fn($v) => ['id' => (int)$v['id'], 'label' => $v['curriculum_code'] . ' · ' . $v['version_label']], $siblings)];
+        }
+        $rows = $this->outcomeRows($selected);
         $charts = [
-            'outcome_coverage' => $this->meta('Outcome coverage', 'radar', self::MAPPING,
-                $selected === null ? 'Subjects mapped to each graduate outcome.' : 'Subjects mapped to each graduate outcome in ' . $this->versionName($selected) . '.', $outcomes),
-            'term_load' => $this->termLoad($selected),
-            'units_by_category' => $this->unitsByCategory(),
+            'term_load' => $term,
+            'outcome_coverage' => array_merge($this->outcomeStatus($selected), ['description' => $line]),
+            'outcome_subjects' => $this->meta('Subjects mapped per graduate outcome', 'bar', self::MAPPING, $line, $rows === null ? DashboardShaper::empty($this->noOutcomes($selected))
+                : DashboardShaper::ok(['outcomes' => array_map(static fn($r) => ['code' => (string)$r['outcome_code'], 'text' => (string)$r['outcome_text'], 'subjects' => (int)$r['mapped_subjects']], $rows)])),
+            'prerequisite_health' => array_merge($this->prerequisiteHealth([$selected]), ['description' => $line]),
         ];
+        // The cards above follow the selected version, so their module links carry it.
+        foreach ($charts as $key => $card) $charts[$key]['context'] = ['program_id' => (int)$selected['program_id'], 'version_id' => (int)$selected['id']];
+        $units = [];
+        foreach ($this->repo->placementTotals(array_map(static fn($v) => (int)$v['id'], $approved)) as $r) $units[(int)$r['version_id']] = round((float)$r['required_units'] + (float)$r['optional_units'], 2);
+        $charts['approved_curricula'] = $this->meta('Approved curricula', 'approved', self::CURRICULA, 'Select a row to show it in the charts.', DashboardShaper::ok(['rows' => array_map(fn($v) => [
+            'id' => (int)$v['id'], 'program' => (string)$v['program_code'], 'curriculum' => (string)$v['curriculum_code'], 'version' => (string)$v['version_label'],
+            'approved' => $this->approvedOn($v), 'units' => $units[(int)$v['id']] ?? 0.0, 'selected' => (int)$v['id'] === (int)$selected['id'],
+            'href' => $this->versionHref(self::CURRICULA, $v),
+        ], $approved)])) + ['wide' => true];
+        $layout = array_keys($charts);
+        return compact('stats', 'charts', 'lists', 'layout');
+    }
+
+    /** Approved BCP versions in the current filter, one per curriculum (its latest approval), newest approval first. */
+    private function approvedCurricula(): array
+    {
         $approved = array_values(array_filter($this->versions, static fn($v) => $v['review_status'] === 'approved' && $v['status'] !== 'archived'));
-        $lists = [
-            'approved_curricula' => $this->meta('Approved curricula', 'list', self::CURRICULA, '', $this->listOf(array_map(fn($v) => [
-                'primary' => $this->labelledRow($v), 'secondary' => $v['curriculum_name'], 'meta' => '',
-            ], array_slice($approved, 0, 5)), 'None approved yet.')),
-            'recently_approved' => $this->approvedList('Recently approved'),
-        ];
-        return compact('stats', 'charts', 'lists');
+        $dates = $this->repo->approvalDates(array_map(static fn($v) => (int)$v['id'], $approved));
+        return DashboardShaper::latestApproved(array_map(static fn($v) => $v + ['approved_at' => $dates[(int)$v['id']] ?? ''], $approved));
+    }
+
+    private function approvedOn(array $v): string
+    {
+        return $v['approved_at'] === '' ? 'Approval date not recorded' : 'Approved ' . date('j M Y', (int)strtotime($v['approved_at']));
+    }
+
+    /** Faculty: the chosen approved curriculum, else the latest approved one. */
+    private function approvedSelection(array $approved, ?int $versionId): ?array
+    {
+        if ($versionId === null) return $approved[0] ?? null;
+        foreach ($approved as $v) if ((int)$v['id'] === $versionId) return $v;
+        throw new DomainValidationException('The selected version is not an approved curriculum of this program or strand.');
     }
 
     // ---- Cards ----
@@ -451,18 +576,19 @@ final class DashboardAnalyticsService
             $rows === [] ? DashboardShaper::empty('No curriculum with subjects yet.') : DashboardShaper::ok(['rows' => array_slice($rows, 0, self::TOP), 'total_rows' => $total]));
     }
 
-    private function prerequisiteHealth(): array
+    private function prerequisiteHealth(?array $only = null): array
     {
         $title = 'Prerequisite health';
         $module = 'modules/curriculum/pages/prerequisite_configuration.php';
         if (!$this->allow('curriculum.view', 'prerequisite.view')) return $this->meta($title, 'bar', $module, '', DashboardShaper::empty());
-        $ids = array_map(static fn($v) => (int)$v['id'], $this->counted);
+        $versions = $only ?? $this->counted;
+        $ids = array_map(static fn($v) => (int)$v['id'], $versions);
         $byVersionPlacements = [];
         foreach ($this->repo->placementsForVersions($ids) as $p) $byVersionPlacements[(int)$p['version_id']][] = $p;
         $byVersionEdges = [];
         foreach ($this->repo->prerequisiteEdges($ids) as $e) $byVersionEdges[(int)$e['version_id']][] = $e;
         $rows = [];
-        foreach ($this->counted as $v) {
+        foreach ($versions as $v) {
             $id = (int)$v['id'];
             if (empty($byVersionPlacements[$id])) continue;
             $rows[] = DashboardShaper::prerequisiteHealthRow($v['program_code'] . ' · ' . $v['curriculum_code'] . ' · ' . $v['version_label'],
@@ -472,7 +598,7 @@ final class DashboardAnalyticsService
         // Curricula with the most conflicts first, then the lowest prerequisite coverage.
         usort($rows, static fn($a, $b) => [-($a['later_term'] + $a['circular']), $a['percent'] ?? 101, $a['label']] <=> [-($b['later_term'] + $b['circular']), $b['percent'] ?? 101, $b['label']]);
         $data = ['total_rows' => count($rows), 'rows' => array_slice($rows, 0, self::TOP)];
-        if ($this->programId !== null) {
+        if ($this->programId !== null || $only !== null) {
             $histogram = DashboardShaper::prerequisiteHistogram($this->repo->prerequisiteCounts($ids));
             if ($histogram['status'] === DashboardShaper::OK) $data['histogram'] = $histogram['data'];
         }
@@ -484,24 +610,6 @@ final class DashboardAnalyticsService
         $title = 'Term load by year and semester';
         return $this->meta($title, 'bar', self::MAPPING, $selected === null ? 'Subjects or units per term.' : 'Version: ' . $this->versionName($selected) . '.',
             $selected === null ? DashboardShaper::empty('Choose a version in the picker or the filter above.') : DashboardShaper::termLoad($this->repo->placements((int)$selected['id'])));
-    }
-
-    private function outcomeCoverage(?array $selected): array
-    {
-        if ($selected === null) return DashboardShaper::empty('No version available yet.');
-        if (strtoupper((string)$selected['program_code']) !== self::OUTCOME_PROGRAM_CODE) {
-            return DashboardShaper::unavailable('Graduate outcomes are loaded only for BSIT (CHED CMO 25, s. 2015).');
-        }
-        $rows = $this->repo->outcomeCoverage((int)$selected['id'], self::OUTCOME_SOURCE_KEY);
-        if ($rows === []) return DashboardShaper::unavailable('The BSIT graduate-outcome catalog has not been loaded yet.');
-        if (array_sum(array_map(static fn($r) => (int)$r['mapped_subjects'], $rows)) === 0) {
-            return DashboardShaper::empty('No subjects are mapped to graduate outcomes for this version yet.');
-        }
-        return DashboardShaper::ok(['outcomes' => array_map(static fn($r) => [
-            'code' => (string)$r['outcome_code'], 'text' => (string)$r['outcome_text'],
-            'mapped_subjects' => (int)$r['mapped_subjects'], 'assessment_state' => $r['assessment_state'] ?: null,
-            'coverage_status' => OutcomeCoverageStatus::of($r['assessment_state'] ?: null, (int)$r['mapped_subjects']),
-        ], $rows)]);
     }
 
     private function compliance(array $versions, string $none, string $unchecked): array
@@ -539,26 +647,11 @@ final class DashboardAnalyticsService
         ], 'The latest run evaluated no rules.'));
     }
 
-    private function unitsByCategory(): array
-    {
-        return $this->meta('Units by subject category', 'donut', 'modules/curriculum/pages/subjects.php', 'Units per subject category.',
-            DashboardShaper::unavailable('Subjects do not have a category yet. This chart starts working when that field is added.'));
-    }
-
     /** Part of a whole, at most six fixed categories. Zero categories stay in the legend. */
     private function donut(array $segments, string $emptyReason): array
     {
         $total = array_sum(array_column($segments, 'value'));
         return $total > 0 ? DashboardShaper::ok(['segments' => array_values($segments), 'total' => $total]) : DashboardShaper::empty($emptyReason);
-    }
-
-    private function approvedList(string $title): array
-    {
-        $readable = array_flip(array_map(static fn($v) => (int)$v['id'], $this->versions));
-        $rows = array_filter($this->repo->recentlyApproved($this->programId, 10), static fn($r) => isset($readable[(int)$r['id']]));
-        return $this->meta($title, 'list', self::CURRICULA, '', $this->listOf(array_map(fn($r) => [
-            'primary' => $this->labelledRow($r), 'secondary' => 'Approved by ' . $this->person($r), 'meta' => $r['created_at'],
-        ], array_slice(array_values($rows), 0, 5)), 'None approved yet.'));
     }
 
     // ---- Helpers ----
@@ -577,20 +670,34 @@ final class DashboardAnalyticsService
         return DashboardShaper::bestVersion($this->counted);
     }
 
+    /** Staff default (DashboardShaper::staffDefaultVersion) within the versions in the current filter; without any draft, the shared choice. */
+    private function staffVersion(): ?array
+    {
+        $byId = [];
+        foreach ($this->versions as $v) $byId[(int)$v['id']] = $v;
+        $mine = array_values(array_filter($this->repo->myVersions($this->userId, $this->programId), static fn($v) => isset($byId[(int)$v['id']])));
+        $drafts = array_filter($byId, [DashboardShaper::class, 'isOpenDraft']);
+        $edited = (new WorkingContextService($this->db, fn(): bool => false))->lastEditedVersion($this->userId, array_keys($drafts));
+        $id = DashboardShaper::staffDefaultVersion($edited,
+            array_values(array_filter($mine, static fn($v) => $v['review_status'] === 'returned')),
+            array_values(array_intersect_key($drafts, array_flip(array_map(static fn($v) => (int)$v['id'], $mine)))),
+            array_values($drafts));
+        return $id !== null ? $byId[$id] : $this->selectVersion(null);
+    }
+
     private function countReview(string $state): int
     {
         return count(array_filter($this->versions, static fn($v) => $v['review_status'] === $state && $v['status'] !== 'archived'));
     }
 
+    private function versionHref(string $path, array $v): string
+    {
+        return $path . '?program_id=' . (int)$v['program_id'] . '&curriculum_id=' . (int)$v['curriculum_id'] . '&version_id=' . (int)$v['id'];
+    }
+
     private function versionName(array $v): string
     {
         return $v['program_code'] . ' · ' . $v['curriculum_code'] . ' · ' . $v['version_label'];
-    }
-
-    private function labelledRow(array $v): string
-    {
-        return 'Curriculum ' . $v['curriculum_code'] . ' · Version ' . $v['version_label'] . ' · '
-            . (($v['effective_academic_year'] ?? '') !== '' && $v['effective_academic_year'] !== null ? 'Effective ' . $v['effective_academic_year'] : 'Effective date not set');
     }
 
     private function person(array $r): string

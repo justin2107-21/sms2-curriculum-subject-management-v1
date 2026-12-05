@@ -5,7 +5,9 @@
   // and fires "change", so page code keeps listening to the select as before.
   // Options use the shared record-autocomplete classes so the picker looks like the other
   // record pickers (Subject Mapping, Pre-requisite Configuration).
-  // Options are built once; typing only toggles `hidden` (debounced), so 100+ programs stay fast.
+  // Options are built once (again only on "csms:picker-rebuild"); typing only toggles `hidden` (debounced), so 100+ programs stay fast.
+  // data-picker-compact: the closed picker shows only the short text (program code, or the option's data-short).
+  // data-picker-kind="version": a version list (name, curriculum code, status chip) without the level buttons.
 
   const LEVELS = [['all', 'All'], ['college', 'College'], ['shs', 'Senior High']];
   let uid = 0;
@@ -13,15 +15,18 @@
   function enhance(select) {
     const id = 'csmsPicker' + (++uid);
     const label = document.querySelector(`label[for="${select.id}"]`);
+    const versions = select.dataset.pickerKind === 'version';
+    const compact = 'pickerCompact' in select.dataset;
+    const noun = versions ? 'version' : 'program';
     const wrap = document.createElement('div');
     wrap.className = 'csms-picker';
     wrap.innerHTML =
       `<button type="button" class="csms-picker__trigger" id="${id}Trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="${id}Panel">` +
         '<span class="csms-picker__value"></span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>' +
       `<div class="csms-picker__panel" id="${id}Panel" hidden>` +
-        `<input type="search" class="csms-picker__search" id="${id}Search" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="${id}List" autocomplete="off" placeholder="Search code or name" aria-label="Search programs and strands">` +
-        `<div class="csms-picker__levels" role="group" aria-label="Level">` +
-          LEVELS.map(([v, t], i) => `<button type="button" data-level="${v}" aria-pressed="${i === 0}">${t}</button>`).join('') + '</div>' +
+        `<input type="search" class="csms-picker__search" id="${id}Search" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="${id}List" autocomplete="off" placeholder="${versions ? 'Search version or curriculum' : 'Search code or name'}" aria-label="${versions ? 'Search versions' : 'Search programs and strands'}">` +
+        (versions ? '' : `<div class="csms-picker__levels" role="group" aria-label="Level">` +
+          LEVELS.map(([v, t], i) => `<button type="button" data-level="${v}" aria-pressed="${i === 0}">${t}</button>`).join('') + '</div>') +
         `<p class="csms-picker__count" id="${id}Count" aria-live="polite"></p>` +
         `<div class="csms-picker__list record-autocomplete-options" id="${id}List" role="listbox"></div>` +
       '</div>';
@@ -40,7 +45,7 @@
     const levelButtons = [...wrap.querySelectorAll('[data-level]')];
     if (label) { trigger.setAttribute('aria-labelledby', `${label.id} ${id}Trigger`); list.setAttribute('aria-labelledby', label.id); }
 
-    // Build every row once.
+    // One row per option.
     const items = [];
     const groups = [];
     const addOption = (opt, groupEl) => {
@@ -59,12 +64,24 @@
         row.querySelector('.record-autocomplete-code').textContent = code;
         row.querySelector('.record-autocomplete-label').textContent = name;
       }
+      if (opt.dataset.status) {
+        const chip = document.createElement('span');
+        chip.className = 'csms-chip csms-chip--' + opt.dataset.status;
+        chip.textContent = opt.dataset.statusLabel || '';
+        row.appendChild(chip);
+      }
       const item = { value: opt.value, code, name, all, inactive, level: opt.dataset.level || 'college', row, groupEl,
-        haystack: (code + ' ' + name).toLowerCase(), display: all ? 'All programs' : `${code} · ${name}` };
+        haystack: (code + ' ' + name).toLowerCase(), display: all ? 'All programs' : `${code} · ${name}`,
+        short: all ? 'All programs' : (opt.dataset.short || code) };
       row.dataset.index = String(items.length);
       items.push(item);
       (groupEl || list).appendChild(row);
     };
+    const empty = document.createElement('p');
+    empty.className = 'record-autocomplete-state empty';
+    function build() {
+    items.length = groups.length = 0;
+    list.textContent = '';
     [...select.children].forEach(child => {
       if (child.tagName === 'OPTGROUP') {
         const g = document.createElement('div');
@@ -83,10 +100,10 @@
         addOption(child, null);
       }
     });
-    const empty = document.createElement('p');
-    empty.className = 'record-autocomplete-state empty';
     empty.hidden = true;
     list.appendChild(empty);
+    }
+    build();
 
     let level = 'all';
     let visible = items.slice();
@@ -95,7 +112,8 @@
 
     function syncTrigger() {
       const cur = items.find(i => i.value === select.value) || items[0];
-      valueEl.textContent = cur.display + (cur.inactive ? ' (Inactive)' : '');
+      if (!cur) { valueEl.textContent = ''; trigger.title = ''; return; }
+      valueEl.textContent = (compact ? cur.short : cur.display) + (cur.inactive ? ' (Inactive)' : '');
       trigger.title = cur.display;
       items.forEach(i => i.row.classList.toggle('is-current', i === cur));
     }
@@ -119,9 +137,9 @@
       });
       groups.forEach(g => { g.hidden = !g.querySelector('[role="option"]:not([hidden])'); });
       const matches = visible.filter(i => !i.all).length;
-      count.textContent = matches === 1 ? '1 program' : `${matches} programs`;
+      count.textContent = matches === 1 ? '1 ' + noun : `${matches} ${noun}s`;
       empty.hidden = matches > 0;
-      if (!matches) empty.textContent = q ? `No program matches '${search.value.trim()}'` : 'No programs at this level.';
+      if (!matches) empty.textContent = q ? `No ${noun} matches '${search.value.trim()}'` : `No ${noun}s at this level.`;
       setActive(-1);
       if (visible.length && q) setActive(0);
     }
@@ -170,6 +188,7 @@
     document.addEventListener('click', e => { if (!wrap.contains(e.target)) close(false); });
     wrap.addEventListener('focusout', e => { if (e.relatedTarget && !wrap.contains(e.relatedTarget)) close(false); });
     select.addEventListener('csms:picker-sync', syncTrigger);
+    select.addEventListener('csms:picker-rebuild', () => { close(false); active = -1; visible = []; build(); visible = items.slice(); syncTrigger(); });
     syncTrigger();
   }
 

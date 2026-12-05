@@ -147,6 +147,17 @@ foreach (['DashboardShaper.php', 'DashboardAnalyticsService.php', 'DashboardAnal
     shapeCheck(!preg_match('/\b(sample|demo|fake|mock|lorem)\b/i', $source), "No sample data markers in $file");
 }
 
+shapeCheck(DashboardShaper::outcomeStatusCounts([['assessment_state' => null, 'mapped_subjects' => 0], ['assessment_state' => 'complete', 'mapped_subjects' => 2], ['assessment_state' => 'incomplete', 'mapped_subjects' => 1], ['assessment_state' => null, 'mapped_subjects' => 1]])
+    === ['Mapped' => 1, 'Unmapped' => 1, 'Incomplete' => 1, 'Not assessed' => 1], 'Outcome status counts');
+$approval = static fn(int $id, int $curriculum, string $at): array => ['id' => $id, 'curriculum_id' => $curriculum, 'approved_at' => $at];
+shapeCheck(array_column(DashboardShaper::latestApproved([$approval(1, 10, '2026-01-01'), $approval(2, 10, '2026-03-01'), $approval(3, 11, '2026-02-01')]), 'id') === [2, 3], 'One approved version per curriculum, newest first');
+// Staff version default and picker texts.
+$draft = static fn(int $id, string $created): array => ['id' => $id, 'created_at' => $created];
+shapeCheck(DashboardShaper::staffDefaultVersion(7, [$draft(2, 'x')], [], []) === 7 && DashboardShaper::staffDefaultVersion(null, [$draft(2, 'x')], [$draft(3, 'x')], []) === 2
+    && DashboardShaper::staffDefaultVersion(null, [], [$draft(3, '2026-01-01'), $draft(4, '2026-02-01')], [$draft(9, '2027-01-01')]) === 4
+    && DashboardShaper::staffDefaultVersion(null, [], [], [$draft(9, '2026-01-01')]) === 9 && DashboardShaper::staffDefaultVersion(null, [], [], []) === null, 'Staff default: last edited, returned, newest draft');
+$option = static fn(int $id, string $label, string $status, string $review = 'not_started'): array => ['id' => $id, 'version_label' => $label, 'status' => $status, 'review_status' => $review, 'curriculum_code' => 'C' . $id];
+shapeCheck(array_column(DashboardShaper::versionOptions([$option(1, 'A', 'draft'), $option(2, 'B', 'draft'), $option(3, 'B', 'draft', 'returned')]), 'short') === ['A', 'B · Draft', 'B · Returned'], 'Version picker adds the status only to repeated names');
 // Acad Office helpers.
 shapeCheck(DashboardShaper::waitingDetail(null) === 'Nothing waiting' && DashboardShaper::waitingDetail(0) === 'Oldest waiting less than 1 day'
     && DashboardShaper::waitingDetail(1) === 'Oldest waiting 1 day' && DashboardShaper::waitingDetail(9) === 'Oldest waiting 9 days', 'Awaiting KPI subtitle');

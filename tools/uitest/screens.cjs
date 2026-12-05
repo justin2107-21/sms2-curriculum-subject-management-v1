@@ -159,7 +159,7 @@ async function main() {
         await sleep(1500); // charts and fonts settle
         const finalPath = await evaluate('location.pathname + location.search');
         const name = `${role}-${url.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '')}-${width}.png`;
-        if (!['superdash', 'rerender', 'sidebaractive', 'ctxfirst'].includes(arg('probe', ''))) await shot(path.join(out, name)); // superdash: DOM checks only, no screenshots
+        if (!['superdash', 'rerender', 'staffheader', 'faculty', 'sidebaractive', 'ctxfirst'].includes(arg('probe', ''))) await shot(path.join(out, name)); // superdash: DOM checks only, no screenshots
         const overflow = await evaluate('document.documentElement.scrollWidth > window.innerWidth');
         const contentOverflow = await evaluate('(() => { const c = document.querySelector("main.content, .main .content"); return c ? c.scrollWidth - c.clientWidth : 0; })()');
         const sidebar = await sidebarCheck();
@@ -1337,6 +1337,65 @@ async function main() {
       }
     }
 
+    if (arg('probe', '') === 'staffheader') {
+      // Staff header: pickers on the title row, one line; closed texts short, open lists full; Version only with a program. No screenshots.
+      report.staffHeader = {};
+      for (const url of urls) for (const width of widths) {
+        await setWidth(width);
+        await navigate(base + url);
+        await sleep(1800);
+        const read = () => evaluate(`(() => {
+          const box = e => e.getBoundingClientRect(), head = document.querySelector('.csms-dash-header'), title = head.firstElementChild, form = document.getElementById('dashboardFilter');
+          const triggers = [...form.querySelectorAll('.csms-picker__trigger')].filter(t => t.getClientRects().length);
+          return { sameRow: box(form).top < box(title).bottom && box(form).left >= box(title).right - 1, right: Math.round(box(head).right - box(form).right),
+            lines: new Set(triggers.map(t => Math.round(box(t).top))).size, closed: triggers.map(t => t.innerText.trim()), w: triggers.map(t => Math.round(box(t).width)), h: triggers.map(t => Math.round(box(t).height)),
+            versionShown: !!document.getElementById('dashboardVersionWrap').getClientRects().length, value: document.getElementById('dashboardVersion').value,
+            overflow: document.documentElement.scrollWidth > innerWidth };
+        })()`);
+        const open = index => evaluate(`(() => { const u = [...document.querySelectorAll('#dashboardFilter .csms-picker')][${index}]; u.querySelector('.csms-picker__trigger').click();
+          const p = u.querySelector('.csms-picker__panel'), r = p.getBoundingClientRect(); const rows = [...p.querySelectorAll('[role=option]')]; const out = { rows: rows.length, sample: (rows[1] || rows[0]).innerText.split(String.fromCharCode(10)).join(' | '), chips: p.querySelectorAll('[role=option] .csms-chip').length, search: !!p.querySelector('input[type=search]'), inView: r.left >= 0 && r.right <= innerWidth };
+          u.querySelector('.csms-picker__trigger').click(); return out; })()`);
+        const state = await read();
+        state.programList = await open(0);
+        if (state.versionShown) state.versionList = await open(1);
+        report.staffHeader[url + '@' + width] = state;
+        const program = /program=/.test(url), wrong = [];
+        if (!state.sameRow || state.lines !== 1 || state.overflow) wrong.push('pickers are not on the title row');
+        if (state.versionShown !== program) wrong.push('version picker visibility');
+        if (program && (state.closed[0] !== 'BSIT' || / \(|·\s*(Draft|Active)\s*\(/.test(state.closed[1]) || state.versionList.chips !== state.versionList.rows || !state.versionList.inView)) wrong.push('version picker texts');
+        if (!state.programList.search || !state.programList.sample.includes('|') || !state.programList.inView) wrong.push('program list');
+        if (wrong.length) report.failures.push(`${role} ${url} @${width}: ${wrong.join('; ')}`);
+      }
+    }
+
+    if (arg('probe', '') === 'faculty') {
+      // Faculty dashboard: cards, selector, KPI texts, and the charts following a click on the approved list. No screenshots.
+      report.faculty = {};
+      for (const url of urls) {
+        await setWidth(widths[0]);
+        issues = [];
+        await navigate(base + url);
+        await sleep(2200);
+        const read = () => evaluate(`(() => { const r = document.getElementById('dashboardResults'), cards = [...r.querySelectorAll('.csms-card')];
+          return { kpis: [...r.querySelectorAll('.csms-stat')].map(x => x.innerText.split(String.fromCharCode(10)).join(' | ')), versionPicker: !!document.getElementById('dashboardVersion'),
+            cards: cards.map(c => { const b = c.getBoundingClientRect(); return { key: c.dataset.chart, box: Math.round(b.top + scrollY) + ' ' + Math.round(b.width) + 'x' + Math.round(b.height), canvases: c.querySelectorAll('canvas').length,
+              sub: (c.querySelector('.csms-card__desc') || {}).textContent || '', title: c.querySelector('.csms-card__title').innerText.trim(), selector: c.querySelectorAll('.csms-card__select').length, state: (c.querySelector('.csms-state-compact') || {}).textContent || '' }; }),
+            rows: [...r.querySelectorAll('li[data-version]')].map(x => (x.classList.contains('is-selected') ? '* ' : '') + x.querySelector('strong').textContent),
+            banned: /pending|not available/i.test(r.innerText), overflow: document.documentElement.scrollWidth > innerWidth, search: location.search }; })()`);
+        const out = { load: await read() };
+        if (out.load.rows.length > 1) {
+          await evaluate(`document.querySelectorAll('#dashboardResults li[data-version]')[1].querySelector('.csms-queue__select').click(); true`);
+          await sleep(2000);
+          out.clicked = await read();
+          const term = s => s.cards.find(c => c.key === 'term_load').sub;
+          if (term(out.clicked) === term(out.load) || !out.clicked.rows[1].startsWith('* ')) report.failures.push(`${role} ${url}: charts did not follow the list click`);
+        }
+        out.issues = issues.slice();
+        if (out.load.versionPicker || out.load.banned || out.load.overflow || out.issues.length) report.failures.push(`${role} ${url}: version picker, banned label, overflow or script issue`);
+        report.faculty[url] = out;
+      }
+    }
+
     if (arg('probe', '') === 'superdash') {
       // Role dashboards (Super Admin, Admin): card order, two per row, checks, charts or empty states, for each --urls page. No screenshots.
       report.superdash = {};
@@ -1354,7 +1413,7 @@ async function main() {
           return { columns: getComputedStyle(grid).gridTemplateColumns.split(' ').length, pairs: grid.classList.contains('csms-chart-grid--pairs'),
             stats: [...document.querySelectorAll('#dashboardResults .csms-stat')].map(x => x.innerText.split(String.fromCharCode(10)).join(' | ')),
             checks: [...document.querySelectorAll('.csms-checks li')].map(li => ({ text: li.innerText.split(String.fromCharCode(10)).join(' | '), href: (li.querySelector('a') || {}).href || null, clear: li.classList.contains('is-clear') })),
-            filter: !!document.getElementById('dashboardProgram'), ruleLine: !document.getElementById('dashboardVersionRule').hidden, statInfos: document.querySelectorAll('#metricGrid .csms-info').length, listsGrid: document.getElementById('dashboardLists').children.length,
+            filter: !!document.getElementById('dashboardProgram'), statInfos: document.querySelectorAll('#metricGrid .csms-info').length, listsGrid: document.getElementById('dashboardLists').children.length,
             overflowX: document.documentElement.scrollWidth > innerWidth, cards }; } catch (e) { return { error: String(e) }; }
         })()`)) || { error: "no result" };
         report.superdash[key].issues = issues;

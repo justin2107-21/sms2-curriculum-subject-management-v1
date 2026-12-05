@@ -19,7 +19,8 @@ try {
     if (isset($_GET['program']) && $_GET['program'] !== '' && $_GET['program'] !== 'all') {
         $programId = DomainValidator::positiveId($_GET['program'], 'Program or strand');
     }
-    if ($programId !== null && isset($_GET['version']) && $_GET['version'] !== '') {
+    // Faculty may follow one approved curriculum while all programs are shown; other pages take a version only with its program.
+    if (($programId !== null || DashboardAnalyticsService::profile($can) === 'acad_faculty') && isset($_GET['version']) && $_GET['version'] !== '') {
         $versionId = DomainValidator::positiveId($_GET['version'], 'Curriculum version');
     }
 } catch (Throwable $error) {
@@ -60,12 +61,14 @@ function dashboard_escape(string $value): string
 // Super Admin's page has no program-scoped card, so it shows no program filter. Every other profile keeps the page-level filter.
 $showFilter = ($dashboardPayload['profile'] ?? '') !== 'super_admin' && $can['program.view'] && $can['curriculum.view'];
 if ($dashboardPayload !== null && ($dashboardPayload['profile'] ?? '') === 'super_admin') $selectedProgram = null;
+// Staff pick a version too: compact pickers (code / version name when closed) on the title row.
+$isStaff = ($dashboardPayload['profile'] ?? '') === 'staff';
 ob_start();
 ?>
 <label for="dashboardProgram" id="dashboardProgramLabel">Program / Strand</label>
 <!-- Native select is the value holder and the no-JavaScript fallback; js/csms-program-picker.js
      replaces it on screen with the searchable picker. -->
-<select id="dashboardProgram" name="program" data-program-picker>
+<select id="dashboardProgram" name="program" data-program-picker<?= $isStaff ? ' data-picker-compact' : '' ?>>
   <option value="all"<?= $programId === null ? ' selected' : '' ?>>All programs</option>
   <?php foreach ($programGroups as $group => $programs): ?>
   <optgroup label="<?= dashboard_escape($group) ?>">
@@ -108,7 +111,7 @@ require __DIR__ . '/../shared/sidebar.php';
         data-user-id="<?= (int)$userId ?>"
         data-can-view-programs="<?= $can['program.view'] ? '1' : '0' ?>"
         data-can-view-curriculum="<?= $can['curriculum.view'] ? '1' : '0' ?>">
-    <div class="page-title-bar dashboard-title-bar csms-dash-header">
+    <div class="page-title-bar dashboard-title-bar csms-dash-header<?= $isStaff ? ' csms-dash-header--compact' : '' ?>">
       <div>
         <h1 class="page-title csms-dash-title">Dashboard</h1>
         <p class="dashboard-subtitle" id="dashboardSubtitle">
@@ -120,14 +123,16 @@ require __DIR__ . '/../shared/sidebar.php';
       <?php if ($showFilter): ?>
       <form class="csms-dash-filter" id="dashboardFilter" method="get" action="dashboard.php" role="search" aria-label="Dashboard filter">
         <?= $programFilterMarkup ?>
+        <?php if (($dashboardPayload['profile'] ?? '') !== 'acad_faculty'): ?>
         <span class="csms-dash-version" id="dashboardVersionWrap"<?= $programId === null ? ' hidden' : '' ?>>
           <label for="dashboardVersion">Version</label>
-          <select id="dashboardVersion" name="version">
+          <select id="dashboardVersion" name="version"<?= $isStaff ? ' data-program-picker data-picker-kind="version" data-picker-compact' : '' ?>>
             <?php foreach (($dashboardPayload['filter']['versions'] ?? []) as $version): ?>
-            <option value="<?= (int)$version['id'] ?>"<?= $version['id'] === ($dashboardPayload['filter']['version_id'] ?? null) ? ' selected' : '' ?>><?= dashboard_escape($version['label'] . ' · ' . ucfirst($version['status']) . ' (' . $version['curriculum_code'] . ')') ?></option>
+            <option value="<?= (int)$version['id'] ?>" data-code="<?= dashboard_escape($version['label']) ?>" data-name="<?= dashboard_escape($version['curriculum_code']) ?>" data-short="<?= dashboard_escape($version['short']) ?>" data-status="<?= dashboard_escape($version['status_key']) ?>" data-status-label="<?= dashboard_escape($version['status_label']) ?>"<?= $version['id'] === ($dashboardPayload['filter']['version_id'] ?? null) ? ' selected' : '' ?>><?= dashboard_escape($version['label'] . ' · ' . ucfirst($version['status']) . ' (' . $version['curriculum_code'] . ')') ?></option>
             <?php endforeach; ?>
           </select>
         </span>
+        <?php endif; ?>
         <noscript><button type="submit" class="button-primary">Apply</button></noscript>
       </form>
       <?php endif; ?>
@@ -141,7 +146,6 @@ require __DIR__ . '/../shared/sidebar.php';
     <section id="dashboardResults" aria-label="Dashboard analytics"<?= $dashboardPayload === null ? ' hidden' : '' ?>>
       <div class="csms-stat-row" id="metricGrid"></div>
       <div class="csms-chart-grid" id="analyticsGrid"></div>
-      <p class="csms-dash-note" id="dashboardVersionRule" hidden></p>
       <div class="csms-list-grid" id="dashboardLists"></div>
     </section>
     <section id="dashboardEmpty" class="dashboard-empty" hidden></section>

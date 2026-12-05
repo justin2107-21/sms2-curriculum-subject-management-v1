@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../modules/curriculum/services/AcademicSequenceValidator.php';
 require_once __DIR__ . '/../modules/curriculum/services/PrerequisiteGraph.php';
+require_once __DIR__ . '/../modules/curriculum/services/OutcomeCoverageStatus.php';
 
 require_once __DIR__ . '/../modules/curriculum/services/AcademicSequenceValidator.php';
 
@@ -485,6 +486,58 @@ final class DashboardShaper
         $before = array_map('intval', is_array($meta['previous_role_ids'] ?? null) ? $meta['previous_role_ids'] : []);
         $before = array_values(array_diff($before, [(int)($r['role_id'] ?? 0)]));
         return $before === [] ? "$actor assigned $role to $target" : "$actor changed {$target}'s role to $role";
+    }
+
+    /** A draft that is still being written: not under review, approved or returned. */
+    public static function isOpenDraft(array $v): bool
+    {
+        return ($v['status'] ?? '') === 'draft' && !in_array($v['review_status'] ?? '', ['under_review', 'approved', 'returned'], true);
+    }
+
+    /** The Staff default version: the draft they last edited, else their returned version, else the newest draft (theirs first). */
+    public static function staffDefaultVersion(?int $lastEdited, array $returned, array $myDrafts, array $drafts): ?int
+    {
+        if ($lastEdited !== null) return $lastEdited;
+        if ($returned !== []) return (int)reset($returned)['id'];
+        $pool = $myDrafts !== [] ? $myDrafts : $drafts;
+        if ($pool === []) return null;
+        usort($pool, static fn($a, $b) => [(string)($b['created_at'] ?? ''), (int)$b['id']] <=> [(string)($a['created_at'] ?? ''), (int)$a['id']]);
+        return (int)$pool[0]['id'];
+    }
+
+    /**
+     * Options of the dashboard Version picker. 'short' is the closed-picker text: the version name, with the status added
+     * only when another version in the list has the same name.
+     */
+    public static function versionOptions(array $versions): array
+    {
+        $names = array_count_values(array_map(static fn($v) => (string)$v['version_label'], $versions));
+        return array_values(array_map(static function (array $v) use ($names): array {
+            $key = self::pipelineBucket($v);
+            $status = $key === 'active' ? 'Active' : self::PIPELINE[$key];
+            $label = (string)$v['version_label'];
+            return ['id' => (int)$v['id'], 'label' => $label, 'status' => $v['status'], 'curriculum_code' => $v['curriculum_code'],
+                'status_key' => $key === 'in_review' ? 'under_review' : $key, 'status_label' => $status,
+                'short' => $names[$label] > 1 ? $label . ' · ' . $status : $label];
+        }, $versions));
+    }
+
+    /** One version per curriculum, the latest approved, newest approval first. @param array $versions approved versions with 'approved_at' */
+    public static function latestApproved(array $versions): array
+    {
+        usort($versions, static fn($a, $b) => [(string)$b['approved_at'], (int)$b['id']] <=> [(string)$a['approved_at'], (int)$a['id']]);
+        $picked = [];
+        foreach ($versions as $v) $picked[(int)$v['curriculum_id']] ??= $v;
+        return array_values($picked);
+    }
+
+    /** Graduate outcomes per coverage status (OutcomeCoverageStatus). @param array $rows [{assessment_state, mapped_subjects}] */
+    public static function outcomeStatusCounts(array $rows): array
+    {
+        $counts = ['Mapped' => 0, 'Unmapped' => 0, 'Incomplete' => 0, 'Not assessed' => 0];
+        $labels = ['mapped' => 'Mapped', 'unmapped' => 'Unmapped', 'incomplete' => 'Incomplete', 'not_assessed' => 'Not assessed'];
+        foreach ($rows as $r) $counts[$labels[OutcomeCoverageStatus::of(($r['assessment_state'] ?? null) ?: null, (int)$r['mapped_subjects'])]]++;
+        return $counts;
     }
 
     /** KPI subtitle for the review queue: the longest wait in whole days. */

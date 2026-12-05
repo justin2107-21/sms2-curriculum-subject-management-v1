@@ -551,7 +551,7 @@ final class DashboardAnalyticsRepository
     {
         [$where, $types, $params] = self::programClause($programId, 'c.academic_program_id');
         return $this->rows(
-            "SELECT v.id, v.version_label, v.status, v.review_status, v.updated_at, c.curriculum_code, p.program_code,
+            "SELECT v.id, v.version_label, v.status, v.review_status, v.updated_at, v.curriculum_id, c.academic_program_id AS program_id, c.curriculum_code, p.program_code,
                     (SELECT COUNT(*) FROM curriculum_version_subjects AS m WHERE m.curriculum_version_id = v.id) AS placements,
                     (SELECT COUNT(*) FROM compliance_validation_runs AS r WHERE r.curriculum_version_id = v.id AND NOT " . ComplianceDemo::runIsDemo('r') . ") AS runs,
                     COALESCE((SELECT r.failed_count FROM compliance_validation_runs AS r WHERE r.curriculum_version_id = v.id AND NOT " . ComplianceDemo::runIsDemo('r') . " ORDER BY r.id DESC LIMIT 1), 0) AS failed_count,
@@ -562,6 +562,22 @@ final class DashboardAnalyticsRepository
              WHERE COALESCE((SELECT e.actor_user_id FROM curriculum_version_review_events AS e WHERE e.curriculum_version_id = v.id AND e.action = 'submit' ORDER BY e.id DESC LIMIT 1), v.created_by) = ?
                AND $where
              ORDER BY v.updated_at DESC, v.id DESC", 'i' . $types, [$userId, ...$params]);
+    }
+
+    /** Subjects actively assigned to a program. @return int[] */
+    public function assignedSubjectIds(int $programId): array
+    {
+        return array_map(static fn($r) => (int)$r['subject_id'], $this->rows("SELECT subject_id FROM program_subject_assignments WHERE academic_program_id = ? AND status = 'active'", 'i', [$programId]));
+    }
+
+    /** Latest approval event per version. @param int[] $versionIds @return array<int,string> */
+    public function approvalDates(array $versionIds): array
+    {
+        if ($versionIds === []) return [];
+        [$in, $types, $ids] = self::idList($versionIds);
+        $out = [];
+        foreach ($this->rows("SELECT curriculum_version_id AS version_id, MAX(created_at) AS approved_at FROM curriculum_version_review_events WHERE action = 'approve' AND curriculum_version_id IN ($in) GROUP BY curriculum_version_id", $types, $ids) as $r) $out[(int)$r['version_id']] = (string)$r['approved_at'];
+        return $out;
     }
 
     /** @param int[] $versionIds */

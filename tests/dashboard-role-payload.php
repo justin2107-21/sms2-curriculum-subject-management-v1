@@ -10,13 +10,15 @@ $check = static function (bool $ok, string $label) use (&$failures, &$checks): v
 $expected = [
     'uitest.superadmin' => ['super_admin', ['active_accounts', 'programs_with_curriculum', 'awaiting', 'audit_7d'], ['needs_attention', 'accounts_by_role', 'curriculum_status', 'compliance_latest', 'signin_activity', 'activity_by_module', 'audit_weekly'], ['rbac_changes']],
     'uitest.admin' => ['admin', ['programs_with_curriculum', 'curricula', 'approved', 'managed_accounts'], ['program_coverage', 'accounts_managed', 'curriculum_status', 'completeness', 'audit_weekly'], ['recent_activity']],
-    'uitest.staff' => ['staff', ['my_drafts', 'returned', 'waiting', 'failing'], ['term_load', 'prerequisite_health', 'compliance_working', 'units_by_category'], ['returned_list', 'my_drafts', 'needs_attention']],
+    'uitest.staff' => ['staff', ['my_drafts', 'returned', 'waiting', 'failing'], ['term_load', 'readiness', 'outcome_coverage', 'compliance_working', 'prerequisite_health', 'needs_attention', 'my_versions'], []],
     'uitest.acadoffice' => ['acad_office', ['awaiting_mine', 'avg_days', 'approved_month', 'returned_month'], ['review_outcomes', 'curriculum_status', 'awaiting_review', 'approval_coverage', 'compliance_approved', 'equivalency_decisions'], ['my_decisions']],
-    'uitest.acadfaculty' => ['acad_faculty', ['approved', 'outcomes', 'my_subjects'], ['outcome_coverage', 'term_load', 'units_by_category'], ['approved_curricula', 'recently_approved']],
+    'uitest.acadfaculty' => ['acad_faculty', ['approved', 'approved_programs', 'approved_subjects', 'latest_approved'],
+        (int)$db->query("SELECT COUNT(*) FROM curriculum_versions WHERE record_source IS NULL AND review_status='approved' AND status<>'archived'")->fetch_row()[0] > 0
+            ? ['term_load', 'outcome_coverage', 'outcome_subjects', 'prerequisite_health', 'approved_curricula'] : ['no_approved'], []],
 ];
 $forbidden = [
-    'uitest.staff' => ['accounts_by_role', 'audit_weekly', 'rbac_changes', 'password_accounts', 'active_accounts', 'export_log', 'signin_activity', 'activity_by_module', 'curriculum_status'],
-    'uitest.acadfaculty' => ['my_drafts', 'accounts_by_role', 'rbac_changes', 'needs_attention', 'pipeline', 'compliance_under_review', 'export_log'],
+    'uitest.staff' => ['accounts_by_role', 'audit_weekly', 'rbac_changes', 'password_accounts', 'active_accounts', 'export_log', 'signin_activity', 'activity_by_module', 'curriculum_status', 'units_by_category', 'returned_list'],
+    'uitest.acadfaculty' => ['my_drafts', 'accounts_by_role', 'rbac_changes', 'needs_attention', 'pipeline', 'compliance_under_review', 'export_log', 'units_by_category', 'my_subjects', 'recently_approved'],
     'uitest.admin' => ['rbac_changes', 'password_accounts', 'accounts_by_role', 'my_drafts', 'awaiting_review', 'signin_activity', 'activity_by_module', 'compliance_latest', 'pipeline', 'programs_by_level', 'no_curriculum', 'recently_approved', 'export_log'],
     'uitest.acadoffice' => ['accounts_by_role', 'rbac_changes', 'password_accounts', 'my_drafts', 'export_log', 'pipeline', 'compliance_under_review', 'audit_weekly', 'accounts_managed', 'decision_split'],
 ];
@@ -45,6 +47,18 @@ $check(!in_array($draft, array_column($payload['filter']['versions'], 'id'), tru
 $refused = false;
 try { $service->build($faculty, $can, $program, $draft); } catch (DomainValidationException) { $refused = true; }
 $check($refused, 'Faculty cannot select a draft by id');
+// Faculty: no version picker; a program without an approved curriculum gets the one explaining card, and nothing says pending.
+$none = (int)$db->query("SELECT p.id FROM academic_programs p WHERE NOT EXISTS (SELECT 1 FROM curricula c JOIN curriculum_versions v ON v.curriculum_id=c.id WHERE c.academic_program_id=p.id AND v.record_source IS NULL AND v.review_status='approved' AND v.status<>'archived') ORDER BY p.id LIMIT 1")->fetch_row()[0];
+$empty = $service->build($faculty, $can, $none, null);
+$card = $empty['charts']['no_approved'] ?? [];
+$check(array_keys($empty['charts']) === ['no_approved'] && $card['title'] === 'No approved curriculum for this program yet' && $card['description'] === 'Approved curricula appear here once the Academic Office approves them.' && $card['module'] === null, 'Faculty: program without approval shows one card');
+$check(array_column($empty['stats'], 'value') === [0, 0, 0, '-'] && $empty['filter']['versions'] === [], 'Faculty: empty KPIs and no version list');
+$full = $service->build($faculty, $can, null, null);
+foreach ([$empty, $full] as $p) $check(preg_match('/pending|not available/i', json_encode([$p['stats'], $p['charts'], $p['lists']])) === 0, 'Faculty page has no pending labels');
+foreach ($full['charts']['approved_curricula']['data']['rows'] ?? [] as $r) {
+    $follow = $service->build($faculty, $can, null, $r['id']);
+    $check($follow['filter']['version_id'] === $r['id'] && str_contains($follow['charts']['term_load']['description'], $r['version']), 'Faculty charts follow row ' . $r['id']);
+}
 // Completeness: no rule means no target; the counted version is named.
 $admin = (int)$db->query("SELECT id FROM users WHERE username='uitest.admin'")->fetch_row()[0];
 $can = []; foreach (DashboardAnalyticsService::PERMISSIONS as $p) $can[$p] = user_can($admin, $p);
@@ -63,7 +77,7 @@ $bcpBsit = (int)$db->query("SELECT COUNT(*) FROM curriculum_versions v JOIN curr
 $check(array_column($adminOne['stats'], 'value', 'key')['versions'] === $bcpBsit && ($adminOne['charts']['curriculum_status']['data']['total'] ?? 0) === $bcpBsit, 'Admin versions and status follow the program (BCP only)');
 $check(!isset($adminOne['charts']['program_coverage']) && isset($adminOne['charts']['units_by_year']) && $adminOne['layout'][0] === 'units_by_year', 'Admin one program: Units per year level replaces Program coverage');
 $check(isset($adminAll['charts']['program_coverage']) && !isset($adminAll['charts']['units_by_year']), 'Admin all programs keeps Program coverage');
-$check($adminAll['version_rule'] === '' && $adminOne['version_rule'] === '' && $adminAll['charts']['completeness']['info'] === DashboardAnalyticsService::VERSION_RULE_NOTE
+$check(!isset($adminAll['version_rule']) && $adminAll['charts']['completeness']['info'] === DashboardAnalyticsService::VERSION_RULE_NOTE
     && array_column($adminOne['stats'], 'info', 'key')['subjects_placed'] === DashboardAnalyticsService::VERSION_RULE_NOTE, 'Admin version rule is a tooltip, not a separate line');
 $managed = (int)$db->query("SELECT COUNT(*) FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.is_active=1 WHERE u.is_active=1 AND r.name IN ('staff','acad_office','acad_faculty')")->fetch_row()[0];
 $check(array_column($adminAll['stats'], 'value', 'key')['managed_accounts'] === $managed, 'Admin active accounts count Staff, Acad Office and Acad Faculty only');
@@ -83,6 +97,28 @@ $check($checksByKey['sources'] === (int)$db->query("SELECT COUNT(*) FROM complia
 $bcp = (int)$db->query('SELECT COUNT(*) FROM curriculum_versions WHERE record_source IS NULL')->fetch_row()[0];
 $check(($all['charts']['curriculum_status']['data']['total'] ?? 0) === $bcp, 'Curriculum status counts every BCP version, CHED sample excluded');
 foreach (['signin_activity', 'activity_by_module', 'compliance_latest', 'curriculum_status'] as $key) $check(in_array($all['charts'][$key]['status'], ['ok', 'empty'], true) && ($all['charts'][$key]['status'] === 'ok' || $all['charts'][$key]['reason'] !== ''), "$key is ok or a short empty state");
+// Staff: card order, the version rule as a tooltip, readiness of the working version.
+$st = (int)$db->query("SELECT id FROM users WHERE username='uitest.staff'")->fetch_row()[0];
+$can = []; foreach (DashboardAnalyticsService::PERMISSIONS as $p) $can[$p] = user_can($st, $p);
+foreach ([null, $bsit] as $scope) {
+    $s = $service->build($st, $can, $scope, null);
+    $check($s['layout'] === ['term_load', 'readiness', 'outcome_coverage', 'compliance_working', 'prerequisite_health', 'needs_attention', 'my_versions'], 'Staff card order');
+    $check($s['charts']['term_load']['info'] === DashboardAnalyticsService::VERSION_RULE_NOTE && $s['charts']['readiness']['info'] === DashboardAnalyticsService::VERSION_RULE_NOTE && !isset($s['version_rule']), 'Staff version rule is a tooltip');
+    $check(($s['charts']['my_versions']['wide'] ?? false) === true, 'My versions is full width');
+    $bars = $s['charts']['readiness']['data']['bars'] ?? [];
+    $check($s['filter']['version_id'] === null ? $s['charts']['readiness']['reason'] === 'Pick a program and version' : array_column($bars, 'key') === ['placed', 'weighting', 'outcomes', 'check'], 'Readiness bars');
+    foreach ($bars as $b) $check(str_contains($b['href'], 'version_id=') && ($b['total'] > 0 ? $b['done'] <= $b['total'] : $b['note'] !== ''), 'Readiness bar ' . $b['key']);
+    foreach ($s['charts']['my_versions']['data']['rows'] ?? [] as $r) $check(in_array($r['status'], ['Draft', 'Returned'], true) && ($r['status'] === 'Returned') === ($r['note'] !== null), 'My versions row');
+}
+// Staff version picker: only with a program, never empty while a draft exists, and the default is a draft or a returned version.
+$one = $service->build($st, $can, $bsit, null);
+$check($service->build($st, $can, null, null)['filter']['versions'] === [] && $one['filter']['versions'] !== [], 'Staff versions only with a program');
+foreach ($one['filter']['versions'] as $o) $check(str_starts_with($o['short'], $o['label']) && $o['status_label'] !== '', 'Version option texts ' . $o['id']);
+$hasDraft = (int)$db->query("SELECT COUNT(*) FROM curriculum_versions v JOIN curricula c ON c.id=v.curriculum_id WHERE v.record_source IS NULL AND c.academic_program_id=$bsit AND v.status='draft' AND v.review_status NOT IN ('under_review','approved','returned')")->fetch_row()[0];
+if ($hasDraft) {
+    $picked = $one['filter']['version_id'] === null ? null : $db->query('SELECT status, review_status FROM curriculum_versions WHERE id=' . (int)$one['filter']['version_id'])->fetch_assoc();
+    $check($picked !== null && ($picked['status'] === 'draft' || $picked['review_status'] === 'returned') && !in_array($picked['review_status'], ['under_review', 'approved'], true), 'Staff default is a draft or returned version');
+}
 // Acad Office: card order under the KPI row; the program filter switches Approval coverage to one program.
 $ao = (int)$db->query("SELECT id FROM users WHERE username='uitest.acadoffice'")->fetch_row()[0];
 $can = []; foreach (DashboardAnalyticsService::PERMISSIONS as $p) $can[$p] = user_can($ao, $p);

@@ -23,7 +23,8 @@
     Met: color.green, 'Not met': color.vermilion, 'Cannot determine': color.slate,
     Approved: color.green, Returned: color.pink, Submitted: color.blue,
     Equivalent: color.green, 'Not equivalent': color.vermilion, 'Needs review': color.orange,
-    'With an approved curriculum': color.green, 'Without one': color.slate
+    'With an approved curriculum': color.green, 'Without one': color.slate,
+    Mapped: color.green, Unmapped: color.slate, Incomplete: color.orange, 'Not assessed': color.sky
   };
   // Overall result of a check, on the shared status chips.
   const checkChip = result => result === null || result === undefined
@@ -197,7 +198,7 @@
             if (horizontal) {
               const at = opts.labelAt ? opts.labelAt(i, v) : null;
               const x = at === null ? el.x : c.scales.x.getPixelForValue(at);
-              put(fmt(v), x + 6, el.y, 'left', 'middle', color.text);
+              put(fmt(v), x + 6, el.y, 'left', 'middle', opts.fill ? opts.fill(i, v) : color.text);
             } else {
               put(fmt(v), el.x, el.y - 6, 'center', 'bottom', color.text);
             }
@@ -327,6 +328,23 @@
           ? `<li><a class="csms-checks__row" href="${esc(moduleHref(c.module))}">${text}<span class="csms-chip csms-chip--under_review">${num(c.count)}</span></a></li>`
           : `<li class="is-clear"><span class="csms-checks__row">${text}<span class="csms-checks__ok"><i class="fa-solid fa-check" aria-hidden="true"></i><span class="visually-hidden">None</span></span></span></li>`;
       }).join('') + '</ul>';
+      if (d.total_rows > d.checks.length) aside(body, `<p>Showing ${d.checks.length} of ${num(d.total_rows)}. Choose a program above to narrow this list.</p>`);
+    },
+    readiness(body, d) {
+      body.innerHTML = `<p class="csms-ready__version">${esc(d.version)}</p><ul class="csms-ready">` + d.bars.map(b => {
+        const counted = b.total > 0 && b.done !== null;
+        return `<li><span class="csms-ready__head"><a href="${esc(appRoot + b.href)}">${esc(b.label)}</a><strong>${counted ? num(b.done) + ' of ' + num(b.total) : esc(b.note)}</strong></span>` +
+          (counted ? `<span class="csms-progress" role="progressbar" aria-label="${esc(b.label)}" aria-valuemin="0" aria-valuemax="${b.total}" aria-valuenow="${b.done}"><span style="width:${Math.min(100, b.done / b.total * 100)}%"></span></span>` : '') + '</li>';
+      }).join('') + '</ul>';
+    },
+    my_versions(body, d, context) {
+      body.innerHTML = '<ul class="csms-queue">' + d.rows.map(r => '<li>' +
+        `<span class="csms-queue__main"><strong>${esc(r.program)} · ${esc(r.curriculum)} · ${esc(r.version)}</strong>` +
+        `<small>Next: ${esc(r.next)}${r.note === null ? '' : ' · Returned note: ' + esc(r.note)}</small></span>` +
+        `<span class="csms-queue__days"><strong>${num(r.placements)}</strong> ${r.placements === 1 ? 'placement' : 'placements'}</span>` +
+        `<span class="csms-chip csms-chip--${esc(r.status_key)}">${esc(r.status)}</span>` +
+        `<a class="button-primary csms-queue__action" href="${esc(appRoot + r.href)}">Open<span class="visually-hidden"> ${esc(r.program + ' ' + r.curriculum + ' ' + r.version)}</span></a></li>`).join('') + '</ul>';
+      aside(body, moreNote(context, d, 'versions'));
     },
     curriculum_status(body, d, context) {
       if (context.item.type === 'donut') return donut(body, d, 'BCP curriculum versions by status', { colors: s => bucketColor[s.key] });
@@ -438,14 +456,30 @@
       aside(body, moreNote(context, d, 'curricula') + summary + (unmeasured.length ? '<p>' + unmeasured.length + (unmeasured.length === 1 ? ' curriculum has' : ' curricula have') + ' no Year 2–4 placements, so no share is shown.</p>' : '') +
         dataTable(['Curriculum · counted version', 'Later-term conflicts', 'Circular chains', 'Year 2–4 with a prerequisite'],
           d.rows.map(r => [r.label, r.later_term, r.circular, r.percent === null ? 'Not applicable' : r.percent + '% (' + r.upper_with_prerequisite + ' of ' + r.upper_subjects + ')'])));
-      if (d.histogram) {
-        chart(canvas(body, 'Prerequisites per subject: ' + d.histogram.bins.map(b => b.label + ' prerequisites, ' + b.subjects + ' subjects').join('; '), 190), {
-          type: 'bar', plugins: [valueLabels],
-          data: { labels: d.histogram.bins.map(b => b.label), datasets: [{ label: 'Subjects', data: d.histogram.bins.map(b => b.subjects), backgroundColor: color.navy, barPercentage: 1, categoryPercentage: .9 }] },
-          options: { layout: padVertical, scales: { x: { grid: { display: false }, title: { display: true, text: 'Stored prerequisites per subject' } }, y: { beginAtZero: true, grace: '8%', ticks: { precision: 0 } } },
-            plugins: { legend: { display: false }, valueLabels: { enabled: true } } }
-        });
-      }
+      // Stored prerequisites per subject: a second table behind the same "Show data table", not a second chart.
+      if (d.histogram) body.querySelector('.csms-card__aside details').insertAdjacentHTML('beforeend', table(['Stored prerequisites per subject', 'Subjects'], d.histogram.bins.map(x => [x.label, num(x.subjects)])));
+    },
+    no_approved() {},
+    outcome_subjects(body, d) {
+      chart(canvas(body, 'Subjects mapped per graduate outcome: ' + d.outcomes.map(o => o.code + ' ' + o.subjects).join(', '), Math.max(170, 22 * d.outcomes.length + 60)), {
+        type: 'bar', plugins: [valueLabels],
+        data: { labels: d.outcomes.map(o => o.code), datasets: [{ label: 'Subjects mapped', data: d.outcomes.map(o => o.subjects), backgroundColor: color.navy, barThickness: 12 }] },
+        options: { indexAxis: 'y', layout: padHorizontal,
+          scales: { x: { beginAtZero: true, suggestedMax: 4, grace: '8%', ticks: { precision: 0 }, title: { display: true, text: 'Subjects' } }, y: { grid: { display: false }, ticks: { autoSkip: false } } },
+          plugins: { legend: { display: false }, valueLabels: { enabled: true, fill: (i, v) => v ? color.text : color.slate }, tooltip: { callbacks: { footer: items => d.outcomes[items[0].dataIndex].text } } } }
+      });
+      aside(body, dataTable(['Outcome', 'Subjects mapped'], d.outcomes.map(o => [o.code, o.subjects])));
+    },
+    approved_curricula(body, d, context) {
+      body.innerHTML = '<ul class="csms-queue csms-queue--scroll">' + d.rows.map(r => `<li${r.selected ? ' class="is-selected"' : ''} data-version="${r.id}">` +
+        `<button type="button" class="csms-queue__main csms-queue__select" aria-pressed="${r.selected}"><strong>${esc(r.program)} · ${esc(r.curriculum)} · ${esc(r.version)}</strong><small>${esc(r.approved)}</small></button>` +
+        `<span class="csms-queue__days"><strong>${num(r.units)}</strong> units</span>` +
+        '<span class="csms-chip csms-chip--approved">Approved</span>' +
+        `<a class="button-primary csms-queue__action" href="${esc(appRoot + r.href)}">Open<span class="visually-hidden"> ${esc(r.program + ' ' + r.curriculum + ' ' + r.version)}</span></a></li>`).join('') + '</ul>';
+      body.querySelector('ul').addEventListener('click', e => {
+        const row = e.target.closest('li[data-version]');
+        if (row && !e.target.closest('a')) load(context.filter.program_id, row.dataset.version, true);
+      });
     },
     equivalency_decisions(body, d) { donut(body, d, 'Subject equivalency decisions'); },
     awaiting_review(body, d, context) {
@@ -512,19 +546,26 @@
       aside(body, merged + dataTable(['Year · semester', 'Subjects', 'Units'], rows));
     },
     outcome_coverage(body, d) {
-      chart(canvas(body, 'Subjects mapped per graduate outcome: ' + d.outcomes.map(o => o.code + ' ' + o.mapped_subjects).join(', '), 300), {
-        type: 'radar',
-        data: { labels: d.outcomes.map(o => o.code), datasets: [{ label: 'Mapped subjects', data: d.outcomes.map(o => o.mapped_subjects), borderColor: color.navy, backgroundColor: 'rgba(26,58,140,.15)', pointBackgroundColor: color.navy }] },
-        options: { scales: { r: { beginAtZero: true, ticks: { precision: 0 } } }, plugins: { legend: { display: false } } }
-      });
-      aside(body, dataTable(['Outcome', 'Mapped subjects', 'Coverage'], d.outcomes.map(o => [o.code, o.mapped_subjects, ({ mapped: 'Mapped', not_assessed: 'Not assessed', incomplete: 'Incomplete', unmapped: 'Unmapped' })[o.coverage_status] || 'Not assessed'])));
+      donut(body, d, 'Graduate outcomes by coverage status');
     }
   };
 
+  // A small choice in one card's header; choosing reloads the page's cards for that version.
+  function cardSelector(el, s, filter) {
+    const tools = document.createElement('label');
+    tools.className = 'csms-card__tools';
+    tools.innerHTML = `<span class="visually-hidden">${esc(s.label)}</span><select class="csms-card__select">` + s.options.map(o => `<option value="${o.id}"${o.id === s.value ? ' selected' : ''}>${esc(o.label)}</option>`).join('') + '</select>';
+    tools.querySelector('select').addEventListener('change', e => load(filter.program_id, e.target.value, true));
+    const head = el.querySelector('.csms-card__head');
+    head.appendChild(tools);
+    head.classList.add('csms-card__head--tools');
+  }
   function chartCard(key, item, filter) {
-    const el = card(key, item, filter, item.wide ? 'csms-card--wide' : '');
+    const el = card(key, item, item.context || filter, item.wide ? 'csms-card--wide' : '');
     el.classList.toggle('csms-card--compact', item.status === 'empty');
     const body = el.querySelector('.csms-card__body');
+    el.classList.toggle('csms-card--notice', !!item.notice);
+    if (item.selector) cardSelector(el, item.selector, filter);
     if (item.status === 'ok' && renderers[key]) renderers[key](body, item.data, { item, filter });
     else renderState(body, item);
     return el;
@@ -549,7 +590,8 @@
     const statsHtml = (payload.stats || []).map(x => {
       const value = x.value === null ? '—' : typeof x.value === 'number' ? num(x.value) : String(x.value);
       const inner = '<span class="csms-stat__label">' + esc(x.label) + info(x.info, !x.module) + '</span><strong class="csms-stat__value">' + esc(value) + '</strong>' + (x.detail ? '<span class="csms-stat__detail">' + esc(x.detail) + '</span>' : '');
-      return x.module ? '<a class="csms-stat" href="' + esc(moduleHref(x.module, filterFor('stat'))) + '">' + inner + '</a>' : '<div class="csms-stat">' + inner + '</div>';
+      const css = 'csms-stat' + (x.text ? ' csms-stat--text' : '');
+      return x.module ? '<a class="' + css + '" href="' + esc(moduleHref(x.module, filterFor('stat'))) + '">' + inner + '</a>' : '<div class="' + css + '">' + inner + '</div>';
     }).join('');
     $('metricGrid').innerHTML = statsHtml;
     $('metricGrid').hidden = statsHtml === '';
@@ -568,9 +610,6 @@
       if (!placed.has(key)) grid.appendChild(chartCard(key, item, filterFor(key)));
     });
     grid.hidden = !grid.children.length;
-    const rule = $('dashboardVersionRule');
-    rule.textContent = payload.version_rule || '';
-    rule.hidden = !payload.version_rule;
 
     const lists = $('dashboardLists');
     lists.innerHTML = '';
@@ -588,8 +627,9 @@
     const wrap = $('dashboardVersionWrap'), select = $('dashboardVersion');
     if (!wrap || !select) return;
     const versions = (payload.filter && payload.filter.versions) || [];
-    select.innerHTML = versions.map(v => `<option value="${v.id}"${v.id === payload.filter.version_id ? ' selected' : ''}>${esc(`${v.label} · ${v.status.charAt(0).toUpperCase() + v.status.slice(1)} (${v.curriculum_code})`)}</option>`).join('');
+    select.innerHTML = versions.map(v => `<option value="${v.id}" data-code="${esc(v.label)}" data-name="${esc(v.curriculum_code)}" data-short="${esc(v.short)}" data-status="${esc(v.status_key)}" data-status-label="${esc(v.status_label)}"${v.id === payload.filter.version_id ? ' selected' : ''}>${esc(`${v.label} · ${v.status.charAt(0).toUpperCase() + v.status.slice(1)} (${v.curriculum_code})`)}</option>`).join('');
     wrap.hidden = !payload.filter.program_id || !versions.length;
+    select.dispatchEvent(new CustomEvent('csms:picker-rebuild'));
   }
 
   async function load(programId, versionId, push) {
@@ -598,7 +638,7 @@
     $('dashboardStatus').textContent = 'Loading dashboard…';
     const params = new URLSearchParams();
     if (programId) params.set('program_id', programId);
-    if (programId && versionId) params.set('version_id', versionId);
+    if (versionId) params.set('version_id', versionId);
     try {
       const response = await fetch(root.dataset.dashboardApi + (params.toString() ? '?' + params : ''), { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
       const data = await response.json().catch(() => ({}));
@@ -612,7 +652,7 @@
       const url = new URL(location.href);
       url.searchParams.delete('program'); url.searchParams.delete('version');
       if (data.filter.program_id) url.searchParams.set('program', data.filter.program_id);
-      if (data.filter.program_id && versionId) url.searchParams.set('version', data.filter.version_id);
+      if (versionId) url.searchParams.set('version', data.filter.version_id);
       history[push ? 'pushState' : 'replaceState']({ program: data.filter.program_id, version: versionId || null }, '', url);
       $('dashboardStatus').textContent = 'Dashboard updated' + (program ? ' for ' + program.code : ' for all programs') + '.';
     } catch (error) {

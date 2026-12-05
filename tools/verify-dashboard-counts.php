@@ -167,15 +167,37 @@ foreach ([null, (int)one("SELECT c.academic_program_id FROM curricula c JOIN cur
                     check($R, $scope, "Prerequisite health {$r['label']}: placed / Y2-4 share / conflicts", [$r['placements'], $r['percent'], $r['later_term']], [$placements, $upper > 0 ? (int)round($cov / $upper * 100) : null, $conf]);
                 }
                 check($R, $scope, 'Prerequisite health: curricula with placements', $C['prerequisite_health']['data']['total_rows'] ?? 0, count(array_filter($ccv, static fn($v) => (int)one("SELECT COUNT(*) FROM curriculum_version_subjects WHERE curriculum_version_id={$v['id']}") > 0)));
-                check($R, $scope, 'Returned list', count($L['returned_list']['data']['items'] ?? []), min(5, $mine("AND v.review_status='returned'")));
-                check($R, $scope, 'My drafts list', count($L['my_drafts']['data']['items'] ?? []), min(5, $drafts));
-                $gw = 0;
-                foreach (rows("SELECT v.id FROM curriculum_versions v JOIN curricula c ON c.id=v.curriculum_id WHERE $owner AND v.status<>'archived'" . $pc($programId)) as $v) {
-                    $pl = (int)one("SELECT COUNT(*) FROM curriculum_version_subjects WHERE curriculum_version_id={$v['id']}");
-                    $ok = (int)one("SELECT COUNT(*) FROM curriculum_version_subjects m WHERE m.curriculum_version_id={$v['id']} AND EXISTS (SELECT 1 FROM grade_weighting_schemes g WHERE g.curriculum_version_subject_id=m.id AND (SELECT COALESCE(SUM(w.weight_percentage),0) FROM grade_weighting_components w WHERE w.scheme_id=g.id)=100)");
-                    if ($pl > 0 && $pl - $ok > 0) $gw++;
+                $returned = $mine("AND v.review_status='returned'");
+                check($R, $scope, 'My versions (drafts + returned)', $C['my_versions']['data']['total_rows'] ?? 0, $drafts + $returned);
+                $weighted = static fn(int $id): int => (int)one("SELECT COUNT(*) FROM curriculum_version_subjects m WHERE m.curriculum_version_id=$id AND EXISTS (SELECT 1 FROM grade_weighting_schemes g WHERE g.curriculum_version_subject_id=m.id AND (SELECT COALESCE(SUM(w.weight_percentage),0) FROM grade_weighting_components w WHERE w.scheme_id=g.id)=100)");
+                $placedIn = static fn(int $id): int => (int)one("SELECT COUNT(*) FROM curriculum_version_subjects WHERE curriculum_version_id=$id");
+                $isBsit = static fn(int $id): bool => one("SELECT p.program_code FROM curriculum_versions v JOIN curricula c ON c.id=v.curriculum_id JOIN academic_programs p ON p.id=c.academic_program_id WHERE v.id=$id") === 'BSIT';
+                $catalog = "curriculum_outcome_catalog o WHERE o.source_key='CHED-CMO-25-2015-BSIT'";
+                $links = static fn(int $id): string => "EXISTS (SELECT 1 FROM curriculum_version_subject_outcomes x JOIN curriculum_version_subjects p ON p.id=x.curriculum_version_subject_id WHERE x.outcome_id=o.id AND p.curriculum_version_id=$id)";
+                $state = static fn(int $id, string $s): string => "EXISTS (SELECT 1 FROM curriculum_version_outcome_coverage k WHERE k.outcome_id=o.id AND k.curriculum_version_id=$id AND k.assessment_state='$s')";
+                if ($sel) {
+                    $bars = array_column($C['readiness']['data']['bars'] ?? [], null, 'key');
+                    $pid = (int)one("SELECT c.academic_program_id FROM curriculum_versions v JOIN curricula c ON c.id=v.curriculum_id WHERE v.id=$sel");
+                    $assigned = "SELECT subject_id FROM program_subject_assignments WHERE academic_program_id=$pid AND status='active'";
+                    check($R, $scope, 'Readiness: subjects placed', [$bars['placed']['done'], $bars['placed']['total']],
+                        [(int)one("SELECT COUNT(DISTINCT subject_id) FROM curriculum_version_subjects WHERE curriculum_version_id=$sel AND subject_id IN ($assigned)"), (int)one("SELECT COUNT(*) FROM ($assigned) a")]);
+                    check($R, $scope, 'Readiness: grade weighting complete', [$bars['weighting']['done'], $bars['weighting']['total']], [$weighted($sel), $placedIn($sel)]);
+                    if ($isBsit($sel)) {
+                        $mapped = (int)one("SELECT COUNT(*) FROM $catalog AND {$links($sel)} AND {$state($sel, 'complete')}");
+                        check($R, $scope, 'Readiness: outcomes mapped', [$bars['outcomes']['done'], $bars['outcomes']['total']], [$mapped, (int)one("SELECT COUNT(*) FROM $catalog")]);
+                        $seg = array_column($C['outcome_coverage']['data']['segments'] ?? [], 'value', 'label');
+                        check($R, $scope, 'Outcome coverage donut: mapped', $seg['Mapped'] ?? 0, $mapped);
+                    }
+                    check($R, $scope, 'Readiness: latest check met', [$bars['check']['done'], $bars['check']['total']], $run ? [(int)$run['p'], (int)$run['p'] + (int)$run['f'] + (int)$run['n']] : [null, 0]);
                 }
-                check($R, $scope, 'Needs attention list (failing + incomplete grade weighting)', count($L['needs_attention']['data']['items'] ?? []), min(8, (int)one($failSql) + $gw));
+                $lines = $returned + (int)one($failSql);
+                foreach (rows("SELECT v.id FROM curriculum_versions v JOIN curricula c ON c.id=v.curriculum_id WHERE $owner AND v.status<>'archived'" . $pc($programId)) as $v) {
+                    $id = (int)$v['id']; $pl = $placedIn($id);
+                    if ($pl === 0) continue;
+                    if ($pl > $weighted($id)) $lines++;
+                    if ($isBsit($id) && (int)one("SELECT COUNT(*) FROM $catalog AND NOT {$links($id)} AND NOT {$state($id, 'incomplete')}") > 0) $lines++;
+                }
+                check($R, $scope, 'Needs attention lines', $C['needs_attention']['data']['total_rows'] ?? 0, $lines);
                 break;
 
             case 'acad_office':
@@ -205,20 +227,23 @@ foreach ([null, (int)one("SELECT c.academic_program_id FROM curricula c JOIN cur
                 break;
 
             case 'acad_faculty':
-                $scopeSql = "(v.review_status='approved' OR v.status='active')";
-                check($R, $scope, 'Approved curricula', $S['approved'], (int)one("SELECT COUNT(*) FROM curriculum_versions v JOIN curricula c ON c.id=v.curriculum_id WHERE v.review_status='approved' AND v.status<>'archived' AND $scopeSql" . $pc($programId)));
-                $catalog = (int)one("SELECT COUNT(*) FROM curriculum_outcome_catalog WHERE source_key='CHED-CMO-25-2015-BSIT'");
-                if ($catalog === 0 || ($C['outcome_coverage']['status'] ?? '') !== 'ok') check($R, $scope, 'Outcomes covered (— without catalog)', $S['outcomes'], $catalog === 0 ? null : $S['outcomes']);
-                else check($R, $scope, 'Outcomes covered', $S['outcomes'], (int)one("SELECT COUNT(DISTINCT m.outcome_id) FROM curriculum_version_subject_outcomes m JOIN curriculum_version_subjects p ON p.id=m.curriculum_version_subject_id JOIN curriculum_outcome_catalog o ON o.id=m.outcome_id WHERE p.curriculum_version_id={$payload['filter']['version_id']} AND o.source_key='CHED-CMO-25-2015-BSIT'"));
+                $from = "curriculum_versions v JOIN curricula c ON c.id=v.curriculum_id WHERE v.record_source IS NULL AND v.review_status='approved' AND v.status<>'archived'" . $pc($programId);
+                $picked = [];
+                foreach (rows("SELECT v.id, v.curriculum_id, COALESCE((SELECT MAX(e.created_at) FROM curriculum_version_review_events e WHERE e.curriculum_version_id=v.id AND e.action='approve'),'') AS approved_at FROM $from ORDER BY approved_at DESC, v.id DESC") as $r) $picked[(int)$r['curriculum_id']] ??= $r;
+                $ids = array_map(static fn($r) => (int)$r['id'], array_values($picked));
+                check($R, $scope, 'Approved curricula', $S['approved'], (int)one("SELECT COUNT(DISTINCT v.curriculum_id) FROM $from"));
+                check($R, $scope, 'Programs with an approved curriculum', $S['approved_programs'], (int)one("SELECT COUNT(DISTINCT c.academic_program_id) FROM $from"));
+                check($R, $scope, 'Subjects in approved curricula', $S['approved_subjects'], $ids === [] ? 0 : (int)one('SELECT COUNT(DISTINCT subject_id) FROM curriculum_version_subjects WHERE curriculum_version_id IN (' . implode(',', $ids) . ')'));
                 $sel = $payload['filter']['version_id'];
-                if ($sel) {
-                    $t = rows("SELECT COUNT(*) n, COALESCE(SUM(s.units),0) u FROM curriculum_version_subjects m JOIN subjects s ON s.id=m.subject_id WHERE m.curriculum_version_id=$sel")[0];
-                    $tl = $C['term_load']['data']['totals'] ?? ['subjects' => 0, 'units' => 0];
-                    check($R, $scope, "Term load totals (version $sel): subjects", $tl['subjects'], (int)$t['n']);
-                    check($R, $scope, "Term load totals (version $sel): units", $tl['units'], round((float)$t['u'], 2));
-                } else check($R, $scope, 'Term load', $C['term_load']['status'], 'empty');
-                check($R, $scope, 'Approved curricula list', count($L['approved_curricula']['data']['items'] ?? []), min(5, (int)one("SELECT COUNT(*) FROM curriculum_versions v JOIN curricula c ON c.id=v.curriculum_id WHERE v.review_status='approved' AND v.status<>'archived'" . $pc($programId))));
-                check($R, $scope, 'Recently approved list', count($L['recently_approved']['data']['items'] ?? []), min(5, (int)one("SELECT COUNT(*) FROM curriculum_version_review_events e JOIN curriculum_versions v ON v.id=e.curriculum_version_id AND v.review_status='approved' JOIN curricula c ON c.id=v.curriculum_id WHERE e.action='approve'" . $pc($programId))));
+                if (!$sel) { check($R, $scope, 'No approved curriculum: one card', array_keys($C), ['no_approved']); break; }
+                check($R, $scope, 'Selected version is the latest approved', $sel, $ids[0]);
+                check($R, $scope, 'Approved curricula list', count($C['approved_curricula']['data']['rows'] ?? []), count($ids));
+                $t = rows("SELECT COUNT(*) n, COALESCE(SUM(s.units),0) u FROM curriculum_version_subjects m JOIN subjects s ON s.id=m.subject_id WHERE m.curriculum_version_id=$sel")[0];
+                $tl = $C['term_load']['data']['totals'] ?? ['subjects' => 0, 'units' => 0];
+                check($R, $scope, "Term load totals (version $sel): subjects", $tl['subjects'], (int)$t['n']);
+                check($R, $scope, "Term load totals (version $sel): units", $tl['units'], round((float)$t['u'], 2));
+                if (($C['outcome_subjects']['status'] ?? '') === 'ok') check($R, $scope, 'Subjects mapped per outcome: total', array_sum(array_column($C['outcome_subjects']['data']['outcomes'], 'subjects')),
+                    (int)one("SELECT COUNT(*) FROM (SELECT DISTINCT m.outcome_id, p.subject_id FROM curriculum_version_subject_outcomes m JOIN curriculum_version_subjects p ON p.id=m.curriculum_version_subject_id JOIN curriculum_outcome_catalog o ON o.id=m.outcome_id WHERE p.curriculum_version_id=$sel AND o.source_key='CHED-CMO-25-2015-BSIT') x"));
                 break;
         }
     }
