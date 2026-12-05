@@ -109,15 +109,49 @@ final class DashboardShaper
             'no_curriculum' => $listNone ? $none : []]);
     }
 
-    /** A curriculum's own rule beats its program's. */
-    public static function targetFor(array $rules, int $curriculumId, int $programId): ?array
+    /** CHED minimum total units by program code (upper case) from library rows; the first rule of a program wins, unreadable ones are skipped. */
+    public static function chedMinimums(array $rules): array
     {
-        $found = null;
+        $out = [];
         foreach ($rules as $rule) {
-            if ((int)($rule['curriculum_id'] ?? 0) === $curriculumId) return ['value' => (float)$rule['numeric_value'], 'name' => (string)$rule['rule_name']];
-            if ($found === null && (int)($rule['academic_program_id'] ?? 0) === $programId) $found = ['value' => (float)$rule['numeric_value'], 'name' => (string)$rule['rule_name']];
+            $code = strtoupper(trim((string)($rule['program_code'] ?? '')));
+            $params = json_decode((string)($rule['parameters_json'] ?? ''), true);
+            $value = is_array($params) && is_numeric($params['min_units'] ?? null) ? (float)$params['min_units'] : null;
+            if ($code === '' || $value === null || isset($out[$code])) continue;
+            $out[$code] = ['value' => $value, 'name' => (string)($rule['title'] ?? '')];
         }
-        return $found;
+        return $out;
+    }
+
+    /** Units and subjects per year level of one version (1st Year … or Grade 11/12), in year order. */
+    public static function unitsByYear(array $placements): array
+    {
+        if ($placements === []) return self::empty('This version has no subject placements yet.');
+        $years = [];
+        foreach ($placements as $row) {
+            $year = self::yearLabel($row['year_level'] ?? null);
+            $years[$year['key']] ??= ['label' => $year['label'], 'order' => $year['order'], 'units' => 0.0, 'subjects' => 0];
+            $years[$year['key']]['units'] = round($years[$year['key']]['units'] + (float)($row['units'] ?? 0), 2);
+            $years[$year['key']]['subjects']++;
+        }
+        uasort($years, static fn($a, $b) => [$a['order'], $a['label']] <=> [$b['order'], $b['label']]);
+        return self::ok(['years' => array_values(array_map(static fn($y) => ['label' => $y['label'], 'units' => $y['units'], 'subjects' => $y['subjects']], $years))]);
+    }
+
+    /** Programs with and without a curriculum per level (College, Senior High); up to $list codes without one per level. */
+    public static function programCoverage(array $programs, int $list = 10): array
+    {
+        if ($programs === []) return self::empty('No programs yet.');
+        $levels = ['College' => ['with' => 0, 'without' => 0, 'missing' => []], 'Senior High' => ['with' => 0, 'without' => 0, 'missing' => []]];
+        foreach ($programs as $p) {
+            $level = self::isShs($p['program_type'] ?? null) ? 'Senior High' : 'College';
+            if ((int)$p['curricula'] > 0) { $levels[$level]['with']++; continue; }
+            $levels[$level]['without']++;
+            if (count($levels[$level]['missing']) < $list) $levels[$level]['missing'][] = (string)$p['program_code'];
+        }
+        $rows = [];
+        foreach ($levels as $label => $l) if ($l['with'] + $l['without'] > 0) $rows[] = ['label' => $label] + $l;
+        return self::ok(['rows' => $rows]);
     }
 
     public static function prerequisiteHealthRow(string $label, array $placements, array $edges): array
@@ -367,6 +401,122 @@ final class DashboardShaper
             ? $verb . ($entity !== '' ? ' ' . $entity : '')
             : ucfirst(strtolower(str_replace('_', ' ', $action)));
         return ['label' => $sentence, 'link' => self::ENTITY_LINKS[strtolower($entityType)] ?? null];
+    }
+
+    /**
+     * One derived status per version (the shared chip precedence: archived > approved > in review > returned > active > draft).
+     * Active appears only when a version has it, so nothing is hidden or re-labelled.
+     */
+    public static function statusBar(array $versions): array
+    {
+        if ($versions === []) return self::empty('No BCP curriculum versions yet.');
+        $counts = array_fill_keys(array_keys(self::PIPELINE), 0);
+        foreach ($versions as $v) $counts[self::pipelineBucket($v)]++;
+        $segments = [];
+        foreach (self::PIPELINE as $key => $label) {
+            if ($key === 'active' && $counts[$key] === 0) continue;
+            $segments[] = ['key' => $key, 'label' => $key === 'active' ? 'Active' : $label, 'value' => $counts[$key]];
+        }
+        return self::ok(['segments' => $segments, 'total' => count($versions)]);
+    }
+
+    /** One value per day for the last $days days (today included), zero-filled. @param array<string,array> $seriesRows label => [{day,total}] */
+    public static function daily(array $seriesRows, int $days, ?DateTimeImmutable $now = null): array
+    {
+        $now ??= new DateTimeImmutable('today');
+        $keys = [];
+        for ($i = $days - 1; $i >= 0; $i--) $keys[] = $now->modify("-$i days")->format('Y-m-d');
+        $index = array_flip($keys);
+        $series = [];
+        foreach ($seriesRows as $label => $rows) {
+            $values = array_fill(0, $days, 0);
+            foreach ($rows as $r) if (isset($index[(string)$r['day']])) $values[$index[(string)$r['day']]] += (int)$r['total'];
+            $series[] = ['label' => $label, 'values' => $values];
+        }
+        return ['days' => $keys, 'series' => $series];
+    }
+
+    /** Audit action prefix => module. Longest prefix first; anything else is "Other". */
+    private const ACTION_MODULES = [
+        'CURRICULUM_EXPORT_' => 'Curriculum Export', 'CURRICULUM_OUTCOME_' => 'Subject Mapping', 'CURRICULUM_CLO_' => 'Subject Mapping',
+        'CURRICULUM_SUBJECT_' => 'Subject Mapping', 'SUBJECT_EQUIVALENCY_' => 'Equivalency', 'SUBJECT_REQUIREMENT_' => 'Prerequisites',
+        'ACADEMIC_SEQUENCE_' => 'Prerequisites', 'PROGRAM_SUBJECT_' => 'Academic Programs', 'GRADE_WEIGHTING_' => 'Grade Weighting',
+        'COMPLIANCE_' => 'Compliance Validator', 'CURRICULUM_' => 'Curriculum Builder', 'ELECTIVE_' => 'Electives',
+        'PROGRAM_' => 'Academic Programs', 'SUBJECT_' => 'Subjects', 'AUTH_' => 'Sign-in', 'ACCOUNT_' => 'Accounts and roles',
+        'USER_' => 'Accounts and roles', 'RBAC_' => 'Accounts and roles', 'STUDENT_' => 'Students',
+    ];
+
+    public static function moduleOf(string $action): string
+    {
+        $action = strtoupper($action);
+        foreach (self::ACTION_MODULES as $prefix => $module) if (str_starts_with($action, $prefix)) return $module;
+        return 'Other';
+    }
+
+    /** Events per module, most first; the first $top modules and the rest as "Other". @param array $rows [{action,total}] */
+    public static function activityByModule(array $rows, int $top = 8): array
+    {
+        $byModule = [];
+        foreach ($rows as $r) $byModule[self::moduleOf((string)$r['action'])] = ($byModule[self::moduleOf((string)$r['action'])] ?? 0) + (int)$r['total'];
+        if (array_sum($byModule) === 0) return self::empty('No audit events in the last 30 days.');
+        $other = $byModule['Other'] ?? 0;
+        unset($byModule['Other']);
+        $list = [];
+        foreach ($byModule as $label => $value) $list[] = ['label' => $label, 'value' => $value];
+        usort($list, static fn($a, $b) => [$b['value'], $a['label']] <=> [$a['value'], $b['label']]);
+        foreach (array_slice($list, $top) as $rest) $other += $rest['value'];
+        $list = array_slice($list, 0, $top);
+        if ($other > 0) $list[] = ['label' => 'Other', 'value' => $other];
+        return self::ok(['rows' => $list, 'total' => array_sum(array_column($list, 'value'))]);
+    }
+
+    /**
+     * "<actor> assigned <role> to <user>" from the stored audit details. An assignment replaces the account's roles, so it reads
+     * "changed <user>'s role to <role>" when the account had other roles before. Null when the target or role is not stored.
+     */
+    public static function rbacSentence(array $r, string $actor): ?string
+    {
+        $role = trim((string)($r['role_name'] ?? ''));
+        if ($role === '') return null;
+        if (($r['action'] ?? '') === 'RBAC_PERMISSION_CHANGE') return ($r['entity_type'] ?? '') === 'role' ? "$actor changed the permissions of $role" : null;
+        $target = trim(trim((string)($r['target_first_name'] ?? '')) . ' ' . trim((string)($r['target_last_name'] ?? ''))) ?: trim((string)($r['target_username'] ?? ''));
+        if ($target === '') return null;
+        $meta = json_decode((string)($r['metadata_json'] ?? ''), true);
+        $before = array_map('intval', is_array($meta['previous_role_ids'] ?? null) ? $meta['previous_role_ids'] : []);
+        $before = array_values(array_diff($before, [(int)($r['role_id'] ?? 0)]));
+        return $before === [] ? "$actor assigned $role to $target" : "$actor changed {$target}'s role to $role";
+    }
+
+    /** KPI subtitle for the review queue: the longest wait in whole days. */
+    public static function waitingDetail(?int $oldestDays): string
+    {
+        if ($oldestDays === null) return 'Nothing waiting';
+        if ($oldestDays < 1) return 'Oldest waiting less than 1 day';
+        return 'Oldest waiting ' . $oldestDays . ($oldestDays === 1 ? ' day' : ' days');
+    }
+
+    /** Overall result of a validation run: any rule not met wins, then any undetermined; null when never checked. */
+    public static function checkResult(?array $run): ?string
+    {
+        if ($run === null) return null;
+        if ((int)$run['failed_count'] > 0) return 'Not met';
+        if ((int)$run['not_evaluated_count'] > 0 || (int)$run['passed_count'] === 0) return 'Cannot determine';
+        return 'Met';
+    }
+
+    /** Programs with an approved curriculum against without; the codes of each group go to the data table only. @param array<int,true> $approvedPrograms */
+    public static function approvalCoverage(array $programs, array $approvedPrograms): array
+    {
+        if ($programs === []) return self::empty('No programs yet.');
+        $with = []; $without = [];
+        foreach ($programs as $p) {
+            if (isset($approvedPrograms[(int)$p['id']])) $with[] = (string)$p['program_code'];
+            else $without[] = (string)$p['program_code'];
+        }
+        return self::ok(['segments' => [
+            ['key' => 'approved', 'label' => 'With an approved curriculum', 'value' => count($with), 'programs' => $with],
+            ['key' => 'none', 'label' => 'Without one', 'value' => count($without), 'programs' => $without],
+        ], 'total' => count($programs)]);
     }
 
     /** "Next step" for a draft version, derived from real counts only. */

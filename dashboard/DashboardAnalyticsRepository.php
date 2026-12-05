@@ -405,17 +405,12 @@ final class DashboardAnalyticsRepository
     public function accountsByRole(): array
     {
         return $this->rows(
-            "SELECT r.display_name, COUNT(*) AS accounts
+            "SELECT r.name, r.display_name, COUNT(*) AS accounts, COALESCE(SUM(u.must_change_password = 1), 0) AS must_change
              FROM user_roles AS ur
              JOIN roles AS r ON r.id = ur.role_id AND r.is_active = 1
              JOIN users AS u ON u.id = ur.user_id AND u.is_active = 1
-             GROUP BY r.id, r.display_name ORDER BY accounts DESC, r.display_name"
+             GROUP BY r.id, r.name, r.display_name ORDER BY accounts DESC, r.display_name"
         );
-    }
-
-    public function accountsNeedingPassword(int $limit): array
-    {
-        return $this->rows('SELECT username, first_name, last_name FROM users WHERE is_active = 1 AND must_change_password = 1 ORDER BY username LIMIT ?', 'i', [$limit]);
     }
 
     public function auditCountSince(string $since): int
@@ -428,11 +423,39 @@ final class DashboardAnalyticsRepository
         return $this->rows('SELECT DATE(created_at) AS day, COUNT(*) AS total FROM audit_logs WHERE created_at >= ? GROUP BY DATE(created_at)', 's', [$since]);
     }
 
+    /** Successful and failed sign-ins per day since $since. */
+    public function signInsPerDay(string $since): array
+    {
+        return $this->rows(
+            "SELECT DATE(created_at) AS day, action, COUNT(*) AS total FROM audit_logs
+             WHERE action IN ('AUTH_LOGIN_SUCCESS', 'AUTH_LOGIN_FAILURE') AND created_at >= ?
+             GROUP BY DATE(created_at), action", 's', [$since]);
+    }
+
+    /** Audit events per action since $since. */
+    public function auditActionCounts(string $since): array
+    {
+        return $this->rows('SELECT action, COUNT(*) AS total FROM audit_logs WHERE created_at >= ? GROUP BY action', 's', [$since]);
+    }
+
+    /** Documentary sources still in Draft: neither confirmed nor withdrawn. */
+    public function unconfirmedSourceCount(): int
+    {
+        return (int)($this->rows("SELECT COUNT(*) AS total FROM compliance_references WHERE verification_status NOT IN ('verified', 'inactive')")[0]['total'] ?? 0);
+    }
+
+    /** Role and permission changes with the actor, the target account and the role named in the stored details. */
     public function rbacChanges(int $limit): array
     {
         return $this->rows(
-            "SELECT a.action, a.entity_type, a.description, a.created_at, u.username, u.first_name, u.last_name
-             FROM audit_logs AS a LEFT JOIN users AS u ON u.id = a.user_id
+            "SELECT a.action, a.entity_type, a.description, a.metadata_json, a.created_at, u.username, u.first_name, u.last_name,
+                    t.username AS target_username, t.first_name AS target_first_name, t.last_name AS target_last_name,
+                    r.id AS role_id, r.display_name AS role_name
+             FROM audit_logs AS a
+             LEFT JOIN users AS u ON u.id = a.user_id
+             LEFT JOIN users AS t ON a.entity_type = 'user' AND t.id = a.entity_id
+             LEFT JOIN roles AS r ON r.id = CASE WHEN a.entity_type = 'role' THEN a.entity_id
+                                                 WHEN JSON_VALID(a.metadata_json) THEN CAST(JSON_UNQUOTE(JSON_EXTRACT(a.metadata_json, '$.role_id')) AS UNSIGNED) END
              WHERE a.action IN ('RBAC_ROLE_ASSIGNMENT', 'RBAC_PERMISSION_CHANGE')
              ORDER BY a.id DESC LIMIT ?", 'i', [$limit]);
     }
@@ -455,7 +478,7 @@ final class DashboardAnalyticsRepository
     {
         [$where, $types, $params] = self::programClause($programId, 'c.academic_program_id');
         return $this->rows(
-            "SELECT v.id, v.version_label, c.curriculum_code, p.program_code, e.created_at AS submitted_at, u.username, u.first_name, u.last_name
+            "SELECT v.id, v.version_label, v.curriculum_id, c.academic_program_id AS program_id, c.curriculum_code, p.program_code, e.created_at AS submitted_at, u.username, u.first_name, u.last_name
              FROM (SELECT * FROM curriculum_versions WHERE record_source IS NULL) AS v
              JOIN curricula AS c ON c.id = v.curriculum_id
              JOIN academic_programs AS p ON p.id = c.academic_program_id
@@ -463,6 +486,20 @@ final class DashboardAnalyticsRepository
              LEFT JOIN users AS u ON u.id = e.actor_user_id
              WHERE v.review_status = 'under_review' AND e.actor_user_id <> ? AND $where
              ORDER BY e.id", 'i' . $types, [$userId, ...$params]);
+    }
+
+    /**
+     * Subject equivalency decisions by status. With a program, only pairs where either subject is placed in one of
+     * that program's BCP versions. pending is stored for undecided pairs and counts as needs_review.
+     */
+    public function equivalencyDecisions(?int $programId): array
+    {
+        $where = $programId === null ? '1=1' : 'EXISTS (SELECT 1 FROM curriculum_version_subjects AS pc
+              JOIN curriculum_versions AS v ON v.id = pc.curriculum_version_id AND v.record_source IS NULL
+              JOIN curricula AS c ON c.id = v.curriculum_id
+              WHERE c.academic_program_id = ? AND pc.subject_id IN (e.subject_id, e.equivalent_subject_id))';
+        return $this->rows("SELECT e.decision_status, COUNT(*) AS total FROM subject_equivalencies AS e WHERE $where GROUP BY e.decision_status",
+            $programId === null ? '' : 'i', $programId === null ? [] : [$programId]);
     }
 
     public function myDecisions(int $userId, ?int $programId, int $limit): array
@@ -543,9 +580,14 @@ final class DashboardAnalyticsRepository
         return $this->rows("SELECT curriculum_version_id AS version_id, subject_id, required_subject_id FROM curriculum_subject_requirements WHERE requirement_type = 'prerequisite' AND curriculum_version_id IN ($in)", $types, $ids);
     }
 
-    public function minTotalUnitRules(): array
+    /** Active CHED minimum-total-units rules of the Compliance library, one per program code, in force today. */
+    public function chedMinimumUnitRules(): array
     {
-        return $this->rows("SELECT rule_name, numeric_value, academic_program_id, curriculum_id FROM compliance_rules WHERE rule_type = 'MIN_TOTAL_UNITS' AND technical_status = 'active' ORDER BY id");
+        return $this->rows(
+            "SELECT applies_to_value AS program_code, title, parameters_json FROM compliance_library_rules
+             WHERE computation_key = 'MIN_TOTAL_UNITS' AND applies_to_kind = 'program_code' AND active = 1
+               AND (valid_from IS NULL OR valid_from <= CURDATE()) AND (valid_to IS NULL OR valid_to >= CURDATE())
+             ORDER BY id");
     }
 
     public function workingVersionId(int $userId): ?int

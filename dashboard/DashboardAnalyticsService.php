@@ -4,6 +4,7 @@ require_once __DIR__ . '/DashboardAnalyticsRepository.php';
 require_once __DIR__ . '/DashboardShaper.php';
 require_once __DIR__ . '/../modules/curriculum/services/OutcomeCoverageStatus.php';
 require_once __DIR__ . '/../modules/curriculum/validators/DomainExceptions.php';
+require_once __DIR__ . '/../database/ProvisionalRoles.php';
 
 /**
  * Builds one role's dashboard. Read-only. The profile comes from the user's permissions; only that
@@ -13,7 +14,7 @@ final class DashboardAnalyticsService
 {
     public const PERMISSIONS = ['rbac.manage', 'user.manage', 'audit.view', 'program.view', 'curriculum.view', 'subject.view',
         'prerequisite.view', 'compliance.view', 'grade_weighting.view', 'curriculum.update', 'curriculum.review.submit',
-        'curriculum.review.decide', 'curriculum_export.official', 'equivalency.manage'];
+        'curriculum.review.decide', 'curriculum_export.official', 'equivalency.view', 'equivalency.manage'];
     public const VERSION_RULE_NOTE = 'Each curriculum counts one version: approved, otherwise active, otherwise the latest draft with subjects.';
     private const OUTCOME_SOURCE_KEY = 'CHED-CMO-25-2015-BSIT';
     private const OUTCOME_PROGRAM_CODE = 'BSIT';
@@ -21,6 +22,7 @@ final class DashboardAnalyticsService
     private const MAPPING = 'modules/curriculum/pages/subject_mapping.php';
     private const PROGRAMS = 'modules/curriculum/pages/academic_programs.php';
     private const VALIDATION = 'modules/curriculum/pages/validate_curriculum.php';
+    private const COMPLIANCE = 'modules/curriculum/pages/compliance_validator.php';
     /** Long item lists show this many rows; the rest is behind the module's own page. */
     public const TOP = 10;
 
@@ -52,15 +54,14 @@ final class DashboardAnalyticsService
     {
         $this->can = $can;
         $this->userId = $userId;
-        $this->programId = $programId;
         if ($programId !== null && !$this->repo->programExists($programId)) {
             throw new DomainNotFoundException('Program or strand not found.');
         }
         $profile = self::profile($can);
-        // Super Admin has one program-scoped card (the pipeline), so the filter reaches only that card: every other
-        // figure, including Awaiting review, counts all programs. Other profiles apply the filter to their whole page.
-        $scopeProgram = $profile === 'super_admin' ? null : $programId;
-        $this->versions = $this->allow('curriculum.view') ? array_values(array_filter($this->repo->versions($scopeProgram),
+        // Super Admin has no program-scoped card, so the program filter does not apply to its page.
+        if ($profile === 'super_admin') $programId = $versionId = null;
+        $this->programId = $programId;
+        $this->versions = $this->allow('curriculum.view') ? array_values(array_filter($this->repo->versions($programId),
             static fn(array $v): bool => CurriculumReadScope::allows($v, $userId))) : [];
         $this->counted = array_values(DashboardShaper::countedVersions($this->versions));
 
@@ -91,7 +92,9 @@ final class DashboardAnalyticsService
             'stats' => array_slice($cards['stats'], 0, 4),
             'charts' => $cards['charts'],
             'lists' => $cards['lists'],
-            'version_rule' => isset($cards['charts']['completeness']) || isset($cards['charts']['prerequisite_health']) ? self::VERSION_RULE_NOTE : '',
+            'layout' => $cards['layout'] ?? [],
+            // Admin shows this rule as an ⓘ tooltip on the cards that use it, not as a separate line.
+            'version_rule' => $profile !== 'admin' && (isset($cards['charts']['completeness']) || isset($cards['charts']['prerequisite_health'])) ? self::VERSION_RULE_NOTE : '',
             'show_pending_charts' => (bool)($this->config['dashboard.show_pending_charts'] ?? true),
         ];
     }
@@ -121,58 +124,139 @@ final class DashboardAnalyticsService
     private function superAdmin(): array
     {
         $accounts = $this->allow('user.manage') ? $this->repo->accountCounts() : ['active' => 0, 'must_change' => 0];
+        $programs = $this->allow('program.view') ? $this->repo->programs() : [];
+        $withCurriculum = count(array_filter($programs, static fn($p) => (int)$p['curricula'] > 0));
+        $audit = $this->allow('audit.view');
         $stats = [
             $this->stat('active_accounts', 'Active accounts', $accounts['active'], 'admin/users.php'),
-            $this->stat('password_change', 'Need password change', $accounts['must_change'], 'admin/users.php'),
-            $this->stat('audit_7d', 'Audit events, 7 days', $this->allow('audit.view') ? $this->repo->auditCountSince($this->daysAgo(7)) : 0, 'admin/audit_logs.php'),
+            $this->stat('programs_with_curriculum', 'Programs with a curriculum', $withCurriculum . ' of ' . count($programs), self::PROGRAMS),
             $this->stat('awaiting', 'Awaiting review', $this->countReview('under_review'), self::CURRICULA),
+            $this->stat('audit_7d', 'Audit events, 7 days', $audit ? $this->repo->auditCountSince($this->daysAgo(7)) : 0, 'admin/audit_logs.php'),
         ];
+
+        // BCP versions only: CHED reference versions (record_source set) never reach $this->versions.
+        $current = array_values(array_filter($this->versions, static fn($v) => $v['status'] !== 'archived'));
+        $runs = $this->allow('compliance.view') ? $this->repo->latestComplianceRuns(array_map(static fn($v) => (int)$v['id'], $current)) : [];
+        $checks = [];
+        if ($this->allow('user.manage')) $checks[] = ['key' => 'password', 'label' => 'Accounts needing a password change', 'count' => $accounts['must_change'], 'module' => 'admin/users.php', 'module_label' => 'Users'];
+        if ($this->allow('curriculum.view')) {
+            $checks[] = ['key' => 'awaiting', 'label' => 'Versions awaiting review', 'count' => $this->countReview('under_review'), 'module' => self::CURRICULA, 'module_label' => 'Curriculum Builder'];
+            $checks[] = ['key' => 'returned', 'label' => 'Versions returned for changes', 'count' => $this->countReview('returned'), 'module' => self::CURRICULA, 'module_label' => 'Curriculum Builder'];
+        }
+        if ($this->allow('compliance.view')) {
+            $checks[] = ['key' => 'not_met', 'label' => 'Compliance rules not met in the latest check of each version', 'count' => array_sum(array_map(static fn($r) => (int)$r['failed_count'], $runs)), 'module' => self::COMPLIANCE, 'module_label' => 'Compliance Validator'];
+            $checks[] = ['key' => 'sources', 'label' => 'Sources not yet confirmed', 'count' => $this->repo->unconfirmedSourceCount(), 'module' => self::COMPLIANCE . '?view=sources', 'module_label' => 'Compliance Validator → Sources'];
+        }
+
         $roles = $this->allow('user.manage') ? array_map(static fn($r) => ['label' => $r['display_name'], 'value' => (int)$r['accounts']], $this->repo->accountsByRole()) : [];
+        $since30 = $this->daysAgo(29);
+        $signIns = ['Successful' => [], 'Failed' => []];
+        if ($audit) foreach ($this->repo->signInsPerDay($since30) as $r) $signIns[$r['action'] === 'AUTH_LOGIN_SUCCESS' ? 'Successful' : 'Failed'][] = $r;
+        $signInData = DashboardShaper::daily($signIns, 30);
+        $signInTotal = array_sum(array_map(static fn($s) => array_sum($s['values']), $signInData['series']));
+        $results = ['Met' => 0, 'Not met' => 0, 'Cannot determine' => 0];
+        foreach ($runs as $r) { $results['Met'] += (int)$r['passed_count']; $results['Not met'] += (int)$r['failed_count']; $results['Cannot determine'] += (int)$r['not_evaluated_count']; }
+
         $charts = [
+            'needs_attention' => $this->meta('Needs attention', 'checks', null, '', $checks === [] ? DashboardShaper::empty() : DashboardShaper::ok(['checks' => $checks])),
             'accounts_by_role' => $this->meta('Accounts by role', 'donut', 'admin/users.php', 'Active accounts in each current role.',
                 $this->donut($roles, 'No active accounts.')),
+            'curriculum_status' => $this->meta('Curriculum status', 'bar', self::CURRICULA, 'Every BCP curriculum version by its status.',
+                $this->allow('curriculum.view') ? DashboardShaper::statusBar($this->versions) : DashboardShaper::empty()),
+            'compliance_latest' => $this->meta('Latest compliance results', 'bar', self::COMPLIANCE,
+                'Latest check of each current BCP version: ' . count($runs) . ' of ' . count($current) . ' checked.',
+                !$this->allow('compliance.view') ? DashboardShaper::empty() : (array_sum($results) === 0 ? DashboardShaper::empty('No checks yet. Run Check now in the Compliance Validator.')
+                    : DashboardShaper::ok(['segments' => array_map(static fn($k, $v) => ['key' => $k, 'label' => $k, 'value' => $v], array_keys($results), $results), 'total' => array_sum($results)]))),
+            'signin_activity' => $this->meta('Sign-in activity, last 30 days', 'line', 'admin/audit_logs.php', 'Successful and failed sign-ins per day.',
+                !$audit ? DashboardShaper::empty() : ($signInTotal === 0 ? DashboardShaper::empty('No sign-ins in the last 30 days.') : DashboardShaper::ok($signInData))),
+            'activity_by_module' => $this->meta('Activity by module, last 30 days', 'bar', 'admin/audit_logs.php', 'Audit events grouped by module.',
+                $audit ? DashboardShaper::activityByModule($this->repo->auditActionCounts($since30)) : DashboardShaper::empty()),
             'audit_weekly' => $this->meta('Audit events per week', 'bar', 'admin/audit_logs.php', 'All logged events, last 12 weeks.',
-                $this->allow('audit.view') ? DashboardShaper::buckets(['Events' => $this->repo->auditPerDay($this->daysAgo(90))], 'week') : DashboardShaper::empty()),
-            'pipeline' => $this->pipeline(true),
+                $audit ? DashboardShaper::buckets(['Events' => $this->repo->auditPerDay($this->daysAgo(90))], 'week') : DashboardShaper::empty()),
         ];
         $lists = [
-            'rbac_changes' => $this->meta('Recent role and permission changes', 'list', 'admin/audit_logs.php', '', $this->listOf(array_map(fn($r) => [
-                'primary' => $r['action'] === 'RBAC_ROLE_ASSIGNMENT' ? 'Role assigned' : 'Permissions changed',
-                'secondary' => $r['description'] . ' · ' . $this->person($r), 'meta' => $r['created_at'],
-            ], $this->repo->rbacChanges(5)), 'No recent changes.')),
-            'password_accounts' => $this->meta('Accounts needing password change', 'list', 'admin/users.php', '', $this->listOf(array_map(fn($r) => [
-                'primary' => $r['username'], 'secondary' => $this->person($r), 'meta' => '',
-            ], $this->repo->accountsNeedingPassword(5)), 'None.')),
+            'rbac_changes' => $this->meta('Recent role and permission changes', 'list', 'admin/audit_logs.php', '', $this->listOf(array_map(function ($r) {
+                $sentence = DashboardShaper::rbacSentence($r, $this->person($r));
+                return $sentence !== null ? ['primary' => $sentence, 'secondary' => '', 'meta' => $r['created_at']] : [
+                    'primary' => $r['action'] === 'RBAC_ROLE_ASSIGNMENT' ? 'Role assigned' : 'Permissions changed',
+                    'secondary' => $r['description'] . ' · ' . $this->person($r), 'meta' => $r['created_at']];
+            }, $audit ? $this->repo->rbacChanges(5) : []), 'No recent changes.')),
         ];
-        return compact('stats', 'charts', 'lists');
+        // Card order on the page (two per row): the lists sit beside charts.
+        $layout = ['accounts_by_role', 'curriculum_status', 'compliance_latest', 'signin_activity', 'activity_by_module', 'needs_attention', 'audit_weekly', 'rbac_changes'];
+        return compact('stats', 'charts', 'lists', 'layout');
     }
 
     private function admin(): array
     {
-        $programs = $this->repo->programs();
-        $active = count(array_filter($programs, static fn($p) => strtolower((string)$p['status']) === 'active'));
+        // Every curriculum card and KPI follows the Program / Strand filter; account cards always count all accounts.
+        $allPrograms = $this->repo->programs();
         $counts = $this->repo->overallCounts($this->programId);
-        $stats = [
-            $this->stat('programs', 'Active programs', $active, self::PROGRAMS),
-            $this->stat('curricula', 'Curricula', $counts['curricula'], self::CURRICULA),
-            $this->stat('approved', 'Approved versions', $this->countReview('approved'), self::CURRICULA),
-            $this->stat('awaiting', 'Awaiting review', $this->countReview('under_review'), self::CURRICULA),
+        $managed = [];
+        foreach ($this->allow('user.manage') ? $this->repo->accountsByRole() : [] as $r) {
+            if (in_array($r['name'], ProvisionalRoles::LIMITED_ROLES, true)) $managed[$r['name']] = $r;
+        }
+        $segments = [];
+        foreach (ProvisionalRoles::LIMITED_ROLES as $name) {
+            $segments[] = ['label' => ProvisionalRoles::definitions()[$name]['label'] ?? $name, 'value' => (int)($managed[$name]['accounts'] ?? 0)];
+        }
+        $activeManaged = array_sum(array_column($segments, 'value'));
+        $mustChange = array_sum(array_map(static fn($r) => (int)$r['must_change'], $managed));
+
+        if ($this->programId === null) {
+            $stats = [
+                $this->stat('programs_with_curriculum', 'Programs with a curriculum', count(array_filter($allPrograms, static fn($p) => (int)$p['curricula'] > 0)) . ' of ' . count($allPrograms), self::PROGRAMS),
+                $this->stat('curricula', 'Curricula', $counts['curricula'], self::CURRICULA),
+                $this->stat('approved', 'Approved versions', $this->countReview('approved'), self::CURRICULA),
+                $this->stat('managed_accounts', 'Active accounts', $activeManaged, 'admin/users.php', 'All accounts · Staff, Acad Office, Acad Faculty'),
+            ];
+        } else {
+            $placed = [];
+            foreach ($this->repo->placementsForVersions(array_map(static fn($v) => (int)$v['id'], $this->counted)) as $p) $placed[(int)$p['subject_id']] = true;
+            $stats = [
+                $this->stat('curricula', 'Curricula', $counts['curricula'], self::CURRICULA),
+                $this->stat('versions', 'Versions', count($this->versions), self::CURRICULA, 'BCP only'),
+                $this->stat('subjects_placed', 'Subjects placed', count($placed), self::MAPPING, 'In the counted version of each curriculum') + ['info' => self::VERSION_RULE_NOTE],
+                $this->stat('approved', 'Approved versions', $this->countReview('approved'), self::CURRICULA),
+            ];
+        }
+
+        // All programs: coverage per level. One program: units per year level of its counted version (the KPIs' version rule).
+        $first = $this->programId === null ? 'program_coverage' : 'units_by_year';
+        if ($this->programId === null) {
+            $firstCard = $this->meta('Program coverage', 'bar', self::PROGRAMS, 'Programs and strands with a curriculum, per level.', DashboardShaper::programCoverage($allPrograms));
+        } else {
+            $best = DashboardShaper::bestVersion($this->counted);
+            $firstCard = $this->meta('Units per year level', 'bar', self::CURRICULA,
+                $best === null ? 'Units placed in the counted version.' : 'Units placed in ' . $this->versionName($best) . '.',
+                $best === null ? DashboardShaper::empty('No curriculum version with subjects yet.') : DashboardShaper::unitsByYear($this->repo->placements((int)$best['id']))) + ['info' => self::VERSION_RULE_NOTE];
+        }
+        $charts = [
+            $first => $firstCard,
+            'accounts_managed' => $this->meta('Accounts I manage', 'donut', 'admin/users.php', 'All accounts: active Staff, Acad Office and Acad Faculty.',
+                $activeManaged > 0 ? DashboardShaper::ok(['segments' => $segments, 'total' => $activeManaged, 'must_change' => $mustChange]) : DashboardShaper::empty('No active accounts you manage.')),
+            'curriculum_status' => $this->meta('Curriculum status', 'bar', self::CURRICULA, 'Every BCP curriculum version by its status.',
+                $this->allow('curriculum.view') ? DashboardShaper::statusBar($this->versions) : DashboardShaper::empty()),
+            'completeness' => $this->completeness() + ['info' => self::VERSION_RULE_NOTE],
+            'audit_weekly' => $this->meta('Audit events per week', 'bar', 'admin/audit_logs.php', 'All logged events, last 12 weeks.',
+                $this->allow('audit.view') ? DashboardShaper::buckets(['Events' => $this->repo->auditPerDay($this->daysAgo(90))], 'week') : DashboardShaper::empty()),
         ];
-        // "No curriculum yet" is stated once on this dashboard: in the Programs with no curriculum list.
-        $charts = ['pipeline' => $this->pipeline(false), 'completeness' => $this->completeness()];
-        $charts['programs_by_level'] = $this->meta('Programs by level', 'donut', self::PROGRAMS, 'Active programs and strands.', $this->programsByLevel($programs));
+
+        $readable = array_flip(array_map(static fn($v) => (int)$v['id'], $this->versions));
+        $events = [];
+        foreach ($this->repo->recentlyApproved($this->programId, 10) as $r) {
+            if (isset($readable[(int)$r['id']])) $events[] = ['icon' => 'circle-check', 'primary' => $this->versionName($r), 'secondary' => 'Approved by ' . $this->person($r), 'meta' => $r['created_at']];
+        }
+        if ($this->allow('audit.view', 'curriculum_export.official')) foreach ($this->repo->officialExports($this->programId, 5) as $r) {
+            $events[] = ['icon' => 'file-export', 'primary' => $r['program_code'] . ' · ' . $r['curriculum_code'] . ' · ' . ($r['stored_label'] ?: $r['version_label']),
+                'secondary' => 'Official export by ' . $this->person($r), 'meta' => $r['created_at']];
+        }
+        usort($events, static fn($a, $b) => strcmp((string)$b['meta'], (string)$a['meta']));
         $lists = [
-            'recently_approved' => $this->approvedList('Recently approved curricula'),
-            'export_log' => $this->meta('Official exports', 'list', 'modules/curriculum/pages/curriculum_export.php', '',
-                $this->allow('audit.view', 'curriculum_export.official') ? $this->listOf(array_map(fn($r) => [
-                    'primary' => $r['program_code'] . ' · ' . $r['curriculum_code'] . ' · ' . ($r['stored_label'] ?: $r['version_label']),
-                    'secondary' => 'Exported by ' . $this->person($r), 'meta' => $r['created_at'],
-                ], $this->repo->officialExports($this->programId, 5)), 'No official exports yet.') : DashboardShaper::empty()),
-            'no_curriculum' => $this->meta('Programs with no curriculum', 'list', self::PROGRAMS, '', $this->listOf(array_map(static fn($p) => [
-                'primary' => $p['program_code'], 'secondary' => $p['program_name'], 'meta' => strtolower((string)$p['status']) === 'active' ? '' : 'Inactive',
-            ], array_values(array_filter($programs, fn($p) => (int)$p['curricula'] === 0 && ($this->programId === null || (int)$p['id'] === $this->programId)))), 'All programs have a curriculum.')),
+            'recent_activity' => $this->meta('Recent curriculum activity', 'list', self::CURRICULA, '', $this->listOf(array_slice($events, 0, 5), 'No approvals or official exports yet.')),
         ];
-        return compact('stats', 'charts', 'lists');
+        $layout = [$first, 'accounts_managed', 'curriculum_status', 'completeness', 'audit_weekly', 'recent_activity'];
+        return compact('stats', 'charts', 'lists', 'layout');
     }
 
     private function staff(?array $selected): array
@@ -231,38 +315,93 @@ final class DashboardAnalyticsService
         $since90 = $this->daysAgo(90);
         $inMonth = static fn(string $action): int => count(array_filter($events, static fn($e) => $e['action'] === $action && str_starts_with((string)$e['created_at'], $thisMonth)));
         $average = DashboardShaper::averageDaysInReview(array_filter($events, static fn($e) => (string)$e['created_at'] >= $since90 || $e['action'] === 'submit'));
+        $now = time();
+        $waitDays = static fn(array $r): int => max(0, intdiv($now - (int)strtotime((string)$r['submitted_at']), 86400));
+        $oldest = $awaiting === [] ? null : max(array_map($waitDays, $awaiting));
         $stats = [
-            $this->stat('awaiting_mine', 'Awaiting my review', count($awaiting), self::CURRICULA),
+            $this->stat('awaiting_mine', 'Awaiting my review', count($awaiting), self::CURRICULA, DashboardShaper::waitingDetail($oldest)),
             $this->stat('avg_days', 'Average days in review', $average, self::CURRICULA, $average === null ? 'No decisions in the last 90 days' : 'Last 90 days'),
             $this->stat('approved_month', 'Approved this month', $inMonth('approve'), self::CURRICULA),
             $this->stat('returned_month', 'Returned this month', $inMonth('return'), self::CURRICULA),
         ];
         $series = ['Submitted' => [], 'Approved' => [], 'Returned' => []];
         $names = ['submit' => 'Submitted', 'approve' => 'Approved', 'return' => 'Returned'];
-        $split = ['Approved' => 0, 'Returned' => 0];
         foreach ($events as $e) {
             if (isset($names[$e['action']])) $series[$names[$e['action']]][] = ['day' => substr((string)$e['created_at'], 0, 10), 'total' => 1];
-            if (in_array($e['action'], ['approve', 'return'], true) && (string)$e['created_at'] >= $since90) $split[$names[$e['action']]]++;
         }
-        $underReview = array_values(array_filter($this->versions, static fn($v) => $v['review_status'] === 'under_review' && $v['status'] !== 'archived'));
+        $approved = array_values(array_filter($this->versions, static fn($v) => $v['review_status'] === 'approved' && $v['status'] !== 'archived'));
+        $canCheck = $this->allow('compliance.view');
+        $runs = [];
+        if ($canCheck) foreach ($this->repo->latestComplianceRuns(array_merge(array_map(static fn($r) => (int)$r['id'], $awaiting), array_map(static fn($v) => (int)$v['id'], $this->counted))) as $r) $runs[(int)$r['version_id']] = $r;
+
+        $queue = array_map(fn($r) => [
+            'program' => (string)$r['program_code'], 'curriculum' => (string)$r['curriculum_code'], 'version' => (string)$r['version_label'],
+            'submitted_by' => $this->person($r), 'submitted_at' => (string)$r['submitted_at'], 'days_waiting' => $waitDays($r),
+            'href' => self::CURRICULA . '?program_id=' . (int)$r['program_id'] . '&curriculum_id=' . (int)$r['curriculum_id'] . '&version_id=' . (int)$r['id'],
+        ] + ($canCheck ? ['check' => DashboardShaper::checkResult($runs[(int)$r['id']] ?? null)] : []), array_slice($awaiting, 0, self::TOP));
+
         $charts = [
             'review_outcomes' => $this->meta('Review outcomes per month', 'bar', self::CURRICULA, 'Versions submitted, approved and returned.',
                 $events === [] ? DashboardShaper::empty('No reviews yet.') : DashboardShaper::buckets($series, 'month')),
-            'decision_split' => $this->meta('Decisions, last 90 days', 'donut', self::CURRICULA, 'Approved against returned.',
-                $this->donut(array_map(static fn($k, $v) => ['label' => $k, 'value' => $v], array_keys($split), $split), 'No decisions in the last 90 days.')),
-            'pipeline' => $this->pipeline(true),
-            'compliance_under_review' => $this->meta('Checks of versions under review', 'bar', self::VALIDATION, 'Latest validation run of each version under review.',
-                $this->allow('compliance.view') ? $this->compliance($underReview) : DashboardShaper::empty()),
+            'curriculum_status' => $this->meta('Curriculum status', 'donut', self::CURRICULA, 'Every BCP curriculum version by its status.',
+                $this->allow('curriculum.view') ? DashboardShaper::statusBar($this->versions) : DashboardShaper::empty()),
+            'awaiting_review' => $this->meta('Awaiting my review', 'queue', self::CURRICULA, 'Versions submitted by others, oldest first.',
+                $queue === [] ? DashboardShaper::empty('Nothing is waiting for your review.') : DashboardShaper::ok(['rows' => $queue, 'total_rows' => count($awaiting)])) + ['wide' => true],
+            'approval_coverage' => $this->approvalCoverage($runs),
+            'compliance_approved' => $this->meta('Compliance results of approved versions', 'bar', self::COMPLIANCE, 'Latest Check now of each approved version.',
+                $canCheck ? $this->compliance($approved, 'No approved versions yet.', 'No approved version has been checked yet. Run Check now in the Compliance Validator.') : DashboardShaper::empty()),
+            'equivalency_decisions' => $this->equivalencyDecisions(),
         ];
         $lists = [
-            'awaiting_review' => $this->meta('Awaiting my review', 'list', self::CURRICULA, '', $this->listOf(array_map(fn($r) => [
-                'primary' => $this->versionName($r), 'secondary' => 'Submitted by ' . $this->person($r), 'meta' => $r['submitted_at'],
-            ], array_slice($awaiting, 0, 5)), 'Nothing is waiting for your review.')),
             'my_decisions' => $this->meta('My recent decisions', 'list', self::CURRICULA, '', $this->listOf(array_map(fn($r) => [
-                'primary' => $this->versionName($r), 'secondary' => ($r['action'] === 'approve' ? 'Approved' : 'Returned') . ': ' . ($r['comments'] ?: 'no reason recorded'), 'meta' => $r['created_at'],
+                'icon' => $r['action'] === 'approve' ? 'circle-check' : 'rotate-left',
+                'primary' => ($r['action'] === 'approve' ? 'Approved' : 'Returned') . ' · ' . $this->versionName($r),
+                'secondary' => 'Note: ' . ($r['comments'] ?: 'none recorded'), 'meta' => $r['created_at'],
             ], $this->repo->myDecisions($this->userId, $this->programId, 5)), 'No decisions yet.')),
         ];
-        return compact('stats', 'charts', 'lists');
+        // Two per row under the KPI row; the review queue has a row of its own.
+        $layout = ['review_outcomes', 'curriculum_status', 'awaiting_review', 'approval_coverage', 'compliance_approved', 'my_decisions', 'equivalency_decisions'];
+        return compact('stats', 'charts', 'lists', 'layout');
+    }
+
+    /** All programs: programs with an approved curriculum against without. One program: facts about its counted version. */
+    private function approvalCoverage(array $runs): array
+    {
+        $title = 'Approval coverage';
+        if (!$this->allow('curriculum.view')) return $this->meta($title, 'donut', self::PROGRAMS, '', DashboardShaper::empty());
+        if ($this->programId === null) {
+            $approved = [];
+            foreach ($this->versions as $v) if ($v['review_status'] === 'approved' && $v['status'] !== 'archived') $approved[(int)$v['program_id']] = true;
+            return $this->meta($title, 'donut', self::PROGRAMS, 'Programs and strands that have an approved curriculum.',
+                DashboardShaper::approvalCoverage($this->repo->programs(), $approved));
+        }
+        $best = DashboardShaper::bestVersion($this->counted);
+        if ($best === null) return $this->meta($title, 'facts', self::CURRICULA, 'The counted version of this program.', DashboardShaper::empty('No curriculum version yet.')) + ['info' => self::VERSION_RULE_NOTE];
+        $total = 0.0;
+        foreach ($this->repo->placementTotals([(int)$best['id']]) as $row) $total = round((float)$row['required_units'] + (float)$row['optional_units'], 2);
+        $minimum = DashboardShaper::chedMinimums($this->repo->chedMinimumUnitRules())[strtoupper((string)$best['program_code'])] ?? null;
+        $run = $runs[(int)$best['id']] ?? null;
+        return $this->meta($title, 'facts', self::CURRICULA, 'The counted version of this program.', DashboardShaper::ok([
+            'version' => $this->versionName($best), 'status_key' => DashboardShaper::pipelineBucket($best),
+            'status' => DashboardShaper::PIPELINE[DashboardShaper::pipelineBucket($best)],
+            'units' => $total, 'minimum' => $minimum['value'] ?? null, 'minimum_name' => $minimum['name'] ?? null,
+        ] + ($this->allow('compliance.view') ? ['check' => DashboardShaper::checkResult($run), 'checked_at' => $run['created_at'] ?? null,
+            'counts' => $run === null ? null : ['Met' => (int)$run['passed_count'], 'Not met' => (int)$run['failed_count'], 'Cannot determine' => (int)$run['not_evaluated_count']]] : []))) + ['info' => self::VERSION_RULE_NOTE];
+    }
+
+    private function equivalencyDecisions(): array
+    {
+        $title = 'Equivalency decisions';
+        $module = 'modules/curriculum/pages/subject_equivalency.php';
+        if (!$this->allow('equivalency.view')) return $this->meta($title, 'donut', $module, '', DashboardShaper::empty());
+        $counts = ['Equivalent' => 0, 'Not equivalent' => 0, 'Needs review' => 0];
+        foreach ($this->repo->equivalencyDecisions($this->programId) as $r) {
+            $label = match ((string)$r['decision_status']) { 'equivalent' => 'Equivalent', 'not_equivalent' => 'Not equivalent', default => 'Needs review' };
+            $counts[$label] += (int)$r['total'];
+        }
+        return $this->meta($title, 'donut', $module, 'Subject pairs by decision.', $this->donut(array_map(static fn($k, $v) => ['label' => $k, 'value' => $v], array_keys($counts), $counts),
+            $this->programId === null ? 'No equivalency decisions yet.' : 'No equivalency decisions for subjects in this program.'))
+            + ($this->programId === null ? [] : ['info' => 'Pairs where either subject is placed in a curriculum of this program.']);
     }
 
     private function acadFaculty(?array $selected): array
@@ -293,14 +432,6 @@ final class DashboardAnalyticsService
 
     // ---- Cards ----
 
-    private function pipeline(bool $listNone): array
-    {
-        $programs = $this->programId === null ? $this->repo->programs() : array_values(array_filter($this->repo->programs(), fn($p) => (int)$p['id'] === $this->programId));
-        $versions = $this->programId === null ? $this->versions : array_values(array_filter($this->versions, fn($v) => (int)$v['program_id'] === $this->programId));
-        return $this->meta('Curriculum pipeline by program', 'bar', self::CURRICULA, 'Every version of each program, by lifecycle stage.',
-            $this->allow('curriculum.view') ? DashboardShaper::pipeline($programs, $versions, self::TOP, $listNone) : DashboardShaper::empty());
-    }
-
     private function completeness(): array
     {
         $totals = [];
@@ -308,15 +439,15 @@ final class DashboardAnalyticsService
             $totals[(int)$row['version_id']] = round((float)$row['required_units'] + (float)$row['optional_units'], 2);
         }
         $rows = [];
-        $rules = $this->repo->minTotalUnitRules();
+        $minimums = DashboardShaper::chedMinimums($this->repo->chedMinimumUnitRules());
         foreach ($this->counted as $v) {
-            $target = DashboardShaper::targetFor($rules, (int)$v['curriculum_id'], (int)$v['program_id']);
+            $target = $minimums[strtoupper((string)$v['program_code'])] ?? null;
             $rows[] = ['label' => $v['program_code'] . ' · ' . $v['curriculum_code'] . ' · ' . $v['version_label'],
                 'units' => $totals[(int)$v['id']] ?? 0.0, 'target' => $target['value'] ?? null, 'target_name' => $target['name'] ?? null];
         }
         usort($rows, static fn($a, $b) => [$b['units'], $a['label']] <=> [$a['units'], $b['label']]);
         $total = count($rows);
-        return $this->meta('Curriculum completeness', 'bar', self::CURRICULA, 'Placed units of each counted version against its required units, largest first.',
+        return $this->meta('Curriculum completeness', 'bar', self::CURRICULA, 'Placed units of each counted version against the CHED minimum total units, largest first.',
             $rows === [] ? DashboardShaper::empty('No curriculum with subjects yet.') : DashboardShaper::ok(['rows' => array_slice($rows, 0, self::TOP), 'total_rows' => $total]));
     }
 
@@ -373,12 +504,12 @@ final class DashboardAnalyticsService
         ], $rows)]);
     }
 
-    private function compliance(array $versions): array
+    private function compliance(array $versions, string $none, string $unchecked): array
     {
-        if ($versions === []) return DashboardShaper::empty('No versions are under review.');
+        if ($versions === []) return DashboardShaper::empty($none);
         $runs = [];
         foreach ($this->repo->latestComplianceRuns(array_map(static fn($v) => (int)$v['id'], $versions)) as $r) $runs[(int)$r['version_id']] = $r;
-        if ($runs === []) return DashboardShaper::empty('No validation results for versions under review.');
+        if ($runs === []) return DashboardShaper::empty($unchecked);
         $bars = [];
         foreach ($versions as $v) {
             $r = $runs[(int)$v['id']] ?? null;
@@ -412,16 +543,6 @@ final class DashboardAnalyticsService
     {
         return $this->meta('Units by subject category', 'donut', 'modules/curriculum/pages/subjects.php', 'Units per subject category.',
             DashboardShaper::unavailable('Subjects do not have a category yet. This chart starts working when that field is added.'));
-    }
-
-    private function programsByLevel(array $programs): array
-    {
-        $counts = ['College' => 0, 'Senior High School' => 0];
-        foreach ($programs as $p) {
-            if (strtolower((string)$p['status']) !== 'active') continue;
-            $counts[DashboardShaper::isShs($p['program_type'] ?? null) ? 'Senior High School' : 'College']++;
-        }
-        return $this->donut(array_map(static fn($k, $v) => ['label' => $k, 'value' => $v], array_keys($counts), $counts), 'No active programs.');
     }
 
     /** Part of a whole, at most six fixed categories. Zero categories stay in the legend. */
@@ -483,7 +604,7 @@ final class DashboardAnalyticsService
         return (new DateTimeImmutable("-$days days"))->format('Y-m-d 00:00:00');
     }
 
-    private function stat(string $key, string $label, int|float|null $value, ?string $module, string $detail = ''): array
+    private function stat(string $key, string $label, int|float|string|null $value, ?string $module, string $detail = ''): array
     {
         return ['key' => $key, 'label' => $label, 'value' => $value, 'detail' => $detail, 'module' => $module];
     }

@@ -22,6 +22,7 @@ param(
     [switch]$BuilderFlow,
     [int]$Height = 0,
     [switch]$WarnPreview,
+    [switch]$Fresh,
     [string]$Out = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -82,6 +83,7 @@ try {
         if ($CtxFlow) { $nodeArgs += "--ctxflow=1"; $nodeArgs += "--program=$Program"; if ($Prefer) { $nodeArgs += "--prefer=$Prefer" } }
         if ($Picker) { $nodeArgs += '--picker=1' }
         if ($WarnPreview) { $nodeArgs += "--warnpreview=1" }
+        if ($Fresh) { $nodeArgs += '--fresh=1' }
         if ($NoJs) { $nodeArgs += '--nojs=1' }
         if ($Stay) { $nodeArgs += "--stay=1" }
         node @nodeArgs

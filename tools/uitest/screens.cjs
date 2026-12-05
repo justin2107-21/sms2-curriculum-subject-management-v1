@@ -151,7 +151,7 @@ async function main() {
     issues = [];
     if (!report.login.ok) throw new Error(`Login failed for role ${role}; still on ${landed}.`);
 
-    for (const url of urls) {
+    for (const url of arg('probe', '') === 'ctxfirst' ? [] : urls) { // ctxfirst measures each page's first load itself
       for (const width of widths) {
         issues = [];
         await setWidth(width);
@@ -159,7 +159,7 @@ async function main() {
         await sleep(1500); // charts and fonts settle
         const finalPath = await evaluate('location.pathname + location.search');
         const name = `${role}-${url.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '')}-${width}.png`;
-        await shot(path.join(out, name));
+        if (!['superdash', 'rerender', 'sidebaractive', 'ctxfirst'].includes(arg('probe', ''))) await shot(path.join(out, name)); // superdash: DOM checks only, no screenshots
         const overflow = await evaluate('document.documentElement.scrollWidth > window.innerWidth');
         const contentOverflow = await evaluate('(() => { const c = document.querySelector("main.content, .main .content"); return c ? c.scrollWidth - c.clientWidth : 0; })()');
         const sidebar = await sidebarCheck();
@@ -1225,6 +1225,139 @@ async function main() {
           report.ctxLayout[url + '@' + width] = await evaluate(`(() => { const r = e => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; }; const root = document.querySelector('.csms-ctx-root'); if (!root) return null; const fields = [...root.querySelectorAll('.csms-ctx-field')]; const l = root.querySelector('.csms-ctx-label'); const s = root.querySelector('.csms-ctx-sep'); const t = root.querySelector('.csms-ctx-trigger'); const cs = e => getComputedStyle(e); return { root: r(root), bg: cs(root).backgroundColor, pad: cs(root).padding, fields: fields.map(r), label: [cs(l).fontSize, cs(l).fontWeight, cs(l).color, l.textContent], sep: s ? [cs(s).fontSize, s.textContent] : null, trigger: [cs(t).height, cs(t).fontSize, cs(t).borderRadius] }; })()`);
           await shotView(path.join(out, `${role}-ctx-` + url.replace(/[^a-z0-9]+/gi, '_').slice(-40) + `-${width}.png`));
         }
+      }
+    }
+
+    if (arg('probe', '') === 'sidebaractive') {
+      // Active sidebar item: no edge bar, fill/bold/colour kept, aria-current kept, icon and text positions. No screenshots.
+      report.sidebarActive = {};
+      for (const url of urls) {
+        await setWidth(widths[0]);
+        await navigate(base + url);
+        await sleep(1200);
+        report.sidebarActive[url] = await evaluate(`(() => { const a = document.querySelector('#sidebar .sidebar-item.active, #sidebar .sidebar-submenu-item.active'); if (!a) return null; const g = a.closest('.nav-group') || a; const cs = getComputedStyle(g), ca = getComputedStyle(a); const r = e => Math.round(e.getBoundingClientRect().left); const other = [...document.querySelectorAll('#sidebar .sidebar-item:not(.active)')].find(x => x.offsetParent);
+          return { label: a.textContent.trim(), ariaCurrent: a.getAttribute('aria-current'), groupShadow: cs.boxShadow, itemShadow: ca.boxShadow, before: getComputedStyle(a, '::before').content, bg: cs.backgroundColor, weight: ca.fontWeight, color: ca.color, iconColor: getComputedStyle(a.querySelector('i')).color,
+            iconLeft: r(a.querySelector('i')), otherIconLeft: other ? r(other.querySelector('i')) : null, paddingLeft: ca.paddingLeft, otherPaddingLeft: other ? getComputedStyle(other).paddingLeft : null }; })()`);
+      }
+    }
+
+    if (arg('probe', '') === 'ctxfirst') {
+      // First load of each --urls page in order, no reload: the context bar values once the saved context has been applied,
+      // the page's "No curriculum version selected" state, and the saved context the server holds. No screenshots.
+      report.ctxfirst = [];
+      const state = () => evaluate(`(() => {
+        const bar = document.querySelector('.csms-ctx'); const vis = id => { const e = document.getElementById(id); return !!e && !e.hidden && !!e.getClientRects().length; };
+        const values = bar ? [...bar.querySelectorAll('.csms-ctx-field .csms-ctx-value')].map(x => x.textContent.trim()) : null;
+        const summary = bar ? [...document.querySelectorAll('.csms-ctx-sum-value')].map(x => x.textContent.trim()) : null;
+        return { path: location.pathname.split('/').pop(), search: location.search, http: document.title, values, summary,
+          noVersion: ['exportEmpty', 'resultsNoVersion'].filter(vis), loading: ['resultsLoading'].filter(vis),
+          exportEmpty: vis('exportEmpty') ? [...document.querySelectorAll('#exportEmpty strong, #exportEmpty span')].filter(e => !e.hidden).map(e => e.textContent.trim()) : null };
+      })()`);
+      for (const url of urls) {
+        issues = [];
+        // Steps between page loads: !clear (the bar's own "clear saved context" request) and !pick:<label> (choose a version
+        // in the context bar on the current page, as a user would).
+        if (url === '!clear') {
+          report.ctxfirst.push({ step: url, result: await evaluate(`(() => { const s = document.querySelector('script[data-context-api]'); const b = new URLSearchParams({ action: 'save', module: 'builder', clear: '1', _csrf_token: s.dataset.csrfToken }); try { sessionStorage.clear(); } catch (e) {} return fetch(s.dataset.contextApi, { method: 'POST', body: b, credentials: 'same-origin' }).then(r => r.status); })()`) });
+          continue;
+        }
+        // !pick:<label> picks a version; !pick0:/!pick1: a program / curriculum; !list2 opens the version list and reads it.
+        if (url === '!list2') {
+          if (!(await panelText())) await openField(2);   // the bar may already have opened it after a curriculum pick
+          report.ctxfirst.push({ step: url, list: await panelText() });
+          await evaluate('(() => { document.body.click(); return true; })()');
+          continue;
+        }
+        const pickMatch = url.match(/^!pick([012]?):(.*)$/);
+        if (pickMatch) {
+          await evaluate('(() => { const c = document.querySelector(".csms-ctx-change"); if (c && c.offsetParent) c.click(); return true; })()');
+          await sleep(400);
+          await openField(pickMatch[1] === '' ? 2 : Number(pickMatch[1]));
+          const picked = await clickOption(pickMatch[2]);
+          await sleep(2000);
+          report.ctxfirst.push(Object.assign({ step: url, picked }, await state()));
+          continue;
+        }
+        await setWidth(widths[0]);
+        // --fresh=1: as in a new tab (sessionStorage empty), so only the server-saved context can apply.
+        if (arg('fresh', '') === '1') await evaluate('(() => { try { sessionStorage.clear(); } catch (e) {} return true; })()');
+        await navigate(base + url);
+        let st = null;
+        for (let i = 0; i < 20; i += 1) {   // up to 8 s for the saved context to apply
+          await sleep(400);
+          st = await state();
+          const v = st && (st.summary && st.summary.length ? st.summary : st.values);
+          if (v && v.length === 3 && v.every(x => x && !/^Choose/.test(x)) && !(st.noVersion || []).length) break;
+        }
+        st.saved = await evaluate(`fetch('${base}/modules/curriculum/http/working_context_actions.php?action=read&module=builder', { credentials: 'same-origin' }).then(r => r.json()).then(d => d.context ? [d.rule, d.context.version.id, d.context.version.code].join(' ') : 'none').catch(e => 'err ' + e)`);
+        st.url = url; st.issues = issues;
+        report.ctxfirst.push(st);
+      }
+    }
+
+    if (arg('probe', '') === 'rerender') {
+      // Dashboards: after the first load and after every re-render (BSIT, then All programs, three times) the KPI row
+      // is visible exactly once, no card repeats, and the row stays where the layout puts it. No screenshots.
+      report.rerender = {};
+      const count = () => evaluate(`(() => {
+        const seen = e => e.getClientRects().length > 0, results = document.getElementById('dashboardResults');
+        const rows = [...results.querySelectorAll('.csms-stat-row')].filter(seen);
+        const tally = list => list.reduce((m, k) => (m[k] = (m[k] || 0) + 1, m), {});
+        return { rows: rows.length, kpis: tally([...results.querySelectorAll('.csms-stat')].filter(seen).map(x => x.querySelector('.csms-stat__label').textContent)),
+          cards: tally([...results.querySelectorAll('.csms-card')].filter(seen).map(x => x.dataset.chart)),
+          order: [...document.getElementById('analyticsGrid').children].map(x => x.dataset.chart),
+          rowTop: rows.length ? Math.round(rows[0].getBoundingClientRect().top + scrollY) : null,
+          firstCardTop: Math.round(((results.querySelector('#analyticsGrid .csms-card') || results).getBoundingClientRect().top) + scrollY) };
+      })()`);
+      const choose = code => evaluate(`(() => { const s = document.getElementById('dashboardProgram'); if (!s) return false;
+        const o = [...s.options].find(x => ${JSON.stringify(code)} === 'all' ? x.value === 'all' : x.dataset.code === ${JSON.stringify(code)}); if (!o) return false;
+        s.value = o.value; s.dispatchEvent(new Event('change')); return true; })()`);
+      for (const url of urls) {
+        await setWidth(widths[0]);
+        await navigate(base + url);
+        await sleep(2500);
+        const steps = [['load', await count()]];
+        await sleep(5000);
+        steps.push(['after wait', await count()]);
+        for (let round = 1; round <= 3; round++) for (const code of ['BSIT', 'all']) {
+          if (!await choose(code)) continue;
+          await sleep(2000);
+          steps.push([code + ' ' + round, await count()]);
+        }
+        report.rerender[url] = steps;
+        for (const [step, c] of steps) {
+          const wrong = [];
+          if (c.rows !== 1) wrong.push('visible KPI rows ' + c.rows);
+          if (Object.values(c.kpis).some(n => n !== 1)) wrong.push('repeated KPI ' + JSON.stringify(c.kpis));
+          if (Object.values(c.cards).some(n => n !== 1)) wrong.push('repeated card ' + JSON.stringify(c.cards));
+          if (c.rowTop >= c.firstCardTop) wrong.push('KPI row is not above the cards');
+          if (role === 'acadoffice' && c.order.slice(0, 2).join() !== 'review_outcomes,curriculum_status') wrong.push('the two charts are not the first cards');
+          if (wrong.length) report.failures.push(`${role} ${url} ${step}: ${wrong.join('; ')}`);
+        }
+      }
+    }
+
+    if (arg('probe', '') === 'superdash') {
+      // Role dashboards (Super Admin, Admin): card order, two per row, checks, charts or empty states, for each --urls page. No screenshots.
+      report.superdash = {};
+      for (const url of urls) for (const width of widths) { const key = url + '@' + width;
+        issues = [];
+        await setWidth(width);
+        await navigate(base + url);
+        await sleep(2200);
+        report.superdash[key] = (await evaluate(`(() => { try {
+          const grid = document.getElementById('analyticsGrid');
+          const cards = [...grid.children].map(c => { const b = c.getBoundingClientRect(); return { key: c.dataset.chart, top: Math.round(b.top + scrollY), left: Math.round(b.left), w: Math.round(b.width), h: Math.round(b.height),
+            canvases: c.querySelectorAll('canvas').length, empty: (c.querySelector('.csms-state-compact, .csms-state__reason') || {}).textContent || '',
+            link: (c.querySelector('.csms-card__link') || {}).textContent ? c.querySelector('.csms-card__link').textContent.trim() : '', table: !!c.querySelector('details summary'),
+            legend: [...c.querySelectorAll('.csms-legend li')].map(l => l.textContent.trim()), infos: c.querySelectorAll('.csms-info').length, swatches: [...c.querySelectorAll('.csms-legend__swatch')].map(x => getComputedStyle(x).backgroundColor).join(' '), bodyH: Math.round((c.querySelector('.csms-card__body') || c).getBoundingClientRect().height), kids: [...(c.querySelector('.csms-card__body') || c).children].map(k => k.className + ':' + Math.round(k.getBoundingClientRect().height)).join(','), gapAbove: (() => { const bd = c.querySelector('.csms-card__body'), f = bd && bd.firstElementChild; return f ? Math.round(f.getBoundingClientRect().top - bd.getBoundingClientRect().top) : null; })(), note: [...c.querySelectorAll('.csms-card__line, .csms-card__aside > p')].map(x => x.textContent.trim()).join(' ¦ '), items: [...c.querySelectorAll('.csms-list li strong, .csms-queue li, .csms-facts > div')].map(x => x.innerText.split(String.fromCharCode(10)).join(' | ')), axis: [...c.querySelectorAll('canvas')].map(x => window.Chart && Chart.getChart(x) ? (Chart.getChart(x).data.labels || []).join(', ') : '') }; });
+          return { columns: getComputedStyle(grid).gridTemplateColumns.split(' ').length, pairs: grid.classList.contains('csms-chart-grid--pairs'),
+            stats: [...document.querySelectorAll('#dashboardResults .csms-stat')].map(x => x.innerText.split(String.fromCharCode(10)).join(' | ')),
+            checks: [...document.querySelectorAll('.csms-checks li')].map(li => ({ text: li.innerText.split(String.fromCharCode(10)).join(' | '), href: (li.querySelector('a') || {}).href || null, clear: li.classList.contains('is-clear') })),
+            filter: !!document.getElementById('dashboardProgram'), ruleLine: !document.getElementById('dashboardVersionRule').hidden, statInfos: document.querySelectorAll('#metricGrid .csms-info').length, listsGrid: document.getElementById('dashboardLists').children.length,
+            overflowX: document.documentElement.scrollWidth > innerWidth, cards }; } catch (e) { return { error: String(e) }; }
+        })()`)) || { error: "no result" };
+        report.superdash[key].issues = issues;
       }
     }
 

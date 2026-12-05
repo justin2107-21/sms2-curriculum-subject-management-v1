@@ -180,3 +180,78 @@ a.csms-stat:hover { border-color: var(--csms-navy, #1a3a8c); }
   .csms-card__filter .csms-picker__panel { left: 0; right: auto; width: 100%; }
 }
 .csms-legend__value small { font-size: 12px; }
+
+/* Super Admin: cards in a fixed order, two per row (one column below 1100px). */
+@media (min-width: 1600px) { .csms-chart-grid--pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.csms-chart-grid--pairs { grid-auto-flow: row; }
+.csms-chart-grid--pairs .csms-card--compact { align-self: stretch; }
+
+/* Needs attention: one row per check; a count above zero is an amber chip and the row links to the page that fixes it. */
+.csms-checks { list-style: none; margin: 0; padding: 0; }
+.csms-checks li { border-bottom: 1px solid var(--dash-border); }
+.csms-checks li:last-child { border-bottom: 0; }
+.csms-checks__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 4px; color: var(--csms-text, #1f2937); text-decoration: none; font-size: var(--csms-text-sm, .875rem); font-weight: 600; }
+a.csms-checks__row:hover { background: var(--csms-navy-50, #e4eafa); }
+a.csms-checks__row:focus-visible { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: -3px; }
+.csms-checks__label small { display: block; font-weight: 500; color: var(--dash-muted); font-size: var(--csms-text-xs, .75rem); }
+.csms-checks .is-clear .csms-checks__row { color: var(--dash-muted); font-weight: 500; }
+.csms-checks__ok { flex: 0 0 auto; color: #14532d; font-size: 1rem; }
+
+/* Legend under a one-bar stacked chart: one line, wraps when narrow. */
+.csms-legend--row { display: flex; flex-wrap: wrap; gap: 4px 18px; max-width: none; margin-top: 4px; }
+.csms-legend--row li { gap: 6px; padding: 2px 0; border-bottom: 0; }
+.csms-legend--row .csms-legend__label { flex: 0 1 auto; }
+/* Equal heights per row: the body fills the card, and a one-line empty state sits in the middle instead of leaving a gap below. */
+.csms-chart-grid--pairs { align-items: stretch; }
+.csms-chart-grid--pairs .csms-card__body { flex: 1 1 auto; }
+.csms-chart-grid--pairs .csms-card--compact .csms-card__body { display: flex; align-items: center; justify-content: center; text-align: center; }
+
+/* Admin: one-line link under a chart, and list rows with an icon. */
+.csms-card__line { margin: 6px 0 0; font-size: var(--csms-text-sm, .875rem); text-align: center; }
+.csms-card__line a { color: var(--csms-navy, #1a3a8c); font-weight: 600; }
+.csms-list__icon { flex: 0 0 auto; width: 18px; margin-top: 2px; color: var(--csms-navy, #1a3a8c); text-align: center; }
+.csms-list li .csms-list__text { flex: 1 1 auto; min-width: 0; }
+
+/* Paired cards keep equal outer heights; their content keeps its natural size and sits in the middle of the card. */
+.csms-chart-grid--pairs .csms-card__body { display: flex; flex-direction: column; justify-content: center; }
+.csms-chart-grid--pairs .csms-card__body > * { flex: 0 0 auto; }
+.csms-chart-grid--pairs .csms-card--compact .csms-card__body { align-items: center; }
+.csms-card--list .csms-state-compact { padding: 0; }
+
+/* ⓘ beside a label: tooltip on hover and keyboard focus. */
+.csms-info { position: relative; display: inline-flex; margin-left: 6px; color: var(--dash-muted); font-family: var(--dash-font); font-size: .8125rem; font-weight: 400; vertical-align: middle; cursor: help; }
+.csms-info:focus-visible { outline: 2px solid var(--csms-focus, #2563eb); outline-offset: 2px; border-radius: 50%; }
+.csms-info::after {
+  content: attr(data-tip); position: absolute; z-index: 20; top: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: 18rem; padding: 6px 10px; border-radius: 6px; background: #1f2937; color: #fff;
+  font-size: var(--csms-text-xs, .75rem); font-weight: 400; line-height: 1.4; letter-spacing: 0; text-align: left; white-space: normal;
+  visibility: hidden; opacity: 0; transition: opacity .12s; pointer-events: none;
+}
+.csms-info:hover::after, .csms-info:focus::after, a.csms-stat:focus-visible .csms-info::after { visibility: visible; opacity: 1; }
+
+/* Review queue: one row per version under review, with its wait, latest check and a Review action. */
+.csms-queue { list-style: none; margin: 0; padding: 0; }
+.csms-queue li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--dash-border); font-size: var(--csms-text-sm, .875rem); }
+.csms-queue li:last-child { border-bottom: 0; }
+.csms-queue__main strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.csms-queue__main small { display: block; color: var(--dash-muted); font-size: var(--csms-text-xs, .75rem); }
+.csms-queue__days { color: var(--dash-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.csms-queue__days strong { color: var(--csms-text, #1f2937); }
+.csms-queue__action { white-space: nowrap; text-decoration: none; }
+@media (max-width: 600px) { .csms-queue li { grid-template-columns: minmax(0, 1fr) auto; } }
+
+/* Facts about one version: label and value per row. */
+.csms-facts { margin: 0; }
+.csms-facts > div { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--dash-border); font-size: var(--csms-text-sm, .875rem); }
+.csms-facts > div:last-child { border-bottom: 0; }
+.csms-facts dt { font-weight: 500; color: var(--dash-muted); }
+.csms-facts dd { margin: 0; overflow-wrap: anywhere; }
+.csms-facts dd small { color: var(--dash-muted); font-size: var(--csms-text-xs, .75rem); }
+.csms-facts .csms-chip { margin-left: 4px; vertical-align: 1px; }
+.csms-facts dd > .csms-chip:first-child { margin-left: 0; }
+
+/* A full-width card with nothing to show stays short, its one line in the middle. */
+.csms-chart-grid--pairs .csms-card--wide.csms-card--compact .csms-card__body { min-height: 56px; }
+
+/* The grid containers set display, which would otherwise override the hidden attribute. */
+.csms-stat-row[hidden], .csms-chart-grid[hidden], .csms-list-grid[hidden] { display: none; }

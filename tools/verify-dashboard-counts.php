@@ -98,9 +98,11 @@ foreach ([null, (int)one("SELECT c.academic_program_id FROM curricula c JOIN cur
         switch ($profile) {
             case 'super_admin':
                 check($R, $scope, 'Active accounts', $S['active_accounts'], (int)one('SELECT COUNT(*) FROM users WHERE is_active=1'));
-                check($R, $scope, 'Need password change', $S['password_change'], (int)one('SELECT COUNT(*) FROM users WHERE is_active=1 AND must_change_password=1'));
+                check($R, $scope, 'Programs with a curriculum', $S['programs_with_curriculum'], one('SELECT COUNT(*) FROM academic_programs p WHERE EXISTS (SELECT 1 FROM curricula c WHERE c.academic_program_id=p.id)') . ' of ' . one('SELECT COUNT(*) FROM academic_programs'));
+                $na = array_column($C['needs_attention']['data']['checks'] ?? [], 'count', 'key');
+                check($R, $scope, 'Needs attention: password change', $na['password'] ?? null, (int)one('SELECT COUNT(*) FROM users WHERE is_active=1 AND must_change_password=1'));
                 check($R, $scope, 'Audit events, 7 days', $S['audit_7d'], (int)one('SELECT COUNT(*) FROM audit_logs WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)'));
-                check($R, $scope, 'Awaiting review (all programs: the filter reaches only the pipeline)', $S['awaiting'], $review('under_review', null));
+                check($R, $scope, 'Awaiting review (all programs)', $S['awaiting'], $review('under_review', null));
                 $seg = []; foreach ($C['accounts_by_role']['data']['segments'] ?? [] as $s) $seg[$s['label']] = $s['value'];
                 $exp = []; foreach (rows("SELECT r.display_name n, COUNT(*) c FROM user_roles ur JOIN roles r ON r.id=ur.role_id AND r.is_active=1 JOIN users u ON u.id=ur.user_id AND u.is_active=1 GROUP BY r.id, r.display_name") as $r) $exp[$r['n']] = (int)$r['c'];
                 ksort($seg); ksort($exp);
@@ -111,30 +113,27 @@ foreach ([null, (int)one("SELECT c.academic_program_id FROM curricula c JOIN cur
                     $from = $d['periods'][0];
                     check($R, $scope, 'Audit events per week (sum of 12 weeks)', array_sum($d['series'][0]['values']), (int)one("SELECT COUNT(*) FROM audit_logs WHERE created_at >= '$from 00:00:00'"));
                 } else check($R, $scope, 'Audit events per week', 'empty', one('SELECT COUNT(*) FROM audit_logs WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 90 DAY)') == 0 ? 'empty' : 'has rows');
-                $pipeCheck($R, $scope);
                 check($R, $scope, 'Role/permission changes list', count($L['rbac_changes']['data']['items'] ?? []), min(5, (int)one("SELECT COUNT(*) FROM audit_logs WHERE action IN ('RBAC_ROLE_ASSIGNMENT','RBAC_PERMISSION_CHANGE')")));
-                check($R, $scope, 'Accounts needing password change list', count($L['password_accounts']['data']['items'] ?? []), min(5, (int)one('SELECT COUNT(*) FROM users WHERE is_active=1 AND must_change_password=1')));
                 break;
 
             case 'admin':
-                check($R, $scope, 'Active programs', $S['programs'], (int)one("SELECT COUNT(*) FROM academic_programs WHERE LOWER(status)='active'"));
+                if ($programId === null) {
+                    check($R, $scope, 'Programs with a curriculum', $S['programs_with_curriculum'], one('SELECT COUNT(*) FROM academic_programs p WHERE EXISTS (SELECT 1 FROM curricula c WHERE c.academic_program_id=p.id)') . ' of ' . one('SELECT COUNT(*) FROM academic_programs'));
+                    check($R, $scope, 'Active accounts (Staff, Acad Office, Acad Faculty)', $S['managed_accounts'], (int)one("SELECT COUNT(*) FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.is_active=1 WHERE u.is_active=1 AND r.name IN ('staff','acad_office','acad_faculty')"));
+                } else {
+                    check($R, $scope, 'Versions (BCP only)', $S['versions'], (int)one('SELECT COUNT(*) FROM curriculum_versions v JOIN curricula c ON c.id=v.curriculum_id WHERE v.record_source IS NULL' . $pc($programId)));
+                }
                 check($R, $scope, 'Curricula', $S['curricula'], (int)one('SELECT COUNT(*) FROM curricula c WHERE 1=1' . $pc($programId)));
                 check($R, $scope, 'Approved versions', $S['approved'], $review('approved', $programId));
-                check($R, $scope, 'Awaiting review', $S['awaiting'], $review('under_review', $programId));
-                $pipeCheck($R, $scope);
                 $units = [];
                 foreach ($ccv as $v) $units[] = ['label' => $v['label'], 'units' => round((float)one("SELECT COALESCE(SUM(s.units),0) FROM curriculum_version_subjects m JOIN subjects s ON s.id=m.subject_id WHERE m.curriculum_version_id={$v['id']}"), 2)];
                 usort($units, static fn($a, $b) => [$b['units'], $a['label']] <=> [$a['units'], $b['label']]);
                 $d = $C['completeness']['data'] ?? ['rows' => [], 'total_rows' => 0];
                 check($R, $scope, 'Completeness: rows shown (label, placed units)', array_map(static fn($r) => ['label' => $r['label'], 'units' => round((float)$r['units'], 2)], $d['rows']), array_slice($units, 0, 10));
                 check($R, $scope, 'Completeness: curricula counted', $d['total_rows'] ?? 0, count($units));
-                $shs = (int)one("SELECT COUNT(*) FROM academic_programs WHERE LOWER(status)='active' AND (LOWER(program_type) LIKE '%senior high%' OR LOWER(program_type)='shs' OR LOWER(program_type) LIKE '%strand%')");
-                $all = (int)one("SELECT COUNT(*) FROM academic_programs WHERE LOWER(status)='active'");
-                $seg = []; foreach ($C['programs_by_level']['data']['segments'] ?? [] as $s) $seg[$s['label']] = $s['value'];
-                check($R, $scope, 'Programs by level (donut)', $seg, ['College' => $all - $shs, 'Senior High School' => $shs]);
-                check($R, $scope, 'Recently approved list', count($L['recently_approved']['data']['items'] ?? []), min(5, (int)one("SELECT COUNT(*) FROM curriculum_version_review_events e JOIN curriculum_versions v ON v.id=e.curriculum_version_id AND v.review_status='approved' JOIN curricula c ON c.id=v.curriculum_id WHERE e.action='approve'" . $pc($programId))));
-                check($R, $scope, 'Official exports list', count($L['export_log']['data']['items'] ?? []), min(5, (int)one("SELECT COUNT(*) FROM audit_logs a JOIN curriculum_versions v ON v.id=a.entity_id JOIN curricula c ON c.id=v.curriculum_id WHERE a.action='CURRICULUM_EXPORT_GENERATE' AND a.entity_type='curriculum_version' AND JSON_UNQUOTE(JSON_EXTRACT(a.metadata_json,'$.review_status'))='approved'" . $pc($programId))));
-                check($R, $scope, 'Programs with no curriculum list', count($L['no_curriculum']['data']['items'] ?? []), (int)one('SELECT COUNT(*) FROM academic_programs p WHERE NOT EXISTS (SELECT 1 FROM curricula c WHERE c.academic_program_id=p.id)' . ($programId === null ? '' : " AND p.id=$programId")));
+                $approved = (int)one("SELECT COUNT(*) FROM curriculum_version_review_events e JOIN curriculum_versions v ON v.id=e.curriculum_version_id AND v.review_status='approved' AND v.record_source IS NULL JOIN curricula c ON c.id=v.curriculum_id WHERE e.action='approve'" . $pc($programId));
+                $exports = (int)one("SELECT COUNT(*) FROM audit_logs a JOIN curriculum_versions v ON v.id=a.entity_id AND v.record_source IS NULL JOIN curricula c ON c.id=v.curriculum_id WHERE a.action='CURRICULUM_EXPORT_GENERATE' AND a.entity_type='curriculum_version' AND JSON_UNQUOTE(JSON_EXTRACT(a.metadata_json,'$.review_status'))='approved'" . $pc($programId));
+                check($R, $scope, 'Recent curriculum activity list', count($L['recent_activity']['data']['items'] ?? []), min(5, $approved + min(5, $exports)));
                 break;
 
             case 'staff':
@@ -189,9 +188,6 @@ foreach ([null, (int)one("SELECT c.academic_program_id FROM curricula c JOIN cur
                 check($R, $scope, 'Average days in review (— when no decisions)', $S['avg_days'], $avg === null ? null : (float)$avg);
                 check($R, $scope, 'Approved this month', $S['approved_month'], $ev('approve', "DATE_FORMAT(e.created_at,'%Y-%m')=DATE_FORMAT(CURDATE(),'%Y-%m')"));
                 check($R, $scope, 'Returned this month', $S['returned_month'], $ev('return', "DATE_FORMAT(e.created_at,'%Y-%m')=DATE_FORMAT(CURDATE(),'%Y-%m')"));
-                $seg = []; foreach ($C['decision_split']['data']['segments'] ?? [] as $s) $seg[$s['label']] = $s['value'];
-                $a = $ev('approve', "e.created_at >= $since90"); $r = $ev('return', "e.created_at >= $since90");
-                check($R, $scope, 'Decisions, last 90 days (donut)', $seg ?: 'empty', $a + $r > 0 ? ['Approved' => $a, 'Returned' => $r] : 'empty');
                 $d = $C['review_outcomes']['data'] ?? null;
                 if ($d) {
                     $from = $d['periods'][0] . '-01';
@@ -199,11 +195,12 @@ foreach ([null, (int)one("SELECT c.academic_program_id FROM curricula c JOIN cur
                     $want = ['Submitted' => $ev('submit', "e.created_at >= '$from'"), 'Approved' => $ev('approve', "e.created_at >= '$from'"), 'Returned' => $ev('return', "e.created_at >= '$from'")];
                     check($R, $scope, 'Review outcomes per month (series totals)', $tot, $want);
                 } else check($R, $scope, 'Review outcomes per month', 'empty', ($ev('submit', '1=1') + $ev('approve', '1=1') + $ev('return', '1=1')) === 0 ? 'empty' : 'has rows');
-                $pipeCheck($R, $scope);
-                $cd = $C['compliance_under_review']['data'] ?? ['total_rows' => 0, 'bars' => []];
-                $validated = (int)one("SELECT COUNT(*) FROM curriculum_versions v JOIN curricula c ON c.id=v.curriculum_id WHERE v.review_status='under_review' AND v.status<>'archived' AND EXISTS (SELECT 1 FROM compliance_validation_runs r WHERE r.curriculum_version_id=v.id)" . $pc($programId));
-                check($R, $scope, 'Compliance under review: versions with a run', $cd['total_rows'] ?? 0, $validated);
-                check($R, $scope, 'Awaiting my review list', count($L['awaiting_review']['data']['items'] ?? []), min(5, $awaiting));
+                $cd = $C['compliance_approved']['data'] ?? ['total_rows' => 0, 'bars' => []];
+                $validated = (int)one("SELECT COUNT(*) FROM curriculum_versions v JOIN curricula c ON c.id=v.curriculum_id WHERE v.record_source IS NULL AND v.review_status='approved' AND v.status<>'archived' AND EXISTS (SELECT 1 FROM compliance_validation_runs r WHERE r.curriculum_version_id=v.id)" . $pc($programId));
+                check($R, $scope, 'Compliance of approved versions: versions with a run', $cd['total_rows'] ?? 0, $validated);
+                check($R, $scope, 'Equivalency decisions total', $C['equivalency_decisions']['data']['total'] ?? 0, $programId === null ? (int)one('SELECT COUNT(*) FROM subject_equivalencies')
+                    : (int)one("SELECT COUNT(*) FROM subject_equivalencies e WHERE EXISTS (SELECT 1 FROM curriculum_version_subjects pc JOIN curriculum_versions v ON v.id=pc.curriculum_version_id AND v.record_source IS NULL JOIN curricula c ON c.id=v.curriculum_id WHERE c.academic_program_id=$programId AND pc.subject_id IN (e.subject_id, e.equivalent_subject_id))"));
+                check($R, $scope, 'Awaiting my review list', count($C['awaiting_review']['data']['rows'] ?? []), min(10, $awaiting));
                 check($R, $scope, 'My recent decisions list', count($L['my_decisions']['data']['items'] ?? []), min(5, (int)one("SELECT COUNT(*) FROM curriculum_version_review_events e JOIN curriculum_versions v ON v.id=e.curriculum_version_id JOIN curricula c ON c.id=v.curriculum_id WHERE e.actor_user_id=$uid AND e.action IN ('approve','return')" . $pc($programId))));
                 break;
 

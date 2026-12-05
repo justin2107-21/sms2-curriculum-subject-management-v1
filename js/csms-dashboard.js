@@ -21,8 +21,14 @@
   const bucketColor = { draft: color.slate, active: color.blue, in_review: color.orange, returned: color.pink, approved: color.green, archived: color.charcoal };
   const semantic = {
     Met: color.green, 'Not met': color.vermilion, 'Cannot determine': color.slate,
-    Approved: color.green, Returned: color.pink, Submitted: color.blue
+    Approved: color.green, Returned: color.pink, Submitted: color.blue,
+    Equivalent: color.green, 'Not equivalent': color.vermilion, 'Needs review': color.orange,
+    'With an approved curriculum': color.green, 'Without one': color.slate
   };
+  // Overall result of a check, on the shared status chips.
+  const checkChip = result => result === null || result === undefined
+    ? '<span class="csms-chip csms-chip--not_started">Not checked</span>'
+    : `<span class="csms-chip csms-chip--${({ Met: 'approved', 'Not met': 'archived', 'Cannot determine': 'draft' })[result] || 'draft'}">${esc(result)}</span>`;
 
   if (window.Chart) {
     Chart.defaults.font.family = getComputedStyle(root).fontFamily;
@@ -36,6 +42,10 @@
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) Chart.defaults.animation = false;
   }
 
+  // ⓘ next to a label: the text is in a tooltip on hover or focus, and read with the label by screen readers.
+  function info(text, focusable) {
+    return text ? ` <span class="csms-info" data-tip="${esc(text)}"${focusable ? ' tabindex="0"' : ''}><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span class="visually-hidden">(${esc(text)})</span></span>` : '';
+  }
   function esc(value) {
     return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
@@ -54,7 +64,7 @@
   }
   function monthLabel(ym) {
     const [y, m] = ym.split('-').map(Number);
-    return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'short', year: '2-digit' });
+    return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
   }
   function dateTime(value) {
     const d = new Date(String(value).replace(' ', 'T'));
@@ -95,7 +105,7 @@
     const linkText = item.type === 'list' ? 'View all' : 'View in module';
     const link = item.module ? `<a class="csms-card__link" href="${esc(moduleHref(item.module, filter))}">${linkText} <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i><span class="visually-hidden"> (${esc(item.title)})</span></a>` : '';
     const pending = item.status === 'unavailable' ? ' <span class="csms-badge-pending"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i>Pending backend</span>' : '';
-    el.innerHTML = `<div class="csms-card__head"><div><h2 class="csms-card__title" id="${titleId}">${esc(item.title)}${pending}</h2>` +
+    el.innerHTML = `<div class="csms-card__head"><div><h2 class="csms-card__title" id="${titleId}">${esc(item.title)}${info(item.info, true)}${pending}</h2>` +
       (item.description ? `<p class="csms-card__desc">${esc(item.description)}</p>` : '') + `</div>${link}</div><div class="csms-card__body"></div>`;
     return el;
   }
@@ -234,9 +244,6 @@
     scale.width = Math.min(Math.max(scale.width, widest + 16), scale.chart.width * 0.5);
   }
   function aside(body, html) { if (html) body.insertAdjacentHTML('beforeend', `<div class="csms-card__aside">${html}</div>`); }
-  function noCurriculum(list) {
-    return list && list.length ? '<p><strong>No curriculum yet:</strong> ' + list.map(esc).join(', ') + '</p>' : '';
-  }
   function moreNote(context, d, noun) {
     const shown = (d.rows || d.bars || []).length, total = d.total_rows || 0;
     if (total <= shown) return '';
@@ -264,8 +271,10 @@
   }
 
   // Part of a whole, up to six fixed categories: total in the centre, count and share in the legend.
-  function donut(body, d, label) {
-    const colors = d.segments.map((s, i) => semantic[s.label] || series[i % series.length]);
+  // opts.colors: segment -> colour; opts.table: [headers, rows] in place of the default data table.
+  function donut(body, d, label, opts) {
+    opts = opts || {};
+    const colors = d.segments.map((s, i) => (opts.colors && opts.colors(s)) || semantic[s.label] || series[i % series.length]);
     const wrap = document.createElement('div');
     wrap.className = 'csms-donut';
     const holder = document.createElement('div');
@@ -287,31 +296,99 @@
       options: { cutout: '66%', plugins: { legend: { display: false }, centerTotal: { text: num(d.total), caption: 'Total' },
         tooltip: { callbacks: { label: t => ` ${t.label}: ${num(t.parsed)} (${pct(t.parsed, d.total)}%)` } } } }
     });
-    aside(body, dataTable(['Category', 'Count', 'Share'], d.segments.map(s => [s.label, num(s.value), pct(s.value, d.total) + '%'])));
+    aside(body, opts.table ? dataTable(...opts.table) : dataTable(['Category', 'Count', 'Share'], d.segments.map(s => [s.label, num(s.value), pct(s.value, d.total) + '%'])));
+  }
+
+  // Part of a whole as ONE horizontal stacked bar, a legend with counts, and the data table.
+  // segments: [{key, label, value}]; fill/outline: key -> colour.
+  function stackedOne(body, d, label, fill, outline) {
+    const fills = d.segments.map(s => fill(s)), lines = d.segments.map(s => outline(s));
+    chart(canvas(body, label + ': ' + d.segments.map(s => s.label + ' ' + s.value).join('; ') + '. Total ' + d.total + '.', 64), {
+      type: 'bar', plugins: [valueLabels],
+      data: { labels: [label], datasets: d.segments.map((s, i) => ({ label: s.label, data: [s.value], backgroundColor: fills[i], borderColor: lines[i], borderWidth: 1, barThickness: 30 })) },
+      options: { indexAxis: 'y', layout: { padding: { right: 44 } },
+        scales: { x: { stacked: true, display: false, max: d.total }, y: { stacked: true, display: false } },
+        plugins: { legend: { display: false }, valueLabels: { enabled: true, stacked: true, inside: true },
+          tooltip: { callbacks: { title: () => '', label: t => ` ${t.dataset.label}: ${num(t.parsed.x)} (${pct(t.parsed.x, d.total)}%)` } } } }
+    });
+    const legend = document.createElement('ul');
+    legend.className = 'csms-legend csms-legend--row';
+    legend.innerHTML = d.segments.map((s, i) => `<li><span class="csms-legend__swatch" style="background:${fills[i]}${lines[i] !== fills[i] ? ';box-shadow:inset 0 0 0 1px ' + lines[i] : ''}" aria-hidden="true"></span>` +
+      `<span class="csms-legend__label">${esc(s.label)}</span><span class="csms-legend__value">${num(s.value)}</span></li>`).join('');
+    body.appendChild(legend);
+    aside(body, dataTable(['Status', 'Count', 'Share'], d.segments.map(s => [s.label, num(s.value), pct(s.value, d.total) + '%'])));
   }
 
   const renderers = {
+    needs_attention(body, d) {
+      body.innerHTML = '<ul class="csms-checks">' + d.checks.map(c => {
+        const text = `<span class="csms-checks__label">${esc(c.label)}<small>${esc(c.module_label)}</small></span>`;
+        return c.count > 0
+          ? `<li><a class="csms-checks__row" href="${esc(moduleHref(c.module))}">${text}<span class="csms-chip csms-chip--under_review">${num(c.count)}</span></a></li>`
+          : `<li class="is-clear"><span class="csms-checks__row">${text}<span class="csms-checks__ok"><i class="fa-solid fa-check" aria-hidden="true"></i><span class="visually-hidden">None</span></span></span></li>`;
+      }).join('') + '</ul>';
+    },
+    curriculum_status(body, d, context) {
+      if (context.item.type === 'donut') return donut(body, d, 'BCP curriculum versions by status', { colors: s => bucketColor[s.key] });
+      // Solid status colours, the same as the other status charts (bucketColor), so every swatch reads as a filled colour.
+      stackedOne(body, d, 'BCP curriculum versions by status', s => bucketColor[s.key] || color.slate, s => bucketColor[s.key] || color.slate);
+    },
+    compliance_latest(body, d) {
+      stackedOne(body, d, 'Rules in the latest check of each version', s => semantic[s.label], s => semantic[s.label]);
+    },
+    signin_activity(body, d) {
+      const labels = d.days.map(day => { const [y, m, n] = day.split('-').map(Number); return new Date(y, m - 1, n).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); });
+      const lineColor = { Successful: color.blue, Failed: color.vermilion };
+      chart(canvas(body, 'Sign-ins per day, last 30 days: ' + d.series.map(x => x.label + ' ' + x.values.reduce((m, n) => m + n, 0)).join('; '), 230), {
+        type: 'line',
+        data: { labels, datasets: d.series.map(x => ({ label: x.label + ' (' + x.values.reduce((m, n) => m + n, 0) + ')', data: x.values, borderColor: lineColor[x.label], backgroundColor: lineColor[x.label], borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: .25 })) },
+        options: { interaction: { mode: 'index', intersect: false },
+          scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 8, autoSkip: true, maxRotation: 0 } }, y: { beginAtZero: true, grace: '8%', ticks: { precision: 0 }, title: { display: true, text: 'Sign-ins' } } } }
+      });
+      aside(body, dataTable(['Day', ...d.series.map(x => x.label)], d.days.map((day, i) => [labels[i], ...d.series.map(x => x.values[i])])));
+    },
+    activity_by_module(body, d) {
+      chart(canvas(body, 'Audit events by module, last 30 days: ' + d.rows.map(r => r.label + ' ' + r.value).join('; '), Math.max(150, 30 * d.rows.length + 50)), {
+        type: 'bar', plugins: [valueLabels],
+        data: { labels: d.rows.map(r => r.label), datasets: [{ label: 'Events', data: d.rows.map(r => r.value), backgroundColor: color.navy }] },
+        options: { indexAxis: 'y', layout: padHorizontal,
+          scales: { x: { beginAtZero: true, grace: '4%', ticks: { precision: 0 }, title: { display: true, text: 'Events' } }, y: { grid: { display: false }, ticks: { callback: shortTick, autoSkip: false }, afterFit: fitAxis } },
+          plugins: { legend: { display: false }, valueLabels: { enabled: true } } }
+      });
+      aside(body, dataTable(['Module', 'Events'], d.rows.map(r => [r.label, num(r.value)])));
+    },
     accounts_by_role(body, d) { donut(body, d, 'Active accounts by role'); },
+    accounts_managed(body, d) {
+      donut(body, d, 'Active accounts you manage');
+      body.querySelector('.csms-donut').insertAdjacentHTML('afterend', `<p class="csms-card__line"><a href="${esc(moduleHref('admin/users.php'))}">${num(d.must_change)} need a password change</a></p>`);
+    },
+    units_by_year(body, d) {
+      chart(canvas(body, 'Units per year level: ' + d.years.map(y => y.label + ' ' + num(y.units) + ' units').join('; '), 220), {
+        type: 'bar', plugins: [valueLabels],
+        data: { labels: d.years.map(y => y.label), datasets: [{ label: 'Units', data: d.years.map(y => y.units), backgroundColor: color.navy }] },
+        options: { layout: padVertical, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grace: '10%', title: { display: true, text: 'Units' } } },
+          plugins: { legend: { display: false }, valueLabels: { enabled: true }, tooltip: { callbacks: { footer: items => d.years[items[0].dataIndex].subjects + ' subjects' } } } }
+      });
+      aside(body, dataTable(['Year level', 'Units', 'Subjects'], d.years.map(y => [y.label, num(y.units), y.subjects])));
+    },
+    program_coverage(body, d) {
+      const missing = r => r.missing.join(', ') + (r.without > r.missing.length ? ' and ' + (r.without - r.missing.length) + ' more' : '');
+      chart(canvas(body, 'Program coverage: ' + d.rows.map(r => r.label + ' ' + r.with + ' with a curriculum, ' + r.without + ' without').join('; '), Math.max(130, 44 * d.rows.length + 60)), {
+        type: 'bar', plugins: [valueLabels],
+        data: { labels: d.rows.map(r => r.label), datasets: [
+          { label: 'With a curriculum (' + d.rows.reduce((m, r) => m + r.with, 0) + ')', data: d.rows.map(r => r.with), backgroundColor: color.green, borderColor: '#ffffff', borderWidth: 1 },
+          { label: 'No curriculum (' + d.rows.reduce((m, r) => m + r.without, 0) + ')', data: d.rows.map(r => r.without), backgroundColor: color.slate, borderColor: '#ffffff', borderWidth: 1 }] },
+        options: { indexAxis: 'y', layout: padHorizontal,
+          scales: { x: { stacked: true, beginAtZero: true, grace: '4%', ticks: { precision: 0 }, title: { display: true, text: 'Programs and strands' } }, y: { stacked: true, grid: { display: false } } },
+          plugins: { valueLabels: { enabled: true, stacked: true, inside: true },
+            tooltip: { callbacks: { footer: items => { const r = d.rows[items[0].dataIndex]; return r.without ? 'No curriculum: ' + missing(r) : ''; } } } } }
+      });
+      aside(body, dataTable(['Level', 'With a curriculum', 'No curriculum', 'Without a curriculum (first 10)'], d.rows.map(r => [r.label, r.with, r.without, r.without ? missing(r) : '—'])));
+    },
     programs_by_level(body, d) { donut(body, d, 'Active programs by level'); },
-    decision_split(body, d) { donut(body, d, 'Decisions in the last 90 days'); },
     compliance_working(body, d) { donut(body, d, 'Validation results of the working version'); },
     audit_weekly(body, d) { discreteBars(body, d, 'Audit events', false); },
     review_outcomes(body, d) { discreteBars(body, d, 'Review outcomes', true); },
-    pipeline(body, d, context) {
-      const keys = Object.keys(d.buckets);
-      if (d.rows.length) {
-        const totals = keys.map(k => d.rows.reduce((m, r) => m + r.counts[k], 0));
-        chart(canvas(body, 'Curriculum pipeline: ' + d.rows.map(r => r.label + ' ' + keys.filter(k => r.counts[k]).map(k => d.buckets[k] + ' ' + r.counts[k]).join(', ')).join('; '), Math.max(170, 34 * d.rows.length + 90)), {
-          type: 'bar',
-          data: { labels: d.rows.map(r => r.label), datasets: keys.map((k, i) => ({ label: d.buckets[k] + ' (' + totals[i] + ')', data: d.rows.map(r => r.counts[k]), backgroundColor: bucketColor[k], borderColor: '#ffffff', borderWidth: 1 })) },
-          plugins: [valueLabels],
-          options: { indexAxis: 'y', layout: padHorizontal,
-            scales: { x: { stacked: true, beginAtZero: true, grace: '4%', ticks: { precision: 0 }, title: { display: true, text: 'Versions' } }, y: { stacked: true, grid: { display: false }, ticks: { autoSkip: false } } },
-            plugins: { valueLabels: { enabled: true, stacked: true, inside: true } } }
-        });
-      }
-      aside(body, moreNote(context, d, 'programs') + noCurriculum(d.no_curriculum) + (d.rows.length ? dataTable(['Program', ...keys.map(k => d.buckets[k])], d.rows.map(r => [r.label, ...keys.map(k => r.counts[k])])) : ''));
-    },
     completeness(body, d, context) {
       if (d.rows.length) {
         const labels = d.rows.map(r => r.label);
@@ -322,22 +399,24 @@
           d.rows.forEach((r, i) => {
             if (r.target === null || !meta.data[i]) return;
             const x = c.scales.x.getPixelForValue(r.target), y = meta.data[i].y;
-            ctx.save(); ctx.strokeStyle = color.vermilion; ctx.lineWidth = 3;
-            ctx.beginPath(); ctx.moveTo(x, y - 14); ctx.lineTo(x, y + 14); ctx.stroke(); ctx.restore();
+            ctx.save(); ctx.strokeStyle = color.charcoal; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(x, y - 16); ctx.lineTo(x, y + 16); ctx.stroke(); ctx.restore();
           });
         } };
+        const barColor = r => r.target === null ? color.navy : r.units >= r.target ? color.green : color.orange;
         const most = Math.max(...d.rows.map(r => Math.max(r.units, r.target || 0)));
-        chart(canvas(body, 'Curriculum completeness: ' + d.rows.map(r => r.label + ' ' + num(r.units) + ' units, ' + (r.target === null ? 'no target set' : 'target ' + num(r.target))).join('; '), Math.max(170, 36 * d.rows.length + 70)), {
+        chart(canvas(body, 'Curriculum completeness: ' + d.rows.map(r => r.label + ' ' + num(r.units) + ' units, ' + (r.target === null ? 'no CHED minimum recorded' : 'CHED minimum ' + num(r.target) + (r.units >= r.target ? ', met' : ', below'))).join('; '), Math.max(170, 36 * d.rows.length + 70)), {
           type: 'bar', plugins: [targetMarker, valueLabels],
-          data: { labels, datasets: [{ label: 'Placed units', data: d.rows.map(r => r.units), backgroundColor: color.navy }] },
+          data: { labels, datasets: [{ label: 'Placed units', data: d.rows.map(r => r.units), backgroundColor: d.rows.map(barColor) }] },
           options: { indexAxis: 'y', layout: padHorizontal,
-            scales: { x: { beginAtZero: true, suggestedMax: most * 1.05, title: { display: true, text: hasTarget ? 'Units (red mark: required units)' : 'Units' } }, y: { grid: { display: false }, ticks: { callback: shortTick, autoSkip: false }, afterFit: fitAxis } },
+            scales: { x: { beginAtZero: true, suggestedMax: most * 1.05, title: { display: true, text: hasTarget ? 'Units (line: CHED minimum)' : 'Units' } }, y: { grid: { display: false }, ticks: { callback: shortTick, autoSkip: false }, afterFit: fitAxis } },
             plugins: { legend: { display: false },
               valueLabels: { enabled: true, labelAt: (i, v) => Math.max(v, d.rows[i].target || 0) },
-              tooltip: { callbacks: { footer: items => { const r = d.rows[items[0].dataIndex]; return r.target === null ? 'No target set' : 'Required ' + num(r.target) + ': ' + r.target_name; } } } } }
+              tooltip: { callbacks: { footer: items => { const r = d.rows[items[0].dataIndex]; return r.target === null ? 'No CHED minimum recorded' : 'CHED minimum ' + num(r.target) + ': ' + r.target_name; } } } } }
         });
       }
-      aside(body, moreNote(context, d, 'curricula') + (d.rows.length ? dataTable(['Curriculum · counted version', 'Placed units', 'Required units'], d.rows.map(r => [r.label, num(r.units), r.target === null ? 'No target set' : num(r.target)])) : ''));
+      const key = d.rows.some(r => r.target !== null) ? '<p>Green: meets the CHED minimum total units · amber: below it · line: the minimum.' + (d.rows.some(r => r.target === null) ? ' Navy: no CHED minimum recorded.' : '') + '</p>' : '<p>No CHED minimum recorded for these programs.</p>';
+      aside(body, moreNote(context, d, 'curricula') + (d.rows.length ? key + dataTable(['Curriculum · counted version', 'Placed units', 'CHED minimum'], d.rows.map(r => [r.label, num(r.units), r.target === null ? 'No CHED minimum recorded' : num(r.target)])) : ''));
     },
     prerequisite_health(body, d, context) {
       const measured = d.rows.filter(r => r.percent !== null);
@@ -368,7 +447,31 @@
         });
       }
     },
-    compliance_under_review(body, d, context) {
+    equivalency_decisions(body, d) { donut(body, d, 'Subject equivalency decisions'); },
+    awaiting_review(body, d, context) {
+      body.innerHTML = '<ul class="csms-queue">' + d.rows.map(r => '<li>' +
+        `<span class="csms-queue__main"><strong>${esc(r.program)} · ${esc(r.curriculum)} · ${esc(r.version)}</strong>` +
+        `<small>Submitted by ${esc(r.submitted_by)} · ${esc(dateTime(r.submitted_at))}</small></span>` +
+        `<span class="csms-queue__days"><strong>${num(r.days_waiting)}</strong> ${r.days_waiting === 1 ? 'day' : 'days'}</span>` +
+        (!('check' in r) ? '' : `<span class="csms-queue__check">${checkChip(r.check)}</span>`) +
+        `<a class="button-primary csms-queue__action" href="${esc(appRoot + r.href)}">Review<span class="visually-hidden"> ${esc(r.program + ' ' + r.curriculum + ' ' + r.version)}</span></a></li>`).join('') + '</ul>';
+      aside(body, moreNote(context, d, 'versions waiting'));
+    },
+    approval_coverage(body, d, context) {
+      if (context.item.type === 'donut') {
+        return donut(body, d, 'Programs and strands with an approved curriculum', {
+          table: [['Group', 'Count', 'Programs and strands'], d.segments.map(s => [s.label, num(s.value), s.programs.join(', ') || '—'])] });
+      }
+      const met = d.minimum === null ? null : d.units >= d.minimum;
+      const counts = d.counts ? Object.entries(d.counts).map(([k, v]) => `${esc(k)} ${num(v)}`).join(' · ') : '';
+      body.innerHTML = '<dl class="csms-facts">' +
+        `<div><dt>Counted version</dt><dd>${esc(d.version)}</dd></div>` +
+        `<div><dt>Status</dt><dd><span class="csms-chip csms-chip--${esc({ in_review: 'under_review' }[d.status_key] || d.status_key)}">${esc(d.status)}</span></dd></div>` +
+        `<div><dt>Total units</dt><dd><strong>${num(d.units)}</strong>${d.minimum === null ? ' <small>No CHED minimum recorded</small>' : ` of ${num(d.minimum)} CHED minimum <span class="csms-chip csms-chip--${met ? 'approved' : 'under_review'}">${met ? 'Meets the minimum' : 'Below the minimum'}</span>`}</dd></div>` +
+        (!('check' in d) ? '' : `<div><dt>Latest check</dt><dd>${checkChip(d.check)}${counts ? ` <small>${counts}${d.checked_at ? ' · ' + esc(dateTime(d.checked_at)) : ''}</small>` : ''}</dd></div>`) +
+        '</dl>' + (d.minimum === null ? '' : `<div class="csms-progress" role="img" aria-label="${esc(num(d.units) + ' of ' + num(d.minimum) + ' units')}"><span style="width:${Math.min(100, d.minimum ? d.units / d.minimum * 100 : 0)}%"></span></div>`);
+    },
+    compliance_approved(body, d, context) {
       if (d.bars.length) {
         const sets = [['Met', 'pass'], ['Not met', 'fail'], ['Cannot determine', 'not_evaluated']];
         chart(canvas(body, 'Compliance results: ' + d.bars.map(b => b.label + ' pass ' + b.pass + ', fail ' + b.fail + ', not evaluated ' + b.not_evaluated).join('; '), Math.max(170, 34 * d.bars.length + 90)), {
@@ -418,45 +521,51 @@
     }
   };
 
-  // Card-level filter (Super Admin): the program filter lives in the pipeline card's header and reaches only that card.
-  const cardScope = root.dataset.filterScope === 'card';
-  function attachCardFilter(el) {
-    const box = $('dashboardCardFilter');
-    if (!box) return;
-    const head = el.querySelector('.csms-card__head');
-    const link = head.querySelector('.csms-card__link');
-    const tools = document.createElement('div');
-    tools.className = 'csms-card__tools';
-    head.classList.add('csms-card__head--tools');
-    tools.appendChild(box);
-    if (link) tools.appendChild(link);
-    head.appendChild(tools);
+  function chartCard(key, item, filter) {
+    const el = card(key, item, filter, item.wide ? 'csms-card--wide' : '');
+    el.classList.toggle('csms-card--compact', item.status === 'empty');
+    const body = el.querySelector('.csms-card__body');
+    if (item.status === 'ok' && renderers[key]) renderers[key](body, item.data, { item, filter });
+    else renderState(body, item);
+    return el;
+  }
+  function listCard(key, item, filter) {
+    const el = card(key, Object.assign({}, item, { type: 'list' }), filter, 'csms-card--list');
+    el.classList.toggle('csms-card--compact', item.status === 'empty');
+    const body = el.querySelector('.csms-card__body');
+    if (item.status === 'ok') {
+      body.innerHTML = '<ul class="csms-list">' + item.data.items.map(i => '<li>' + (i.icon ? '<i class="fa-solid fa-' + esc(i.icon) + ' csms-list__icon" aria-hidden="true"></i>' : '') + '<span class="csms-list__text"><strong>' + esc(i.primary) + '</strong>' + (i.secondary ? '<small>' + esc(i.secondary) + '</small>' : '') + '</span><span class="csms-list__meta">' + (i.meta ? esc(dateTime(i.meta)) : '') + '</span></li>').join('') + '</ul>';
+    } else {
+      renderState(body, Object.assign({}, item, { type: 'list' }));
+    }
+    return el;
   }
 
   function render(payload) {
     charts.splice(0).forEach(c => c.destroy());
     const filter = payload.filter || {};
-    // Park the card filter before the grid is rebuilt, so re-rendering never destroys it.
-    if (cardScope && $('dashboardCardFilter') && $('dashboardFilterHome')) $('dashboardFilterHome').appendChild($('dashboardCardFilter'));
-    const filterFor = key => (cardScope && key !== 'pipeline' ? {} : filter);
+    const filterFor = () => filter;
 
-    $('metricGrid').innerHTML = (payload.stats || []).map(x => {
-      const value = x.value === null ? '—' : num(x.value);
-      const inner = '<span class="csms-stat__label">' + esc(x.label) + '</span><strong class="csms-stat__value">' + esc(value) + '</strong>' + (x.detail ? '<span class="csms-stat__detail">' + esc(x.detail) + '</span>' : '');
+    const statsHtml = (payload.stats || []).map(x => {
+      const value = x.value === null ? '—' : typeof x.value === 'number' ? num(x.value) : String(x.value);
+      const inner = '<span class="csms-stat__label">' + esc(x.label) + info(x.info, !x.module) + '</span><strong class="csms-stat__value">' + esc(value) + '</strong>' + (x.detail ? '<span class="csms-stat__detail">' + esc(x.detail) + '</span>' : '');
       return x.module ? '<a class="csms-stat" href="' + esc(moduleHref(x.module, filterFor('stat'))) + '">' + inner + '</a>' : '<div class="csms-stat">' + inner + '</div>';
     }).join('');
-    $('metricGrid').hidden = !(payload.stats || []).length;
+    $('metricGrid').innerHTML = statsHtml;
+    $('metricGrid').hidden = statsHtml === '';
 
     const grid = $('analyticsGrid');
     grid.innerHTML = '';
+    // A payload with a layout (Super Admin) places charts and lists together, two per row, in that order.
+    const layout = (payload.layout || []).filter(key => (payload.charts || {})[key] || (payload.lists || {})[key]);
+    grid.classList.toggle('csms-chart-grid--pairs', layout.length > 0);
+    const placed = new Set(layout);
+    layout.forEach(key => {
+      const isList = !(payload.charts || {})[key];
+      grid.appendChild(isList ? listCard(key, payload.lists[key], filterFor(key)) : chartCard(key, payload.charts[key], filterFor(key)));
+    });
     Object.entries(payload.charts || {}).forEach(([key, item]) => {
-      const el = card(key, item, filterFor(key), key === 'pipeline' ? 'csms-card--wide' : '');
-      if (cardScope && key === 'pipeline') attachCardFilter(el);
-      el.classList.toggle('csms-card--compact', item.status === 'empty');
-      grid.appendChild(el);
-      const body = el.querySelector('.csms-card__body');
-      if (item.status === 'ok' && renderers[key]) renderers[key](body, item.data, { item, filter: filterFor(key) });
-      else renderState(body, item);
+      if (!placed.has(key)) grid.appendChild(chartCard(key, item, filterFor(key)));
     });
     grid.hidden = !grid.children.length;
     const rule = $('dashboardVersionRule');
@@ -466,15 +575,7 @@
     const lists = $('dashboardLists');
     lists.innerHTML = '';
     Object.entries(payload.lists || {}).forEach(([key, item]) => {
-      const el = card(key, Object.assign({}, item, { type: 'list' }), filterFor(key), 'csms-card--list');
-      el.classList.toggle('csms-card--compact', item.status === 'empty');
-      const body = el.querySelector('.csms-card__body');
-      if (item.status === 'ok') {
-        body.innerHTML = '<ul class="csms-list">' + item.data.items.map(i => '<li><span><strong>' + esc(i.primary) + '</strong><small>' + esc(i.secondary) + '</small></span><span class="csms-list__meta">' + (i.meta ? esc(dateTime(i.meta)) : '') + '</span></li>').join('') + '</ul>';
-      } else {
-        renderState(body, Object.assign({}, item, { type: 'list' }));
-      }
-      lists.appendChild(el);
+      if (!placed.has(key)) lists.appendChild(listCard(key, item, filterFor(key)));
     });
     lists.hidden = !lists.children.length;
 
@@ -507,13 +608,13 @@
       render(data);
       syncVersionSelect(data);
       const program = (data.programs || []).find(p => p.id === data.filter.program_id);
-      if (!cardScope) $('dashboardSubtitle').textContent = program ? `Curriculum overview for ${program.code} — ${program.name}.` : 'Curriculum overview across all programs and strands.';
+      $('dashboardSubtitle').textContent = program ? `Curriculum overview for ${program.code} — ${program.name}.` : 'Curriculum overview across all programs and strands.';
       const url = new URL(location.href);
       url.searchParams.delete('program'); url.searchParams.delete('version');
       if (data.filter.program_id) url.searchParams.set('program', data.filter.program_id);
       if (data.filter.program_id && versionId) url.searchParams.set('version', data.filter.version_id);
       history[push ? 'pushState' : 'replaceState']({ program: data.filter.program_id, version: versionId || null }, '', url);
-      $('dashboardStatus').textContent = (cardScope ? 'Pipeline updated' : 'Dashboard updated') + (program ? ' for ' + program.code : ' for all programs') + '.';
+      $('dashboardStatus').textContent = 'Dashboard updated' + (program ? ' for ' + program.code : ' for all programs') + '.';
     } catch (error) {
       if (id !== request) return;
       $('dashboardError').textContent = error.message;

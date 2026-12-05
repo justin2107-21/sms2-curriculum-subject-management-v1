@@ -61,8 +61,15 @@ $pipeline = DashboardShaper::pipeline([['id' => 1, 'program_code' => 'A'], ['id'
 shapeCheck(array_values($pipeline['data']['rows'][0]['counts']) === [1, 1, 1, 1, 1, 1] && $pipeline['data']['no_curriculum'] === ['B'], 'Pipeline buckets and programs without a curriculum');
 
 // Targets come only from rules.
-$rules = [['rule_name' => 'P', 'numeric_value' => 100, 'academic_program_id' => 1, 'curriculum_id' => null], ['rule_name' => 'C', 'numeric_value' => 120, 'academic_program_id' => null, 'curriculum_id' => 5]];
-shapeCheck(DashboardShaper::targetFor($rules, 5, 1)['value'] === 120.0 && DashboardShaper::targetFor($rules, 6, 1)['value'] === 100.0 && DashboardShaper::targetFor($rules, 6, 2) === null, 'Curriculum rule beats program rule; no rule means no target');
+$ched = DashboardShaper::chedMinimums([['program_code' => 'bsit', 'title' => 'BSIT minimum', 'parameters_json' => '{"min_units":146}'], ['program_code' => 'BSIT', 'title' => 'later', 'parameters_json' => '{"min_units":1}'], ['program_code' => 'BSBA', 'parameters_json' => 'not json']]);
+shapeCheck($ched === ['BSIT' => ['value' => 146.0, 'name' => 'BSIT minimum']], 'CHED minimum per program code; first rule wins, unreadable skipped');
+$coverage = DashboardShaper::programCoverage([['program_code' => 'A', 'program_type' => "Bachelor's Degree", 'curricula' => 1], ['program_code' => 'B', 'program_type' => "Bachelor's Degree", 'curricula' => 0], ['program_code' => 'S1', 'program_type' => 'Senior High School Strand', 'curricula' => 0], ['program_code' => 'S2', 'program_type' => 'SHS', 'curricula' => 0]], 1);
+shapeCheck($coverage['data']['rows'] === [['label' => 'College', 'with' => 1, 'without' => 1, 'missing' => ['B']], ['label' => 'Senior High', 'with' => 0, 'without' => 2, 'missing' => ['S1']]], 'Program coverage per level, codes without a curriculum capped');
+shapeCheck(DashboardShaper::programCoverage([])['status'] === 'empty', 'Program coverage empty without programs');
+$byYear = DashboardShaper::unitsByYear([['year_level' => '2nd Year', 'units' => 3], ['year_level' => '1st Year', 'units' => 3], ['year_level' => '1', 'units' => 2.5]]);
+shapeCheck($byYear['data']['years'] === [['label' => '1st Year', 'units' => 5.5, 'subjects' => 2], ['label' => '2nd Year', 'units' => 3.0, 'subjects' => 1]], 'Units per year level: merged labels, year order, totals');
+shapeCheck(array_column(DashboardShaper::unitsByYear([['year_level' => 'Grade 12', 'units' => 2], ['year_level' => 'Grade 11', 'units' => 1]])['data']['years'], 'label') === ['Grade 11', 'Grade 12'], 'Units per year level: SHS grades in order');
+shapeCheck(DashboardShaper::unitsByYear([])['status'] === 'empty', 'Units per year level empty without placements');
 
 // Prerequisite health.
 $health = DashboardShaper::prerequisiteHealthRow('X', [
@@ -104,6 +111,23 @@ shapeCheck(!str_contains(DashboardShaper::activityLabel('SUBJECT_UPDATE', 'subje
 shapeCheck(DashboardShaper::activityLabel('ODD_THING', 'mystery')['label'] === 'Odd thing' && DashboardShaper::activityLabel('ODD_THING', 'mystery')['link'] === null, 'Unknown action fallback');
 shapeCheck(DashboardShaper::draftNextStep(0, 0) === 'Add subject placements' && DashboardShaper::draftNextStep(5, 0) === 'Run compliance validation' && DashboardShaper::draftNextStep(5, 1) === 'Review and update', 'Draft next step');
 
+// Super Admin: one status bar, daily sign-ins, activity by module, role-change sentences.
+$bar = DashboardShaper::statusBar([['status' => 'draft', 'review_status' => 'not_started'], ['status' => 'draft', 'review_status' => 'under_review'], ['status' => 'archived', 'review_status' => 'approved'], ['status' => 'active', 'review_status' => 'returned']]);
+shapeCheck(array_column($bar['data']['segments'], 'value', 'key') === ['draft' => 1, 'in_review' => 1, 'returned' => 1, 'approved' => 0, 'archived' => 1] && $bar['data']['total'] === 4, 'Status bar: one derived status per version, no empty Active');
+shapeCheck(in_array('active', array_column(DashboardShaper::statusBar([['status' => 'active', 'review_status' => 'not_started']])['data']['segments'], 'key'), true), 'Status bar shows Active only when a version has it');
+shapeCheck(DashboardShaper::statusBar([])['status'] === 'empty', 'Status bar empty without versions');
+$daily = DashboardShaper::daily(['Successful' => [['day' => '2026-03-10', 'total' => 3]], 'Failed' => [['day' => '2026-03-01', 'total' => 9]]], 3, new DateTimeImmutable('2026-03-10'));
+shapeCheck($daily['days'] === ['2026-03-08', '2026-03-09', '2026-03-10'] && $daily['series'][0]['values'] === [0, 0, 3] && $daily['series'][1]['values'] === [0, 0, 0], 'Daily series zero-filled, out-of-range days dropped');
+shapeCheck(DashboardShaper::moduleOf('SUBJECT_REQUIREMENT_CREATE') === 'Prerequisites' && DashboardShaper::moduleOf('SUBJECT_CREATE') === 'Subjects' && DashboardShaper::moduleOf('AUTH_LOGIN_FAILURE') === 'Sign-in' && DashboardShaper::moduleOf('ODD') === 'Other', 'Module from audit action');
+$mods = DashboardShaper::activityByModule([['action' => 'AUTH_LOGIN_SUCCESS', 'total' => 5], ['action' => 'SUBJECT_CREATE', 'total' => 2], ['action' => 'PROGRAM_CREATE', 'total' => 1], ['action' => 'ODD', 'total' => 1]], 2);
+shapeCheck(array_column($mods['data']['rows'], 'value', 'label') === ['Sign-in' => 5, 'Subjects' => 2, 'Other' => 2] && $mods['data']['total'] === 9, 'Activity by module: top N then Other');
+shapeCheck(DashboardShaper::activityByModule([])['status'] === 'empty', 'Activity by module empty');
+$rbac = ['action' => 'RBAC_ROLE_ASSIGNMENT', 'entity_type' => 'user', 'role_id' => 44, 'role_name' => 'Staff', 'target_first_name' => 'Ana', 'target_last_name' => 'Cruz'];
+shapeCheck(DashboardShaper::rbacSentence($rbac + ['metadata_json' => '{"role_id":44,"previous_role_ids":[]}'], 'Ben') === 'Ben assigned Staff to Ana Cruz', 'Role assigned sentence');
+shapeCheck(DashboardShaper::rbacSentence($rbac + ['metadata_json' => '{"role_id":44,"previous_role_ids":[6,44]}'], 'Ben') === "Ben changed Ana Cruz's role to Staff", 'Role changed sentence');
+shapeCheck(DashboardShaper::rbacSentence(['action' => 'RBAC_PERMISSION_CHANGE', 'entity_type' => 'role', 'role_name' => 'Staff'], 'Ben') === 'Ben changed the permissions of Staff', 'Permission change sentence');
+shapeCheck(DashboardShaper::rbacSentence(['action' => 'RBAC_PERMISSION_CHANGE', 'entity_type' => 'role', 'role_name' => null], 'Ben') === null && DashboardShaper::rbacSentence(['role_name' => 'Staff', 'action' => 'RBAC_ROLE_ASSIGNMENT'], 'Ben') === null, 'No sentence when the role or target is not stored');
+
 // Pipeline: busiest first, top N only, "no curriculum" listed once and only when asked.
 $many = []; $versionsMany = [];
 for ($i = 1; $i <= 14; $i++) {
@@ -122,5 +146,15 @@ foreach (['DashboardShaper.php', 'DashboardAnalyticsService.php', 'DashboardAnal
     $source = file_get_contents(__DIR__ . '/../dashboard/' . $file);
     shapeCheck(!preg_match('/\b(sample|demo|fake|mock|lorem)\b/i', $source), "No sample data markers in $file");
 }
+
+// Acad Office helpers.
+shapeCheck(DashboardShaper::waitingDetail(null) === 'Nothing waiting' && DashboardShaper::waitingDetail(0) === 'Oldest waiting less than 1 day'
+    && DashboardShaper::waitingDetail(1) === 'Oldest waiting 1 day' && DashboardShaper::waitingDetail(9) === 'Oldest waiting 9 days', 'Awaiting KPI subtitle');
+$run = static fn(int $p, int $f, int $n): array => ['passed_count' => $p, 'failed_count' => $f, 'not_evaluated_count' => $n];
+shapeCheck(DashboardShaper::checkResult(null) === null && DashboardShaper::checkResult($run(5, 1, 2)) === 'Not met' && DashboardShaper::checkResult($run(5, 0, 2)) === 'Cannot determine'
+    && DashboardShaper::checkResult($run(5, 0, 0)) === 'Met' && DashboardShaper::checkResult($run(0, 0, 0)) === 'Cannot determine', 'Latest check result');
+$cov = DashboardShaper::approvalCoverage([['id' => 1, 'program_code' => 'A'], ['id' => 2, 'program_code' => 'B'], ['id' => 3, 'program_code' => 'C']], [2 => true]);
+shapeCheck(array_column($cov['data']['segments'], 'value') === [1, 2] && $cov['data']['segments'][1]['programs'] === ['A', 'C'] && $cov['data']['total'] === 3, 'Approval coverage with and without');
+shapeCheck(DashboardShaper::approvalCoverage([], [])['status'] === DashboardShaper::EMPTY, 'Approval coverage without programs is empty');
 
 echo "PASS: $checks dashboard shaping checks (envelopes, label normalization, representative version, histogram, monthly series, activity wording); no database opened.\n";
