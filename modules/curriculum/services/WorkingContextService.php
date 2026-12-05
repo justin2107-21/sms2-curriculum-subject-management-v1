@@ -26,6 +26,9 @@ class WorkingContextService
         'export' => 'curriculum_export.view',
         'grade_weighting' => 'grade_weighting.view',
         'history' => 'subject_history.view',
+        'compliance' => 'compliance.view',
+        // Any other page with the shared context bar (js/curriculum-context.js); read scope still applies in chain().
+        'context' => 'curriculum.view',
     ];
 
     // Actions that change version content. Viewing, exporting and renaming do not count.
@@ -168,8 +171,8 @@ class WorkingContextService
             return null;
         }
         $exportKey = $row['review_status'] === 'approved' ? 'curriculum_export.official' : 'curriculum_export.draft';
-        // The labelled reference is selectable in the Export Tool for everyone who may open it (it is never exportable), so the export key is not tested for it.
-        if ($this->scopeModule === 'export' && ($row['record_source'] ?? null) === null && !($this->can)($user, $exportKey)) {
+        // Export opens only on a version this role may export: never the CHED reference (never exported), and a BCP version only with its export key.
+        if ($this->scopeModule === 'export' && (($row['record_source'] ?? null) !== null || !($this->can)($user, $exportKey))) {
             return null;
         }
         return [

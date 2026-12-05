@@ -366,7 +366,7 @@
         const p = document.createElement('p');
         p.className = 'csms-ctx-state';
         p.textContent = query ? "No " + NAMES[index].toLowerCase() + " matches '" + query + "'." :
-          (index === 0 ? 'No programs are available.' : index === 1 ? 'No curricula for this program yet.' : 'No versions for this curriculum yet.');
+          (levels[index].emptyListText || (index === 0 ? 'No programs are available.' : index === 1 ? 'No curricula for this program yet.' : 'No versions for this curriculum yet.'));
         entry.list.appendChild(p);
       }
     }

@@ -101,7 +101,8 @@ try {
         ['Subject Offering History', 'subject_history', 'subject_history.view', ['version_options', 'versions']],
         ['Grade Weighting Setup', 'grade_weighting', 'grade_weighting.view', null],
         ['Compliance Validator', 'compliance', 'compliance.view', ['version_options', 'versions']],
-        ['Export Tool', 'export', 'curriculum_export.view', ['version_options', 'versions'], false],
+        // The Export Tool's own version list is its picker; it lists only versions the role may export, never the reference.
+        ['Export Tool', 'export', 'curriculum_export.view', null, false],
     ];
     foreach ($roles as $role) {
         $c = new FoundationHttpClient('http://' . $address);
@@ -131,15 +132,19 @@ try {
             if ($shared === false) $res = $res + [];
             if (!$held) { check($res['status'] === 403, "$tag $label: no $permission, picker refused (" . $res['status'] . ')'); continue; }
             $key = $shared ? 'options' : 'versions';
-            check($res['status'] === 200 && $lists($res, $key), "$tag $label: picker lists the reference (" . $res['status'] . ')');
-            check($labelled($res, $key), "$tag $label: the picker item carries record_source (the shared bar shows 'Reference - CHED sample')");
+            if ($endpoint === 'export') {
+                check($res['status'] === 200 && !$lists($res, $key), "$tag $label: picker never lists the reference, which is never exported (" . $res['status'] . ')');
+            } else {
+                check($res['status'] === 200 && $lists($res, $key), "$tag $label: picker lists the reference (" . $res['status'] . ')');
+                check($labelled($res, $key), "$tag $label: the picker item carries record_source (the shared bar shows 'Reference - CHED sample')");
+            }
             $ids = array_map('intval', array_column($res['json'][$key], 'id'));
             // BCP version 42 is listed as before: always, except in the Export Tool where it needs the draft export key (a role without one has never been offered it).
             $restricted = !$has($role, 'curriculum.view_unapproved');
             $bcpRow = $db->query("SELECT status, review_status FROM curriculum_versions WHERE id=$bcp")->fetch_assoc();
             $bcpVisible = !$restricted || $bcpRow['review_status'] === 'approved' || ($scopeSetting === 'active_or_approved' && $bcpRow['status'] === 'active');
             $bcpListed = $bcpVisible && ($shared || $has($role, 'curriculum_export.draft'));
-            check(in_array($bcp, $ids, true) === $bcpListed && (!$bcpListed || array_search($bcp, $ids, true) < array_search($v48, $ids, true)), "$tag $label: BCP version 42 listing is unchanged (" . ($bcpListed ? 'listed, before the reference' : 'not offered to this role, as before') . ')');
+            check(in_array($bcp, $ids, true) === $bcpListed && (!$bcpListed || $endpoint === 'export' || array_search($bcp, $ids, true) < array_search($v48, $ids, true)), "$tag $label: BCP version 42 listing is unchanged (" . ($bcpListed ? 'listed, before the reference' : 'not offered to this role, as before') . ')');
             if ($extra) {
                 $own = $c->api($endpoint, $extra[0], ['curriculum_id' => $cur]);
                 check($own['status'] === 200 && $lists($own, $extra[1]) && $labelled($own, $extra[1]), "$tag $label: the module's own version list offers the labelled reference");

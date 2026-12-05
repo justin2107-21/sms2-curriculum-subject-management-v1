@@ -100,6 +100,17 @@ try {
     $stored = $one("SELECT pref_value FROM user_preferences WHERE user_id = $user")['pref_value'];
     $check(!preg_match('/[a-zA-Z]{2,}"?:"/', $stored) && !str_contains($stored, 'code') && strlen($stored) <= 2048, 'only integers are stored, within 2 KB');
 
+    // Every page with the shared context bar restores the saved context: the Compliance Validator and the default 'context' module.
+    $service->save($user, $ids($first));
+    foreach (['compliance', 'context'] as $module) $check($service->resolve($user, ['module' => $module])['rule'] === 'saved', "$module module restores the saved context");
+    // Export lists only what the role may export (documented): an official-only role does not get a saved draft there, other modules do.
+    $draft = $one($chainSql . "WHERE v.record_source IS NULL AND v.review_status <> 'approved' ORDER BY v.id LIMIT 1");
+    $officialOnly = new WorkingContextService($db, static fn(int $id, string $permission): bool => $permission !== 'curriculum_export.draft');
+    $officialOnly->save($user, ['module' => 'builder'] + $ids($draft));
+    $check($officialOnly->resolve($user, ['module' => 'builder'])['rule'] === 'saved', 'a saved draft restores in the Builder');
+    $exported = $officialOnly->resolve($user, ['module' => 'export']);
+    $check($exported['rule'] !== 'saved' && ($exported['context']['version']['id'] ?? null) !== (string)$draft['v'], 'official-only export does not restore a saved draft');
+
     // Permission
     $allowed = false;
     $r = $read($user);

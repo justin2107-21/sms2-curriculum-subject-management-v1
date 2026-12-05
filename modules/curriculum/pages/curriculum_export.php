@@ -15,6 +15,20 @@ $typographyCssVersion = (int)filemtime(__DIR__ . '/../../../css/csms-typography.
 $exportCssVersion = (int)filemtime(__DIR__ . '/../assets/curriculum-export.css');
 $commonJsVersion = (int)filemtime(__DIR__ . '/../assets/curriculum-common.js');
 $exportJsVersion = (int)filemtime(__DIR__ . '/../assets/curriculum-export.js');
+// Which versions this role may export (CurriculumReadScope::exportSql): the version list follows it, so the empty state says so.
+$exportUserId = current_user_id();
+$canOfficialExport = user_can($exportUserId, 'curriculum_export.official');
+$canDraftExport = user_can($exportUserId, 'curriculum_export.draft');
+$exportEmptyHint = $canOfficialExport && !$canDraftExport
+    ? 'Your role exports approved versions only (official export), so drafts and other versions not yet approved are not listed. Use the context bar above to pick an approved version.'
+    : ($canDraftExport && !$canOfficialExport
+        ? 'Your role exports versions not yet approved (draft export); approved versions need official export and are not listed. Use the context bar above to pick a version.'
+        : 'Use the context bar above to pick a curriculum version.');
+// Shown instead when the chosen curriculum has no version this role may export.
+$exportNoneDetail = $canOfficialExport && !$canDraftExport
+    ? 'Only approved versions are exported. This curriculum has none yet.'
+    : ($canDraftExport && !$canOfficialExport ? 'Only versions not yet approved are exported here.' : '');
+$e = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -94,7 +108,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <p class="export-action-status" id="exportActionStatus" role="status" aria-live="polite"></p>
     </div>
     <section class="mapping-workspace-panel csms-panel csms-follows-ctx" aria-label="Curriculum export">
-      <div class="csms-empty" id="exportEmpty" role="status"><i class="fa-solid fa-bullseye" aria-hidden="true"></i><strong>No curriculum version selected</strong><span>Use the context bar above to pick a curriculum version.</span></div>
+      <div class="csms-empty" id="exportEmpty" role="status" data-none-title="No exportable version in this curriculum for your role." data-none-detail="<?= $e($exportNoneDetail) ?>"><i class="fa-solid fa-bullseye" aria-hidden="true"></i><strong id="exportEmptyTitle">No curriculum version selected</strong><span id="exportEmptyText"><?= $e($exportEmptyHint) ?></span></div>
       <div id="exportPanel" hidden>
         <!-- The paper preview is the document template itself (the same HTML that Print prints; the PDF draws the same sections). -->
         <div id="curriculumExportPreview" class="export-canvas" role="region" aria-label="Document preview"></div>

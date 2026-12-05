@@ -203,4 +203,32 @@ const savedContext = (p, c, v) => {
         assert.equal(page.calls.setSelected.length, 0);
         console.log('PASS: cascades outside the context bar are left alone');
     }
+
+    // 12. Every page with the shared bar asks the server for the saved context on its first load, with its own module, or
+    //     'context' for a page that has no special rule (the Compliance Validator used to skip the server and open empty).
+    for (const [file, module] of [['compliance_validator.php', 'compliance'], ['curriculum_export.php', 'export'], ['some_future_module.php', 'context']]) {
+        const handlers = {};
+        const requests = [];
+        const chosen = [null, null, null];
+        const document = {
+            currentScript: { dataset: { userId: '7', contextApi: '/api/context', csrfToken: 't' } },
+            addEventListener: (name, fn) => { (handlers[name] ||= []).push(fn); },
+            dispatchEvent: event => { (handlers[event.type] || []).forEach(fn => fn(event)); return true; }
+        };
+        class CustomEvent { constructor(type, init) { this.type = type; this.detail = init && init.detail; } }
+        const location = { search: '', pathname: '/sms-csms/modules/curriculum/pages/' + file, hash: '' };
+        const remote = { success: true, rule: 'saved', recent: [], context: { program: { id: '1', code: 'BSIT' }, curriculum: { id: '10', code: 'IT-2026' }, version: { id: '101', code: 'FINAL' } } };
+        const fetch = async url => { requests.push(String(url)); return { ok: true, json: async () => remote }; };
+        const history = { state: null, replaceState: () => {} };
+        const sessionStorage = { getItem: () => null, setItem: () => {} };   // a new tab: nothing in this tab yet
+        vm.runInNewContext(source, { document, window: { history }, location, history, sessionStorage, fetch, URLSearchParams, CustomEvent, JSON, Date, Promise, Array, Object, String, Number, setTimeout: fn => fn() });
+        const lists = [PROGRAMS, CURRICULA, VERSIONS];
+        const levels = lists.map((list, index) => ({ input: index ? {} : { closest: () => ({}) }, getId: r => r.id, search: async () => list }));
+        const selectors = levels.map((level, index) => ({ setSelected: item => { chosen[index] = item; }, clear: () => chosen.fill(null), hasSelection: () => Boolean(chosen[index]) }));
+        document.dispatchEvent(new CustomEvent('csms:curriculum-context-cascade-ready', { detail: { levels, selectors } }));
+        for (let i = 0; i < 8; i += 1) await new Promise(resolve => setImmediate(resolve));
+        assert.ok(requests.some(url => url.includes('action=read') && url.includes('module=' + module)), file + ' reads the saved context as ' + module);
+        assert.deepEqual(chosen.map(item => item && item.id), [1, 10, 101], file + ' applies the saved context on its first load');
+    }
+    console.log('PASS: every context-bar page restores the server-saved context on first load (new tab)');
 })().catch(error => { console.error(error); process.exitCode = 1; });

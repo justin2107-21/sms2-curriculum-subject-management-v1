@@ -110,9 +110,15 @@ try {
     $r = $admin->api('export', 'preview', ['academic_program_id' => $programId, 'curriculum_id' => $curriculumId, 'curriculum_version_id' => $sampleId]);
     check($r['status'] === 409 && str_contains($r['body'], 'sample'), 'Export of the sample is refused with the label (' . $r['status'] . ')');
     $exportVersions = ok200($admin->api('export', 'version_options', ['curriculum_id' => $curriculumId, 'per_page' => 50]), 'Export version options');
-    // The picker offers the labelled reference (it can be selected and seen); every export action for it stays refused, above and in cmo25-modules-http.php.
-    $listed = array_values(array_filter($exportVersions['versions'], fn($v) => (string)$v['id'] === (string)$sampleId));
-    check(count($listed) === 1 && ($listed[0]['record_source'] ?? null) === CHED_SAMPLE_RECORD_SOURCE, 'Export version picker lists the sample, labelled (selection is allowed; export is not)');
+    // The picker lists only versions the role may export, so never the reference; every export action for it stays refused too.
+    $listed = array_values(array_filter($exportVersions['versions'], fn($v) => (string)$v['id'] === (string)$sampleId || ($v['record_source'] ?? null) !== null));
+    check($listed === [], 'Export version picker never lists the sample (it is never exported)');
+    // Nor is it ever the Export Tool's automatic selection: not as the saved context, not from a link.
+    $admin->api('working_context', 'save', ['module' => 'builder', 'program_id' => $programId, 'curriculum_id' => $curriculumId, 'version_id' => $sampleId], 'POST');
+    foreach ([[], ['program_id' => $programId, 'curriculum_id' => $curriculumId, 'version_id' => $sampleId]] as $linked) {
+        $read = ok200($admin->api('working_context', 'read', ['module' => 'export'] + $linked), 'Export working context');
+        check(($read['context']['version']['id'] ?? null) !== (string)$sampleId, 'Export never opens on the sample (' . ($linked ? 'link' : 'saved context') . ')');
+    }
     check(str_contains($r['body'], 'Not available for the CHED reference sample'), 'The export refusal says: Not available for the CHED reference sample');
     $r = $admin->api('compliance', 'validation_run', ['curriculum_version_id' => $sampleId], 'POST');
     check($r['status'] === 409, 'Compliance validation of the sample is refused (' . $r['status'] . ')');

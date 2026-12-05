@@ -26,6 +26,16 @@
     const includeClos = document.getElementById('exportIncludeClos');
     // Same pattern as Offering History: an empty state until a version is chosen, then the panel.
     function showPanel(visible) { emptyBox.hidden = visible; panelBox.hidden = !visible; }
+    // Empty state: "No curriculum version selected", or, when the chosen curriculum has no version this role may export, the
+    // role's rule (data-none-* on #exportEmpty, set by the page from the export keys).
+    const emptyTitle = document.getElementById('exportEmptyTitle'), emptyText = document.getElementById('exportEmptyText');
+    const defaultEmpty = [emptyTitle.textContent, emptyText.textContent];
+    let noneCheck = 0;
+    function setNoExportable(none) {
+        emptyTitle.textContent = none ? emptyBox.dataset.noneTitle : defaultEmpty[0];
+        emptyText.textContent = none ? (emptyBox.dataset.noneDetail || '') : defaultEmpty[1];
+        emptyText.hidden = emptyText.textContent === '';
+    }
     let dataset = null;
     let requestId = 0;
     let scopeRequestId = 0;
@@ -248,13 +258,24 @@
             },
             {
                 input: inputs[2], valueInput: values[2], list: document.getElementById(listIds[2]),
-                helpText: 'Choose a curriculum version.', selectedText: 'Curriculum version selected.', loadingText: 'Searching versions…', noResultsText: 'No curriculum versions found.', placeholder: 'Search version label or academic year', disabledPlaceholder: 'Select a curriculum first', minimumLength: 0, showSuggestionsOnEnable: true,
+                helpText: 'Choose a curriculum version.', selectedText: 'Curriculum version selected.', loadingText: 'Searching versions…', noResultsText: 'No exportable versions', emptyListText: 'No exportable versions', placeholder: 'Search version label or academic year', disabledPlaceholder: 'Select a curriculum first', minimumLength: 0, showSuggestionsOnEnable: true,
                 search: async query => (await ui.fetchJson(endpoint, { action: 'version_options', curriculum_id: values[1].value, search: query, page: 1, per_page: 20 })).versions,
                 getId: item => item.id, format: item => ({ label: item.version_label + (item.effective_academic_year ? ' — ' + item.effective_academic_year : ''), code: item.version_label, title: item.effective_academic_year || '' })
             }
         ],
         onChange: function (index, item, id, action) {
             selections[index] = action === 'select' ? item : null;
+            // Choosing a curriculum also clears the version below it; only a program / curriculum change or a version pick resets the check.
+            if (index <= 1 || action === 'select') {
+                const check = ++noneCheck;
+                setNoExportable(false);
+                if (index === 1 && action === 'select' && item) {
+                    // The version list holds only what this role may export; none means the empty state says why.
+                    ui.fetchJson(endpoint, { action: 'version_options', curriculum_id: item.id, search: '', page: 1, per_page: 20 })
+                        .then(result => { if (check === noneCheck && !selections[2]) setNoExportable(!(result.versions || []).length); })
+                        .catch(() => {});
+                }
+            }
             for (let child = index + 1; child < selections.length; child++) selections[child] = null;
             ++requestId;
             setActionsEnabled(false);

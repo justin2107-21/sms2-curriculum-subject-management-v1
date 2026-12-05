@@ -39,8 +39,12 @@
   // ---- server store ------------------------------------------------------------------------------------------
   const apiUrl = (script && script.dataset && script.dataset.contextApi) || '';
   const csrfToken = (script && script.dataset && script.dataset.csrfToken) || '';
-  const MODULES = { curriculum_builder: 'builder', subject_mapping: 'subject_mapping', prerequisite_configuration: 'prerequisite', electives_manager: 'electives', program_centric_assignment: 'assignment', subject_centric_assignment: 'assignment', academic_program_assignment: 'assignment', curriculum_export: 'export', grade_weighting_setup: 'grade_weighting', subject_history_view: 'history', curriculum_history_view: 'history' };
-  const moduleName = function () { return MODULES[(location.pathname.split('/').pop() || '').replace(/\.php$/, '')] || ''; };
+  // Pages whose context needs their own permission or rule (Export lists only the versions the role may export). Any other page
+  // with the shared context bar uses 'context' (curriculum.view plus read scope), so every current and future module restores the
+  // saved context on its first load. Without this default a page missing here (the Compliance Validator) skipped the server and
+  // relied on this tab's sessionStorage only, so in a new tab it opened empty until something was picked.
+  const MODULES = { curriculum_builder: 'builder', subject_mapping: 'subject_mapping', prerequisite_configuration: 'prerequisite', electives_manager: 'electives', program_centric_assignment: 'assignment', subject_centric_assignment: 'assignment', academic_program_assignment: 'assignment', curriculum_export: 'export', grade_weighting_setup: 'grade_weighting', subject_history_view: 'history', curriculum_history_view: 'history', compliance_validator: 'compliance' };
+  const moduleName = function () { return MODULES[(location.pathname.split('/').pop() || '').replace(/\.php$/, '')] || 'context'; };
 
   async function serverRead(ids) {
     if (!apiUrl || !moduleName()) return null;
