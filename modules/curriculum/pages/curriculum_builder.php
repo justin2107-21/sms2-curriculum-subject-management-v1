@@ -103,7 +103,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <h1 class="page-title"><i class="fa-solid <?= $pageIcon ?>" aria-hidden="true"></i> <?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></h1>
         <p class="page-subtitle"><?= htmlspecialchars($pageSubtitle, ENT_QUOTES, 'UTF-8') ?></p>
       </div>
-      <?php if ($isProgramPage): ?><div class="card-header-actions"><?= ui_access_chip(['program.create', 'program.update']) ?>
+      <?php if ($isProgramPage): ?><div class="card-header-actions"><?= ui_access_chip(['program.create', 'program.update', 'curriculum.create']) ?>
       <?php if ($canCreatePrograms): ?><button type="button" class="primary-action-button manuscript-primary" id="newProgramButton"><i class="fa-solid fa-plus" aria-hidden="true"></i> New Program</button><?php endif; ?></div><?php endif; ?>
     </div>
 

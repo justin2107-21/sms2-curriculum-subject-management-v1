@@ -32,6 +32,10 @@ $check($has('admin', 'user.manage') && !$has('admin', 'rbac.manage'), 'Admin man
 $check($has('acad_office', 'compliance.reference.verify') && $has('super_admin', 'compliance.reference.verify') && !$has('admin', 'compliance.reference.verify') && !$has('staff', 'compliance.reference.verify'), 'reference verify: Acad Office and Super Admin only');
 $check($has('acad_office', 'curriculum.review.decide') && !$has('staff', 'curriculum.review.decide') && !$has('admin', 'curriculum.review.decide'), 'decide: Acad Office');
 $check($has('staff', 'curriculum.review.submit') && !$has('acad_office', 'curriculum.review.submit'), 'submit: Staff');
+// Staff creates curricula (migration 035) but never programs/strands, reviews, accounts or compliance sources; Acad roles gain nothing.
+$check($has('staff', 'curriculum.create') && $has('staff', 'curriculum.version.create'), 'Staff creates a curriculum and its first version');
+foreach (['program.create', 'program.update', 'curriculum.review.decide', 'user.manage', 'rbac.manage', 'compliance.manage', 'compliance.reference.verify'] as $p) $check(!$has('staff', $p), "Staff cannot hold $p");
+$check(!$has('acad_office', 'curriculum.create') && !$has('acad_faculty', 'curriculum.create'), 'Acad roles cannot create curricula');
 foreach (['admin', 'staff', 'acad_office', 'acad_faculty'] as $role) {
     foreach (['student.view', 'student.create', 'student.update', 'student.delete', 'student.status.update', 'rbac.manage', 'settings.view'] as $p) {
         $check(!$has($role, $p) && !in_array($p, $definitions[$role]['grantable_permissions'], true), "$role cannot hold $p");

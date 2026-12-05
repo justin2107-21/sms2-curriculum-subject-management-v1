@@ -62,6 +62,10 @@ function csms_legacy_baseline_declared_changes(): array
             ]],
             'indexes' => ['subjects' => ['idx_subjects_record_source']],
         ],
+        '035_staff_curriculum_create.sql' => [
+            'checksum' => '699ba8e590b2999d5bd4715f1a499e65ff21025f7a6a396fa35c4eb762af6619',
+            'new_role_grants_only' => true, // the only grant is curriculum.create to staff (a role added by 027)
+        ],
     ];
 }
 
