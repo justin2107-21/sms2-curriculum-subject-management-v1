@@ -70,6 +70,7 @@
 
   const clone = function (value) { return value === undefined ? value : JSON.parse(JSON.stringify(value)); };
   const validId = function (value) { return typeof value === 'string' && /^[1-9][0-9]{0,18}$/.test(value); };
+  const RESTRICTED = (document.querySelector('script[data-read-scope]') || { dataset: {} }).dataset.readScope === 'restricted';
   const emptyContext = function () { return { program: null, curriculum: null, version: null }; };
   const complete = function (context) { return KEYS.every(function (key) { return context[key] && validId(context[key].id); }); };
 
@@ -185,6 +186,20 @@
     return true;
   }
 
+  // Acad Faculty: the server answered "no version in your scope" (rule no_visible_version). Select the program / curriculum it names
+  // and leave Version empty; the context bar then says "No approved curriculum yet." Never another version.
+  async function applyPartial(partial, detail, token) {
+    for (let index = 0; index < KEYS.length - 1; index += 1) {
+      const want = partial && partial[KEYS[index]];
+      if (!want || !validId(want.id)) return;
+      let item = null;
+      try { item = await findItem(detail.levels[index], want); } catch (error) { item = null; }
+      if (token !== generation || !item) return;
+      applying += 1;
+      try { detail.selectors[index].setSelected(item); } finally { applying -= 1; }
+    }
+  }
+
   function clearSelection(detail) {
     applying += 1;
     try { detail.selectors[0].clear(); } finally { applying -= 1; }
@@ -206,19 +221,31 @@
       const fallback = await serverRead(['', '', '']);
       if (token !== generation) return;
       if (fallback && Array.isArray(fallback.recent)) { state.recent = fallback.recent; persist(); }
+      // A restricted reader who followed a link keeps what the page made of it: no saved fallback. When the page selected no version
+      // (nothing in scope), the program / curriculum the link names are selected so the bar shows "No approved curriculum yet."
+      if (RESTRICTED && urlIds.some(Boolean)) {
+        for (let wait = 0; wait < 13; wait += 1) {
+          await new Promise(function (done) { setTimeout(done, 300); });
+          if (token !== generation || detail.selectors[2].hasSelection()) return;
+        }
+        const linked = await serverRead(urlIds);
+        if (token === generation && linked && !linked.context && linked.partial && !detail.selectors[2].hasSelection()) await applyPartial(linked.partial, detail, token);
+        return;
+      }
       for (let wait = 0; wait < 13; wait += 1) {
         await new Promise(function (done) { setTimeout(done, 300); });
         if (token !== generation || detail.selectors[2].hasSelection()) return;
       }
       const next = fallback ? fallback.context : (complete(state.current) ? clone(state.current) : null);
       if (next && !(await applyChain(next, detail, token)) && token === generation) clearSelection(detail);
+      else if (!next && fallback && fallback.partial && !detail.selectors[0].hasSelection()) await applyPartial(fallback.partial, detail, token);
       return;
     }
     const remote = await serverRead(urlIds);
     if (token !== generation) return;
     if (remote) {
       takeRemote(remote);
-      if (!remote.context) return;
+      if (!remote.context) { if (remote.partial) await applyPartial(remote.partial, detail, token); return; }
       const ok = await applyChain(remote.context, detail, token);
       if (token !== generation) return;
       if (!ok) clearSelection(detail);

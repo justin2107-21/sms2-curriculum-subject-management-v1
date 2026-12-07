@@ -28,6 +28,11 @@
   };
   const STATUS_ORDER = { active: 0, draft: 1 };
   const HINT = 'Choose a curriculum version to begin';
+  // Acad Faculty (shared/topbar.php sets data-read-scope="restricted") sees approved BCP versions only. When the chosen curriculum has
+  // none, the bar says so under itself, on every page, and selects nothing else.
+  const RESTRICTED = ((document.currentScript || {}).dataset || {}).readScope === 'restricted';
+  const NO_APPROVED = 'No approved curriculum yet.';
+  const NO_APPROVED_LINE = 'Approved curricula appear here once the Academic Office approves them.';
   let uid = 0;
 
   // Selection events can arrive before the picker is built (this script loads first): keep them and replay.
@@ -198,7 +203,31 @@
     ui.appendChild(summary);
     let editing = false;
     let summaryHtml = '';
+    const emptyNote = document.createElement('div');
+    emptyNote.className = 'csms-ctx-empty-note';
+    emptyNote.setAttribute('role', 'status');
+    emptyNote.hidden = true;
+    const emptyTitle = document.createElement('strong'); emptyTitle.textContent = NO_APPROVED;
+    const emptyLine = document.createElement('span'); emptyLine.textContent = NO_APPROVED_LINE;
+    emptyNote.append(emptyTitle, emptyLine);
+    // The note first, then the bar in front of it: the bar stays the root's first child and the note sits right under it.
+    root.insertBefore(emptyNote, root.firstChild);
     root.insertBefore(ui, root.firstChild);
+    let emptyKey = '';
+    // Restricted readers only: a chosen curriculum with no version in scope shows the note (one lookup per curriculum).
+    function checkNoApproved() {
+      if (!RESTRICTED) return;
+      const key = selectors[1].hasSelection() && !selectors[2].hasSelection() ? (itemId(1, items[1]) || String(selectors[1].getSelectedLabel() || 'selected')) : '';
+      if (key === emptyKey) return;
+      emptyKey = key;
+      emptyNote.hidden = true;
+      if (!key) return;
+      Promise.resolve(levels[2].search('')).then(function (list) {
+        if (emptyKey !== key) return;
+        emptyNote.hidden = !(Array.isArray(list) && list.length === 0);
+        hint.hidden = selectors[2].hasSelection() || !emptyNote.hidden;
+      }).catch(function () { /* the picker reports lookup errors itself */ });
+    }
 
     // ---- state shown in the fields ----
     function selectedLabel(index) {
@@ -233,8 +262,9 @@
       const stateKey = complete ? versionKey(items[2]) : '';
       if (stateKey !== lastStateKey) { lastStateKey = stateKey; document.dispatchEvent(new CustomEvent('csms:context-version-state', { detail: { key: stateKey } })); }
       ui.classList.toggle('is-summary', collapsed);
+      checkNoApproved();
       reset.hidden = !any || collapsed;
-      hint.hidden = complete;
+      hint.hidden = complete || !emptyNote.hidden;
       done.hidden = !(complete && editing);
       summary.hidden = !collapsed;
       if (collapsed) {
@@ -295,11 +325,15 @@
       } else if (index === 1) {
         entries.forEach(function (item) { const p = parts(1, item); const f = format(item); rows.push({ kind: 'item', item: item, code: p.code || f.code || f.label || '', name: p.name || f.title || '' }); });
       } else {
-        entries.sort(function (a, b) { return (STATUS_ORDER[parts(2, a).status] ?? 2) - (STATUS_ORDER[parts(2, b).status] ?? 2); });
+        // Acad Faculty: archived (approved) versions always after the current ones; other roles keep the status order alone.
+        const late = function (item) { return RESTRICTED && parts(2, item).status === 'archived' ? 1 : 0; };
+        entries.sort(function (a, b) { return (late(a) - late(b)) || ((STATUS_ORDER[parts(2, a).status] ?? 2) - (STATUS_ORDER[parts(2, b).status] ?? 2)); });
         entries.forEach(function (item) {
           const p = parts(2, item);
           const f = format(item);
-          rows.push({ kind: 'item', item: item, code: p.code || f.code || f.label || '', name: p.year });
+          // Acad Faculty: an approved version that is now archived stays readable, listed after the current ones (sort above) with
+          // the grey Archived chip. Other roles keep status-free rows (UI_Decisions D2).
+          rows.push({ kind: 'item', item: item, code: p.code || f.code || f.label || '', name: p.year, archived: RESTRICTED && p.status === 'archived' });
         });
       }
       return rows;
@@ -355,6 +389,7 @@
         const code = document.createElement('strong');
         code.textContent = row.code;
         el.appendChild(code);
+        if (row.archived) { const chip = document.createElement('span'); chip.className = 'csms-chip ' + VERSION_CHIP.archived[1]; chip.textContent = VERSION_CHIP.archived[0]; el.appendChild(chip); }
         if (row.name) { const span = document.createElement('span'); span.textContent = row.name; el.appendChild(span); }
         if (isSelected) { const check = document.createElement('i'); check.className = 'fa-solid fa-check csms-ctx-check'; check.setAttribute('aria-hidden', 'true'); el.appendChild(check); }
         entry.list.appendChild(el);
@@ -366,7 +401,7 @@
         const p = document.createElement('p');
         p.className = 'csms-ctx-state';
         p.textContent = query ? "No " + NAMES[index].toLowerCase() + " matches '" + query + "'." :
-          (levels[index].emptyListText || (index === 0 ? 'No programs are available.' : index === 1 ? 'No curricula for this program yet.' : 'No versions for this curriculum yet.'));
+          (levels[index].emptyListText || (index === 0 ? 'No programs are available.' : index === 1 ? 'No curricula for this program yet.' : RESTRICTED ? NO_APPROVED : 'No versions for this curriculum yet.'));
         entry.list.appendChild(p);
       }
     }

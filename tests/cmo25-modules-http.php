@@ -112,6 +112,8 @@ try {
         $c->request('modules/curriculum/pages/subject_mapping.php'); // CSRF token
         $tag = "$role ($scopeSetting)";
         $ctx = ['program_id' => $prog, 'curriculum_id' => $cur];
+        // Acad Faculty (no curriculum.view_unapproved) never sees the CHED reference, whatever the read-scope setting.
+        $faculty = !$has($role, 'curriculum.view_unapproved');
 
         // (d) first read of version 42 through the modules the role may open, kept to compare after version 48 was used
         $bcpReads = static function () use ($c, $has, $role, $prog, $cur, $bcp): array {
@@ -132,7 +134,9 @@ try {
             if ($shared === false) $res = $res + [];
             if (!$held) { check($res['status'] === 403, "$tag $label: no $permission, picker refused (" . $res['status'] . ')'); continue; }
             $key = $shared ? 'options' : 'versions';
-            if ($endpoint === 'export') {
+            if ($faculty) {
+                check($res['status'] === 200 && !$lists($res, $key), "$tag $label: picker never lists the reference for Acad Faculty (" . $res['status'] . ')');
+            } elseif ($endpoint === 'export') {
                 check($res['status'] === 200 && !$lists($res, $key), "$tag $label: picker never lists the reference, which is never exported (" . $res['status'] . ')');
             } else {
                 check($res['status'] === 200 && $lists($res, $key), "$tag $label: picker lists the reference (" . $res['status'] . ')');
@@ -145,20 +149,32 @@ try {
             $bcpVisible = !$restricted || $bcpRow['review_status'] === 'approved' || ($scopeSetting === 'active_or_approved' && $bcpRow['status'] === 'active');
             $bcpListed = $bcpVisible && ($shared || $has($role, 'curriculum_export.draft'));
             check(in_array($bcp, $ids, true) === $bcpListed && (!$bcpListed || $endpoint === 'export' || array_search($bcp, $ids, true) < array_search($v48, $ids, true)), "$tag $label: BCP version 42 listing is unchanged (" . ($bcpListed ? 'listed, before the reference' : 'not offered to this role, as before') . ')');
-            if ($extra) {
+            if ($extra && $faculty) {
+                $own = $c->api($endpoint, $extra[0], ['curriculum_id' => $cur]);
+                check($own['status'] === 200 && !$lists($own, $extra[1]), "$tag $label: the module's own version list never offers the reference to Acad Faculty");
+            } elseif ($extra) {
                 $own = $c->api($endpoint, $extra[0], ['curriculum_id' => $cur]);
                 check($own['status'] === 200 && $lists($own, $extra[1]) && $labelled($own, $extra[1]), "$tag $label: the module's own version list offers the labelled reference");
             }
         }
 
-        // (b) content per module
-        if ($has($role, 'elective.view')) {
+        // (b) content per module. Acad Faculty: every read of the reference is refused (403), never its data.
+        if ($faculty) {
+            $refused = [];
+            if ($has($role, 'elective.view')) $refused['Electives'] = $c->api('elective_group', 'workspace', $ctx + ['curriculum_version_id' => $v48]);
+            if ($has($role, 'program_assignment.view')) $refused['Assignment'] = $c->api('program_assignment', 'context', ['type' => 'program', 'id' => $prog, 'version_id' => $v48]);
+            if ($has($role, 'subject_history.view')) { $refused['History context'] = $c->api('subject_history', 'context', $ctx + ['version_id' => $v48]); $refused['History subjects'] = $c->api('subject_history', 'version_subjects', ['version_id' => $v48, 'per_page' => 50]); }
+            if ($has($role, 'grade_weighting.view')) $refused['Grade Weighting'] = $c->api('grade_weighting', 'context', $ctx + ['curriculum_version_id' => $v48]);
+            if ($has($role, 'compliance.view')) $refused['Compliance'] = $c->api('compliance', 'history_list', ['curriculum_version_id' => $v48]);
+            foreach ($refused as $what => $x) check($x['status'] === 403 && !str_contains($x['body'], CHED_SAMPLE_LABEL), "$tag $what: the reference is refused (" . $x['status'] . ')');
+        }
+        if (!$faculty && $has($role, 'elective.view')) {
             $x = $c->api('elective_group', 'workspace', $ctx + ['curriculum_version_id' => $v48]);
             check($x['status'] === 200 && $x['json']['groups'] === [] && ($x['json']['reference']['label'] ?? '') === CHED_SAMPLE_LABEL && $x['json']['reference']['defines_groups'] === false, "$tag Electives: no groups, labelled reference");
             check(count($x['json']['reference']['printed_electives']) === $printedElectives && $printedElectives > 0, "$tag Electives: the $printedElectives courses printed as electives are listed as printed");
             check(!array_filter($x['json']['reference']['printed_electives'], fn($e) => str_starts_with((string)$e['subject_code'], 'CMO25-')), "$tag Electives: the printed CHED code is shown, not the internal CMO25- code");
         }
-        if ($has($role, 'program_assignment.view')) {
+        if (!$faculty && $has($role, 'program_assignment.view')) {
             $x = $c->api('program_assignment', 'context', ['type' => 'program', 'id' => $prog, 'version_id' => $v48]);
             check($x['status'] === 200 && $x['json']['record']['version_reference'] === true && (int)$x['json']['record']['placed_count'] === $refPlacements, "$tag Assignment: the reference's $refPlacements placed courses are counted and flagged");
             $l = $c->api('program_assignment', 'list', ['type' => 'program', 'id' => $prog, 'version_id' => $v48, 'per_page' => 50]);
@@ -166,7 +182,7 @@ try {
             $plain = $c->api('program_assignment', 'context', ['type' => 'program', 'id' => $prog, 'version_id' => $bcp]);
             check($plain['json']['record']['version_reference'] === false, "$tag Assignment: a BCP version is not flagged as reference");
         }
-        if ($has($role, 'subject_history.view')) {
+        if (!$faculty && $has($role, 'subject_history.view')) {
             $x = $c->api('subject_history', 'context', $ctx + ['version_id' => $v48]);
             check($x['status'] === 200 && ($x['json']['record']['record_source'] ?? null) === CHED_SAMPLE_RECORD_SOURCE, "$tag History: the reference context opens and is labelled");
             $y = $c->api('subject_history', 'version_subjects', ['version_id' => $v48, 'per_page' => 50]);
@@ -174,13 +190,13 @@ try {
             $t = $c->api('subject_history', 'timeline', ['placement_id' => $placement]);
             check($t['status'] === 200 && count($t['json']['timeline']) === 1 && $t['json']['timeline'][0]['is_reference'] === true && $t['json']['reported']['total'] === 0, "$tag History: a reference placement's timeline is the reference alone, with no BCP reported offerings");
         }
-        if ($has($role, 'grade_weighting.view')) {
+        if (!$faculty && $has($role, 'grade_weighting.view')) {
             $x = $c->api('grade_weighting', 'context', $ctx + ['curriculum_version_id' => $v48]);
             check($x['status'] === 200 && $x['json']['record']['version_role'] === 'reference' && $x['json']['record']['editable'] === false && $x['json']['record']['reason_code'] === ($has($role, 'grade_weighting.manage') ? 'reference' : 'role'), "$tag Grade Weighting: reference context, not editable (reason: reference for a manager, role otherwise)");
             $y = $c->api('grade_weighting', 'overview', $ctx + ['curriculum_version_id' => $v48, 'per_page' => 50]);
             check($y['status'] === 200 && !array_filter($y['json']['placements'], fn($p) => $p['status'] !== 'not_configured' || (float)$p['total_weight'] !== 0.0 || (int)$p['component_count'] !== 0), "$tag Grade Weighting: no weights exist for any reference course");
         }
-        if ($has($role, 'compliance.view')) {
+        if (!$faculty && $has($role, 'compliance.view')) {
             $x = $c->api('compliance', 'history_list', ['curriculum_version_id' => $v48]);
             check($x['status'] === 200 && ($x['json']['runs'] ?? []) === [], "$tag Compliance: no stored run for the reference");
         }
@@ -196,7 +212,7 @@ try {
         ];
         foreach ($writes as [$endpoint, $action, $input, $permission, $want]) {
             $w = $c->api($endpoint, $action, $input, 'POST');
-            $expect = $has($role, $permission) ? $want : 403;
+            $expect = $has($role, $permission) && !$faculty ? $want : 403;
             check($w['status'] === $expect, "$tag $endpoint/$action expected $expect, got " . $w['status'] . ' ' . substr($w['body'], 0, 120));
             if ($endpoint === 'compliance' && $expect === 409) check(str_contains($w['body'], 'Not available for the CHED reference sample'), "$tag Compliance run: the refusal says 'Not available for the CHED reference sample'");
         }

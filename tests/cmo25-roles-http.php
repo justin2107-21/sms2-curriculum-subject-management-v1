@@ -97,6 +97,13 @@ try {
         check($list['status'] === 200, "$role version list");
         $rows = $list['json']['versions'] ?? [];
         $sample = null; foreach ($rows as $row) if ((int)$row['id'] === $sampleId) $sample = $row;
+        // Acad Faculty (restricted) never sees the CHED reference, whatever the read-scope setting: not listed, not readable (403).
+        if ($restricted) {
+            check($sample === null, "$role ($scopeSetting) does not see the reference in the version list");
+            $ws = $c->api('outcome_mapping', 'workspace', ['curriculum_version_id' => $sampleId]);
+            check($ws['status'] === 403 && !str_contains($ws['body'], CHED_SAMPLE_LABEL), "$role: reference workspace refused (" . $ws['status'] . ')');
+            $summary[$role] = ['restricted' => true, 'reference_visible' => false];
+        } else {
         check($sample !== null && $sample['record_source'] === CHED_SAMPLE_RECORD_SOURCE, "$role ($scopeSetting) sees the reference in the version list");
         $ws = $c->api('outcome_mapping', 'workspace', ['curriculum_version_id' => $sampleId]);
         check($ws['status'] === 200 && ($ws['json']['sample']['label'] ?? '') === CHED_SAMPLE_LABEL, "$role reads the reference workspace with the label (" . $ws['status'] . ')');
@@ -108,6 +115,7 @@ try {
         $bcpPlacementIds = array_column($db->query("SELECT p.id FROM curriculum_version_subjects p JOIN curriculum_versions v ON v.id=p.curriculum_version_id WHERE v.record_source IS NULL")->fetch_all(MYSQLI_NUM), 0);
         check(array_intersect(array_map('strval', $ids), array_map('strval', $bcpPlacementIds)) === [], "$role: no BCP placement appears in the reference workspace");
         $summary[$role] = ['restricted' => $restricted, 'reference_visible' => true];
+        }
 
         // BCP draft visibility is unchanged: restricted readers still cannot read it, unrestricted readers can.
         $bcp = $c->api('outcome_mapping', 'workspace', ['curriculum_version_id' => $bcpId]);
@@ -153,7 +161,7 @@ try {
             $held = $has($role, $permission);
             check($w['status'] >= 400 && $w['status'] < 500, "$role $endpoint/$action refused (" . $w['status'] . ')');
             if (!$held) check($w['status'] === 403, "$role lacks $permission: $endpoint/$action is an RBAC refusal (" . $w['status'] . ')');
-            else check(in_array($w['status'], [409, 422], true), "$role holds $permission: $endpoint/$action is refused by the protection (" . $w['status'] . ' ' . substr($w['body'], 0, 120) . ')');
+            else check(in_array($w['status'], $restricted ? [403, 409, 422] : [409, 422], true), "$role holds $permission: $endpoint/$action is refused by the protection (" . $w['status'] . ' ' . substr($w['body'], 0, 120) . ')');
         }
         check($fingerprint() === $before, "$role: no reference row and no version changed after every write attempt");
         $c->close();

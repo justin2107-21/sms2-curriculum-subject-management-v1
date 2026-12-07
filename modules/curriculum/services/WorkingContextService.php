@@ -76,9 +76,16 @@ class WorkingContextService
                 }
             }
         }
+        // A restricted reader (Acad Faculty) whose address names a program / curriculum / version with nothing in their scope gets the
+        // empty state ("No approved curriculum yet."), never another version.
+        $restricted = !($this->can)($userId, 'curriculum.view_unapproved');
+        $explicit = $linked !== null || $this->optionalId($input['curriculum_id'] ?? null) !== null || $this->optionalId($input['program_id'] ?? null) !== null;
+        if ($restricted && !$context && $explicit) return $this->noVisibleVersion($stored, $input);
         if (!$context && !empty($stored['version_id'])) {
             $context = $this->chain((int)$stored['version_id'], (int)($stored['curriculum_id'] ?? 0), (int)($stored['program_id'] ?? 0));
             $rule = $context ? 'saved' : null;
+            // The same for a saved selection that is no longer (or never was) in scope.
+            if ($restricted && !$context) return $this->noVisibleVersion($stored, $stored);
         }
         if (!$context && ($edited = $this->lastEditedVersion($userId)) !== null) {
             $context = $this->chain($edited);
@@ -88,7 +95,58 @@ class WorkingContextService
             $context = $this->chain($newest);
             $rule = $context ? 'newest_active' : null;
         }
+        // Acad Faculty: an archived (approved) version stays readable, but no automatic rule lands on it while a current one is in scope.
+        // Only a link that names the version itself opens it.
+        // An address that names a curriculum stays in it (a curriculum whose only approved versions are archived opens one of them).
+        if ($restricted && $context && !($rule === 'url' && $linked !== null)) {
+            $context = $this->preferCurrent($context, !($rule === 'url' && $this->optionalId($input['curriculum_id'] ?? null) !== null));
+        }
         return ['rule' => $rule, 'context' => $context, 'recent' => $this->recentContexts($stored)];
+    }
+
+    /** For a restricted reader: an archived version is swapped for the newest current version in scope, same curriculum first, then (when allowed) same program. */
+    private function preferCurrent(array $context, bool $wholeProgram): array
+    {
+        if (($context['version']['status'] ?? '') !== 'archived') return $context;
+        $scope = CurriculumReadScope::sqlIncludingSample('v', (int)$this->scopeUser);
+        $levels = ['v.curriculum_id = ?' => (int)$context['curriculum']['id']] + ($wholeProgram ? ['c.academic_program_id = ?' => (int)$context['program']['id']] : []);
+        foreach ($levels as $where => $id) {
+            $stmt = RepositoryQuery::execute($this->db,
+                "SELECT v.id FROM curriculum_versions v JOIN curricula c ON c.id = v.curriculum_id
+                 WHERE $where AND v.status <> 'archived' AND v.record_source IS NULL" . ($scope !== '' ? " AND $scope" : '') . "
+                 ORDER BY (v.status = 'active') DESC, v.updated_at DESC, v.id DESC LIMIT 1", 'i', [$id]);
+            $row = $stmt->get_result()->fetch_row();
+            $stmt->close();
+            if ($row && ($current = $this->chain((int)$row[0]))) return $current;
+        }
+        return $context;
+    }
+
+    /** Empty state for a restricted reader: no version, and the program / curriculum that were asked for when they exist. */
+    private function noVisibleVersion(array $stored, array $asked): array
+    {
+        $partial = null;
+        $program = $this->optionalId($asked['program_id'] ?? null);
+        $curriculum = $this->optionalId($asked['curriculum_id'] ?? null);
+        if ($program === null && $curriculum === null && ($version = $this->optionalId($asked['version_id'] ?? null)) !== null) {
+            $stmt = RepositoryQuery::execute($this->db, 'SELECT c.academic_program_id, c.id FROM curriculum_versions v JOIN curricula c ON c.id = v.curriculum_id WHERE v.id = ?', 'i', [$version]);
+            [$program, $curriculum] = array_map(static fn($v) => $v === null ? null : (int)$v, $stmt->get_result()->fetch_row() ?: [null, null]);
+            $stmt->close();
+        }
+        if ($program !== null || $curriculum !== null) {
+            $stmt = RepositoryQuery::execute($this->db,
+                'SELECT p.id AS program_id, p.program_code, p.program_name, c.id AS curriculum_id, c.curriculum_code, c.curriculum_name
+                 FROM academic_programs p LEFT JOIN curricula c ON c.academic_program_id = p.id AND c.id = ?
+                 WHERE p.id = COALESCE(?, (SELECT academic_program_id FROM curricula WHERE id = ?)) LIMIT 1', 'iii', [(int)$curriculum, $program, (int)$curriculum]);
+            $row = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if ($row) {
+                $partial = ['program' => ['id' => (string)$row['program_id'], 'code' => (string)$row['program_code'], 'name' => (string)$row['program_name']],
+                    'curriculum' => $row['curriculum_id'] === null ? null : ['id' => (string)$row['curriculum_id'], 'code' => (string)$row['curriculum_code'], 'name' => (string)$row['curriculum_name']],
+                    'version' => null];
+            }
+        }
+        return ['rule' => 'no_visible_version', 'context' => null, 'partial' => $partial, 'recent' => $this->recentContexts($stored)];
     }
 
     /** Saves this user's context, or clears it with clear=1 (Recent is kept). */

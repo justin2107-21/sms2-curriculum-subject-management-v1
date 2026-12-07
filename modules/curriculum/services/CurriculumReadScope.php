@@ -3,7 +3,8 @@
 /**
  * Which versions a user may read and export, enforced on the server.
  *
- * Holders of curriculum.view_unapproved read every version. Everyone else (Acad Faculty) gets the scope below.
+ * Holders of curriculum.view_unapproved read every version. Everyone else (Acad Faculty) gets the scope below, which never
+ * includes the CHED reference sample (record_source set).
  * THE ONE SETTING: change FACULTY_READ_SCOPE to 'approved' once approvals exist (or set env CSMS_FACULTY_READ_SCOPE).
  */
 final class CurriculumReadScope
@@ -34,15 +35,18 @@ final class CurriculumReadScope
         return $scope === '' ? $bcp : "($bcp AND $scope)";
     }
 
-    /** Read scope only: used solely by the version selector, Subject Mapping and the subject modal's "Used in" (marked Reference), where the labelled sample must stay visible. */
+    /**
+     * Read scope only: used by the version selector, Subject Mapping and the subject modal's "Used in" (marked Reference), where the
+     * labelled sample stays visible to roles that read every version. A restricted reader (Acad Faculty) never sees the CHED sample,
+     * whatever FACULTY_READ_SCOPE says: only BCP versions in scope.
+     */
     public static function sqlIncludingSample(string $alias, ?int $userId = null): string
     {
         $userId ??= function_exists('current_user_id') ? current_user_id() : null;
         if (!self::restricted($userId)) return '';
         $approved = "$alias.review_status = 'approved'";
-        // The labelled CHED sample is a read-only reference: anyone who may read curricula may read it (no new permission).
-        $sample = "$alias.record_source IS NOT NULL";
-        return self::setting() === 'approved' ? "($approved OR $sample)" : "($approved OR $alias.status = 'active' OR $sample)";
+        $bcp = "$alias.record_source IS NULL";
+        return self::setting() === 'approved' ? "($bcp AND $approved)" : "($bcp AND ($approved OR $alias.status = 'active'))";
     }
 
     public static function allows(array $version, ?int $userId): bool
@@ -52,7 +56,8 @@ final class CurriculumReadScope
 
     public static function inRestrictedScope(array $version): bool
     {
-        if (($version['record_source'] ?? null) !== null) return true;
+        // The CHED sample (reference-only) is never in a restricted reader's scope.
+        if (($version['record_source'] ?? null) !== null) return false;
         if (($version['review_status'] ?? '') === 'approved') return true;
         return self::setting() === 'active_or_approved' && ($version['status'] ?? '') === 'active';
     }

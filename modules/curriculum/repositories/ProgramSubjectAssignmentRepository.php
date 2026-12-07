@@ -213,15 +213,17 @@ class ProgramSubjectAssignmentRepository
     public function programVersions(int $programId): array
     {
         $scope = CurriculumReadScope::sql('v');
-        $stmt = $this->db->prepare("SELECT v.id version_id, c.curriculum_code, v.version_label, COUNT(DISTINCT a.subject_id) total
+        // Acad Faculty: archived (approved) versions stay listed, after the current ones and flagged so the page labels them Archived.
+        $restricted = CurriculumReadScope::restricted(function_exists('current_user_id') ? current_user_id() : null);
+        $stmt = $this->db->prepare("SELECT v.id version_id, c.curriculum_code, v.version_label, v.status, COUNT(DISTINCT a.subject_id) total
                 FROM curriculum_versions v JOIN curricula c ON c.id=v.curriculum_id
                 LEFT JOIN curriculum_version_subjects cvs ON cvs.curriculum_version_id=v.id
                 LEFT JOIN program_subject_assignments a ON a.subject_id=cvs.subject_id AND a.academic_program_id=c.academic_program_id AND a.status='active'
                 WHERE c.academic_program_id=?" . ($scope !== '' ? " AND $scope" : '') . '
-                GROUP BY v.id, c.curriculum_code, v.version_label ORDER BY c.curriculum_code, v.id DESC');
+                GROUP BY v.id, c.curriculum_code, v.version_label, v.status ORDER BY ' . ($restricted ? "(v.status = 'archived'), " : '') . 'c.curriculum_code, v.id DESC');
         $stmt->bind_param('i', $programId); $stmt->execute();
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
-        foreach ($rows as &$row) { $row['version_id'] = (int)$row['version_id']; $row['total'] = (int)$row['total']; }
+        foreach ($rows as &$row) { $row['version_id'] = (int)$row['version_id']; $row['total'] = (int)$row['total']; $row['archived'] = $restricted && $row['status'] === 'archived'; unset($row['status']); }
         return $rows;
     }
     public function programPlacements(int $programId, array $subjectIds): array

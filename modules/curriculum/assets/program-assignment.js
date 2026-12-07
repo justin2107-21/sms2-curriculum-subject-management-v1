@@ -63,7 +63,7 @@
     function renderUsedOptions(versions, counts) {
         const select = $('usedFilter'), current = select.value;
         const option = (value, label) => { const o = new Option(label, value); o.dataset.label = label; return o; };
-        select.replaceChildren(option('', 'Used in: All'), ...versions.map(v => option(String(v.version_id), `${v.curriculum_code} · ${v.version_label}`)), option('unplaced', 'Not in a curriculum yet'));
+        select.replaceChildren(option('', 'Used in: All'), ...versions.map(v => option(String(v.version_id), `${v.curriculum_code} · ${v.version_label}${v.archived ? ' · Archived' : ''}`)), option('unplaced', 'Not in a curriculum yet'));
         select.value = current;
         optionCounts(select, { all: counts.all, unplaced: counts.unplaced, ...Object.fromEntries(versions.map(v => [v.version_id, v.total])) });
     }

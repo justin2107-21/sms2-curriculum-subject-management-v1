@@ -7,6 +7,8 @@
 //  - A page can report a version's live status and the chip follows.
 //  - A very long name gets no horizontal-scroll style: the panel CSS wraps and hides horizontal overflow, and the panel is
 //    slid back inside the window instead of overflowing it.
+//  - CTX_READ_SCOPE=restricted node tests/context-bar-picker.cjs: the bar as Acad Faculty sees it; archived versions are listed
+//    after the current ones with the grey Archived chip (the only status shown in a Faculty list).
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
@@ -50,6 +52,7 @@ class El {
 }
 const text = el => typeof el === 'string' ? el : [el.textContent || ''].concat((el.children || []).map(text)).join(' ');
 
+const RESTRICTED_RUN = process.env.CTX_READ_SCOPE === 'restricted';
 const docHandlers = {};
 const document = {
     readyState: 'complete',
@@ -57,7 +60,9 @@ const document = {
     addEventListener: (name, fn) => { (docHandlers[name] = docHandlers[name] || []).push(fn); },
     dispatchEvent: event => { (docHandlers[event.type] || []).forEach(fn => fn(event)); return true; },
     createElement: tag => new El(tag),
-    getElementById: id => byId.get(id) || null
+    getElementById: id => byId.get(id) || null,
+    // CTX_READ_SCOPE=restricted runs the bar as Acad Faculty sees it (shared/topbar.php: data-read-scope="restricted").
+    currentScript: RESTRICTED_RUN ? { dataset: { readScope: 'restricted' } } : null
 };
 class CustomEvent { constructor(type, init) { this.type = type; this.detail = init && init.detail; } }
 
@@ -143,8 +148,18 @@ const select = (index, item) => { chosen[index] = item; document.dispatchEvent(n
         await tick(); await tick();
         const options = part(fields[2], '.csms-ctx-options').children.filter(c => c.attributes.role === 'option');
         assert.equal(options.length, versions.length);
+        // Acad Faculty only: archived versions (still readable) come after every current one and carry the grey Archived chip.
+        const archivedIds = versions.filter(v => vm.runInContext('window.CSMSWorkingContext.parts', context)(2, v).status === 'archived').map(v => v.version_label);
+        if (RESTRICTED_RUN) {
+            const isArchived = o => archivedIds.some(label => text(o).includes(label + ' ') || text(o).trim().startsWith(label));
+            const flags = options.map(o => o.children.some(c => c.classes && c.classes.has('csms-chip--archived')));
+            assert.ok(archivedIds.length > 0 && flags.filter(Boolean).length === archivedIds.length, 'every archived version carries the Archived chip');
+            assert.ok(flags.indexOf(true) > flags.lastIndexOf(false), 'archived versions are listed after the current ones');
+            options.forEach((o, i) => assert.equal(flags[i], isArchived(o), 'chip only on archived rows: ' + text(o).slice(0, 40)));
+        }
         options.forEach(o => {
             const shown = text(o).replace('(Reference)', '');
+            if (RESTRICTED_RUN && o.children.some(c => c.classes && c.classes.has('csms-chip--archived'))) return;
             assert.ok(!STATUS_WORDS.test(shown) && !shown.includes(' · '), 'version row has no status: ' + text(o).slice(0, 60));
             assert.deepEqual(o.style, {}, 'no inline style on a version row');
         });

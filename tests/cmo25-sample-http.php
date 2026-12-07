@@ -62,9 +62,10 @@ try {
 
     // RBAC unchanged: guests are refused, the restricted viewer cannot read the sample or draft BCP versions.
     check($guest->api('outcome_mapping', 'workspace', ['curriculum_version_id' => $sampleId])['status'] === 401, 'Guest refused');
-    // The labelled, read-only reference is readable by anyone who can read curricula; BCP drafts stay hidden from restricted readers.
+    // A restricted reader (Acad Faculty: no curriculum.view_unapproved) never sees the CHED reference, whatever the read-scope setting;
+    // BCP drafts stay hidden from restricted readers too. Roles that read every version keep reading the labelled reference (below).
     $vr = $viewer->api('outcome_mapping', 'workspace', ['curriculum_version_id' => $sampleId]);
-    check($vr['status'] === 200 && ($vr['json']['sample']['label'] ?? '') === CHED_SAMPLE_LABEL && ($vr['json']['context']['editable'] ?? true) === false, 'Restricted viewer reads the labelled, read-only reference');
+    check($vr['status'] === 403 && !str_contains($vr['body'], CHED_SAMPLE_LABEL), 'Restricted viewer cannot read the reference (' . $vr['status'] . ')');
     check($viewer->api('outcome_mapping', 'workspace', ['curriculum_version_id' => $bcpVersionId])['status'] === 403, 'Restricted viewer cannot read the draft BCP version either');
     check($viewer->api('outcome_mapping', 'add', ['curriculum_version_id' => $sampleId, 'placement_id' => 1, 'outcome_id' => 1, 'rationale' => 'x'], 'POST')['status'] === 403, 'Viewer cannot add mappings');
 
