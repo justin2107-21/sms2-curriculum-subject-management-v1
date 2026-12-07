@@ -19,7 +19,7 @@
     };
     const flag = key => root.dataset[key] === '1';
     const can = {
-        submit: flag('canSubmit'), decide: flag('canDecide'), attach: flag('canAttach'), editPlan: flag('canEditPlan'), pickSubject: flag('canPickSubject'), createCurriculum: flag('canCreateCurriculum'), createVersion: flag('canCreateVersion'), prerequisites: flag('canViewPrerequisites'),
+        submit: flag('canSubmit'), decide: flag('canDecide'), attach: flag('canAttach'), editPlan: flag('canEditPlan'), pickSubject: flag('canPickSubject'), assignSubjects: flag('canAssignSubjects'), createCurriculum: flag('canCreateCurriculum'), createVersion: flag('canCreateVersion'), prerequisites: flag('canViewPrerequisites'),
         exportVersion: flag('canExport'), exportDraft: flag('canExportDraft'), exportOfficial: flag('canExportOfficial'), history: flag('canHistory')
     };
     const me = Number(root.dataset.userId) || 0;
@@ -707,12 +707,37 @@
         target.focus();
     }
 
+    // The picker lists only the subjects assigned to this version's program (the server decides; it also refuses any other subject).
+    // Subjects already in this version are listed but disabled, with where they are. Each search is fresh, so a subject assigned in
+    // Academic Strand/Course Assignment (opened in another tab) is listed on the next search without reloading the Builder.
+    const termShort = (year, semester) => {
+        const y = String(year || ''), s = String(semester || ''), yn = y.match(/\d+/), sn = s.match(/\d+/);
+        return ((yn ? (/grade/i.test(y) ? 'G' : 'Y') + yn[0] : y) + ' ' + (/summer/i.test(s) ? 'Summer' : sn ? 'S' + sn[0] : s)).trim();
+    };
+    const unitsText = units => units === null || units === undefined || units === '' ? '' : Number(units) + (Number(units) === 1 ? ' unit' : ' units');
+    function showNotListed(show) {
+        const note = $('builderAddNotListed');
+        if (!note) return;
+        note.hidden = !(show && can.assignSubjects);
+        if (note.hidden) return;
+        const code = String(state.ws.program_code || 'this program');
+        note.innerHTML = 'Not listed? <a href="program_centric_assignment.php?program=' + encodeURIComponent(state.ws.academic_program_id) + '" target="_blank" rel="noopener">Assign it to ' + esc(code) + ' first.</a>';
+    }
     const addSubject = dialogs.add ? ui.createAutocomplete({
         input: $('builderAddSubject'), valueInput: $('builderAddSubjectId'), list: $('builderAddOptions'), status: $('builderAddHint'),
-        helpText: 'Subjects already in this version are not listed.', selectedText: 'Subject selected.', noResultsText: 'No available subject matches.',
-        search: async query => (await ui.fetchJson(api.assignments, { action: 'placement_subject_options', curriculum_version_id: state.ws.id, academic_program_id: state.ws.academic_program_id, curriculum_id: state.ws.curriculum_id, page: 1, per_page: 50, search: query, status: '' })).subjects,
+        helpText: 'Only subjects assigned to this program are listed.', selectedText: 'Subject selected.', noResultsText: 'No assigned subject matches.',
+        maxSuggestions: 8,
+        search: async query => {
+            const subjects = (await ui.fetchJson(api.assignments, { action: 'placement_subject_options', curriculum_version_id: state.ws.id, academic_program_id: state.ws.academic_program_id, curriculum_id: state.ws.curriculum_id, page: 1, per_page: 50, search: query, status: '' })).subjects || [];
+            showNotListed(!subjects.length);
+            return subjects;
+        },
         getId: subject => subject.id,
-        format: subject => ({ label: subject.subject_code + ' — ' + subject.subject_title, code: subject.subject_code, title: subject.subject_title })
+        format: subject => {
+            const placed = Boolean(subject.placed_year_level || subject.placed_semester);
+            return { label: subject.subject_code + ' — ' + subject.subject_title, code: subject.subject_code, title: subject.subject_title, disabled: placed,
+                meta: placed ? 'Already in ' + termShort(subject.placed_year_level, subject.placed_semester) : unitsText(subject.units) };
+        }
     }) : null;
     function fillSelect(select, values, label, chosen) {
         select.innerHTML = '<option value="">' + esc(label) + '</option>' + values.map(value => '<option value="' + esc(value) + '"' + (value === chosen ? ' selected' : '') + '>' + esc(value) + '</option>').join('');
@@ -720,7 +745,7 @@
     function openAdd(year, semester) {
         const form = $('builderAddForm');
         form.reset(); ui.clearFormError(form);
-        addSubject.clear();
+        addSubject.clear(); showNotListed(false);
         form.elements.curriculum_version_id.value = state.ws.id;
         form.elements.academic_program_id.value = state.ws.academic_program_id;
         form.elements.curriculum_id.value = state.ws.curriculum_id;

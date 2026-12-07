@@ -76,21 +76,41 @@ try {
     $place = fn(FoundationHttpClient $c, int $subject, string $sem = '1st Semester') => $c->api('assignment', 'map_subject', ['academic_program_id' => 1, 'curriculum_id' => 1,
         'curriculum_version_id' => 1, 'subject_id' => $subject, 'year_level' => '1st Year', 'semester' => $sem, 'is_required' => '1'], 'POST');
 
-    // 1. Builder add: an unassigned subject is assigned, audit-logged as auto-assigned.
+    // 1. Builder add needs the subject assigned to the version's program: an unassigned subject is refused (422), nothing written.
+    //    (Before this rule, placing auto-assigned it; assignPlaced stays and is now a no-op for new placements.)
     ok($assigned(1) === 0, 'S1 starts unassigned');
     $r = $place($mgr, 1);
-    ok($r['status'] === 201 && $assigned(1) === 1 && $autoAudits(1) === 1, 'Placing S1 assigns it to BSIT (' . $r['status'] . ')');
-    ok(str_contains((string)$one("SELECT description FROM audit_logs WHERE action='PROGRAM_SUBJECT_ASSIGN' AND JSON_EXTRACT(metadata_json,'$.subject_id')=1"), 'BSIT-C / DRAFT1'), 'audit names the curriculum / version');
+    ok($r['status'] === 422 && ($r['json']['message'] ?? '') === 'This subject is not assigned to BSIT. Assign it first in Academic Strand/Course Assignment.'
+        && $assigned(1) === 0 && (int)$one('SELECT COUNT(*) FROM curriculum_version_subjects WHERE curriculum_version_id=1 AND subject_id=1') === 0, 'Placing unassigned S1: 422 (' . $r['status'] . ')');
+    // Picker: only BSIT-assigned active BCP subjects; a BSCRIM-only subject, an unassigned one and a CMO25- copy are not listed.
+    $db->query("INSERT INTO academic_programs(id,program_code,program_name,program_type,status) VALUES(9,'BSCRIM','BS Criminology','Bachelor''s Degree','active')");
+    $db->query("INSERT INTO subjects(id,subject_code,subject_title,units,status) VALUES(6,'CR101','Crim Only',3,'active'),(7,'CMO25-X1','Reference Copy',3,'active')");
+    $db->query("INSERT INTO program_subject_assignments(academic_program_id,subject_id,status,created_by) VALUES(9,6,'active',1),(1,7,'active',1)");
+    $options = fn(string $q = '') => $mgr->api('assignment', 'placement_subject_options', ['curriculum_version_id' => 1, 'academic_program_id' => 1, 'curriculum_id' => 1, 'page' => 1, 'per_page' => 50, 'search' => $q, 'status' => '']);
+    $r = $options(); $codes = array_column($r['json']['subjects'] ?? [], 'subject_code');
+    ok($r['status'] === 200 && $codes === ['AA102'] && ($r['json']['program']['program_code'] ?? '') === 'BSIT', 'Picker lists only assigned BCP subjects: ' . implode(',', $codes));
+    // Assign S1 in Academic Strand/Course Assignment; the next picker search lists it, and placing it works.
+    $r = $mgr->api('program_assignment', 'assign', ['view' => 'program', 'context_id' => 1, 'record_ids' => '[1]'], 'POST');
+    ok($r['status'] === 201 && $assigned(1) === 1, 'S1 assigned in Academic Strand/Course Assignment (' . $r['status'] . ')');
+    ok(array_column($options('aa101')['json']['subjects'] ?? [], 'subject_code') === ['AA101'], 'Assigned S1 is listed on the next search');
+    $r = $place($mgr, 1);
+    ok($r['status'] === 201 && $rows(1) === 1 && $assigned(1) === 1, 'Placing assigned S1 works (' . $r['status'] . ')');
+    $placedOpt = array_values(array_filter($options('aa101')['json']['subjects'] ?? [], fn($s) => $s['subject_code'] === 'AA101'))[0] ?? [];
+    ok(($placedOpt['placed_year_level'] ?? '') === '1st Year' && ($placedOpt['placed_semester'] ?? '') === '1st Semester', 'Already-placed subject is listed with its position');
+    $r = $place($mgr, 1, '2nd Semester');
+    ok($r['status'] === 409 && $rows(1) === 1, 'Duplicate placement in the same version still refused (' . $r['status'] . ')');
     // 2. Already assigned: no duplicate row, no error, no new audit.
     $r = $place($mgr, 2);
     ok($r['status'] === 201 && $rows(2) === 1 && $assigned(2) === 1 && $autoAudits(2) === 0, 'Placing an assigned subject creates no duplicate');
-    // Inactive subjects are never assigned automatically (as in "Assign placed subjects").
+    // Inactive, unassigned subjects are refused like any unassigned subject.
     $r = $place($mgr, 3);
-    ok($assigned(3) === 0, 'Inactive subject placed, not assigned (' . $r['status'] . ')');
+    ok($r['status'] === 422 && $assigned(3) === 0, 'Inactive unassigned subject: 422 (' . $r['status'] . ')');
+    $r = $place($mgr, 6);
+    ok($r['status'] === 422 && str_contains($r['body'], 'not assigned to BSIT'), 'BSCRIM-only subject in a BSIT version: 422 (' . $r['status'] . ')');
     // 3. Move within the version changes nothing; unassign is blocked while placed; removing the placement does not unassign.
     $pid = (int)$one('SELECT id FROM curriculum_version_subjects WHERE curriculum_version_id=1 AND subject_id=1');
     $r = $mgr->api('assignment', 'update_mapping', ['id' => $pid, 'year_level' => '1st Year', 'semester' => '2nd Semester', 'is_required' => '1'], 'POST');
-    ok($r['status'] === 200 && $rows(1) === 1 && $assigned(1) === 1 && $autoAudits(1) === 1, 'Moving a placement changes no assignment');
+    ok($r['status'] === 200 && $rows(1) === 1 && $assigned(1) === 1 && $autoAudits(1) === 0, 'Moving a placement changes no assignment (no auto-assign)');
     $aid = (int)$one('SELECT id FROM program_subject_assignments WHERE academic_program_id=1 AND subject_id=1');
     $r = $mgr->api('program_assignment', 'remove', ['id' => $aid], 'POST');
     ok($r['status'] === 409 && str_contains($r['body'], 'This subject is placed in a curriculum of this program. Remove it from the curriculum first.') && $assigned(1) === 1, 'Unassign still blocked while placed (' . $r['status'] . ')');

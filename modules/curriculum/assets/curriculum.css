@@ -760,6 +760,8 @@ body.curriculum-modal-open { overflow: hidden; }
   line-height: 1.3;
   margin-top: 3px;
 }
+.record-autocomplete-option.is-disabled { cursor: not-allowed; opacity: .6; }
+.record-autocomplete-option.is-disabled:hover, .record-autocomplete-option.is-disabled.active { background: transparent; }
 .record-autocomplete-state {
   color: #64748b;
   font-size: var(--csms-text-xs, .75rem);

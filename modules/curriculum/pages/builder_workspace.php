@@ -56,6 +56,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
         data-can-create-curriculum="<?= $can('curriculum.create') ? '1' : '0' ?>"
         data-can-create-version="<?= $can('curriculum.version.create') ? '1' : '0' ?>"
         data-can-pick-subject="<?= $can('subject.view') ? '1' : '0' ?>"
+        data-can-assign-subjects="<?= $can('program_assignment.manage') ? '1' : '0' ?>"
         data-can-view-prerequisites="<?= $can('prerequisite.view') ? '1' : '0' ?>"
         data-can-export="<?= $can('curriculum_export.view') ? '1' : '0' ?>"
         data-can-export-draft="<?= $can('curriculum_export.draft') ? '1' : '0' ?>"
@@ -206,7 +207,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
           <input type="hidden" name="subject_id" id="builderAddSubjectId"/>
           <button type="button" class="record-autocomplete-clear" data-autocomplete-clear aria-label="Clear subject" hidden><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
           <div class="record-autocomplete-options" id="builderAddOptions" role="listbox" aria-label="Subject suggestions" hidden></div>
-        </div><small id="builderAddHint"></small></div>
+        </div><small id="builderAddHint"></small><small class="builder-add-not-listed" id="builderAddNotListed" hidden></small></div>
         <label class="form-field"><span>Year / Grade level <strong>*</strong></span><select name="year_level" id="builderAddYear" required></select></label>
         <label class="form-field"><span>Semester <strong>*</strong></span><select name="semester" id="builderAddSemester" required></select></label>
         <label class="form-field"><span>Placement <strong>*</strong></span><select name="is_required" required><option value="1">Required</option><option value="0">Optional</option></select></label>

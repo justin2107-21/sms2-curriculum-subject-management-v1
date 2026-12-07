@@ -216,3 +216,4 @@
 .builder-attach-locked { font-size: 13px; color: var(--csms-text-secondary, #374151); }
 .builder-attach-locked[hidden] { display: none; }
 #builderRefFilter { margin: 0; }
+.builder-add-not-listed { display: block; margin-top: 6px; }

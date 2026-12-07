@@ -13,7 +13,7 @@ function checkHttp(bool $ok,string $label):void{global $checks;if(!$ok)throw new
 function status(array $r,int $expected,string $label):array{checkHttp($r['status']===$expected,$label.' expected '.$expected.' received '.$r['status'].' '.$r['body']);checkHttp(!preg_match('/Fatal error|Warning:|Stack trace|mysqli_sql_exception/',$r['body']),$label.' safe response');return $r['json']??[];}
 try{
  $db->query("CREATE DATABASE `$name`");$created=true;
- foreach(['users','roles','permissions','user_roles','role_permissions','audit_logs','academic_programs','curricula','curriculum_versions','subjects','curriculum_version_subjects','curriculum_subject_requirements','curriculum_elective_group_subjects','grade_weighting_schemes','curriculum_version_subject_snapshots','curriculum_outcome_catalog','curriculum_version_subject_outcomes','curriculum_version_outcome_coverage','curriculum_version_course_learning_outcomes','curriculum_version_clo_outcome_alignments','curriculum_version_clo_assessment_plans'] as $table)$db->query("CREATE TABLE `$name`.`$table` LIKE `$source`.`$table`");
+ foreach(['users','roles','permissions','user_roles','role_permissions','audit_logs','academic_programs','curricula','curriculum_versions','subjects','curriculum_version_subjects','program_subject_assignments','curriculum_subject_requirements','curriculum_elective_group_subjects','grade_weighting_schemes','curriculum_version_subject_snapshots','curriculum_outcome_catalog','curriculum_version_subject_outcomes','curriculum_version_outcome_coverage','curriculum_version_course_learning_outcomes','curriculum_version_clo_outcome_alignments','curriculum_version_clo_assessment_plans'] as $table)$db->query("CREATE TABLE `$name`.`$table` LIKE `$source`.`$table`");
  $db->select_db($name);
  foreach(['roles','permissions','role_permissions'] as $table)$db->query("INSERT INTO `$table` SELECT * FROM `$source`.`$table`");
  $password=bin2hex(random_bytes(24));$hash=password_hash($password,PASSWORD_DEFAULT);
@@ -25,7 +25,7 @@ try{
  $db->query("INSERT INTO academic_programs(id,program_code,program_name) VALUES(1,'T','Test')");
  $db->query("INSERT INTO curricula(id,curriculum_code,curriculum_name,academic_program_id) VALUES(1,'T','Test',1)");
  $db->query("INSERT INTO curriculum_versions(id,curriculum_id,version_label) VALUES(1,1,'V')");
- foreach(range(1,4)as $id){$db->query("INSERT INTO subjects(id,subject_code,subject_title) VALUES($id,'T$id','Test $id')");$db->query("INSERT INTO curriculum_version_subjects(curriculum_version_id,subject_id,year_level,semester) VALUES(1,$id,'".($id===2?'3rd Year':'1st Year')."','1st Semester')");}
+ foreach(range(1,4)as $id){$db->query("INSERT INTO subjects(id,subject_code,subject_title) VALUES($id,'T$id','Test $id')");$db->query("INSERT INTO program_subject_assignments(academic_program_id,subject_id,status) VALUES(1,$id,'active')");$db->query("INSERT INTO curriculum_version_subjects(curriculum_version_id,subject_id,year_level,semester) VALUES(1,$id,'".($id===2?'3rd Year':'1st Year')."','1st Semester')");}
  $socket=stream_socket_server('tcp://127.0.0.1:0',$errno,$errstr);$address=stream_socket_get_name($socket,false);fclose($socket);
  $env=$envBefore;$env['DB_NAME']=$name;$env['APP_ENV']='development';$env['SMS_SESSION_COOKIE_SECURE']='0';
  $server=proc_open([PHP_BINARY,'-d','session.save_path='.$sessionDir,'-d','error_log='.$log,'-S',$address,'-t',dirname(__DIR__)],[0=>['pipe','r'],1=>['file',$log,'a'],2=>['file',$log,'a']],$pipes,dirname(__DIR__),$env,['bypass_shell'=>true,'create_new_console'=>false]);
@@ -99,6 +99,7 @@ checkHttp(!str_contains($mappingPage['body'],'academic-notice') && !str_contains
  $db->query("INSERT INTO curricula(id,curriculum_code,curriculum_name,academic_program_id) VALUES(2,'DEMO','Synthetic demo',1),(3,'OTHER','Other curriculum',2)");
  $db->query("INSERT INTO curriculum_versions(id,curriculum_id,version_label,status) VALUES(2,1,'OLD','archived'),(3,2,'PREORAL','draft'),(4,3,'OTHER','active')");
  $db->query("INSERT INTO subjects(id,subject_code,subject_title,status) VALUES(5,'BPM101','Synthetic trace subject','active'),(6,'UNUSED','Synthetic unplaced','active'),(7,'OUTSIDE','Synthetic other scope','active'),(8,'INACTIVE','Synthetic inactive','inactive')");
+ $db->query("INSERT INTO program_subject_assignments(academic_program_id,subject_id,status) VALUES(1,5,'active'),(1,6,'active'),(1,8,'active')"); // the Builder picker lists only the program's assigned, active subjects
  foreach([1,2,3,4] as $v)$db->query("INSERT INTO curriculum_version_subjects(curriculum_version_id,subject_id,year_level,semester) VALUES($v,5,'3rd Year','2nd Semester')");
  $db->query("INSERT INTO curriculum_version_subjects(curriculum_version_id,subject_id,year_level,semester) VALUES(4,7,'1st Year','1st Semester'),(3,8,'1st Year','1st Semester')");
  $auditBefore=(int)$db->query('SELECT COUNT(*) FROM audit_logs')->fetch_row()[0];
@@ -128,7 +129,8 @@ checkHttp(!str_contains($mappingPage['body'],'academic-notice') && !str_contains
  $active=status($admin->api('subject','list',$scope+['search'=>'INACTIVE','status'=>'active']),200,'Existing active visibility filter');
  checkHttp($active['subjects']===[],'Active filter is enforced by repository');
  $available=status($admin->api('assignment','placement_subject_options',$scope),200,'Available placement subjects');
- checkHttp(!in_array(5,array_column($available['subjects'],'id')) && in_array(6,array_column($available['subjects'],'id')),'Selector excludes placed but includes unplaced existing subjects');
+ $byId=array_column($available['subjects'],null,'id');
+ checkHttp(isset($byId[5],$byId[6]) && $byId[5]['placed_year_level']==='3rd Year' && $byId[6]['placed_year_level']===null && !isset($byId[7]) && !isset($byId[8]),'Selector: assigned subjects only (placed ones flagged with their position), no unassigned or inactive');
  checkHttp((int)$db->query('SELECT COUNT(*) FROM audit_logs')->fetch_row()[0]===$auditBefore,'Trace and selector reads are not audited');
  status($admin->api('assignment','placement_subject_options',array_replace($scope,['academic_program_id'=>2])),422,'Invalid placement selector context');
  status($viewer->api('assignment','placement_subject_options',$scope),403,'Available subjects RBAC');

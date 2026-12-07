@@ -299,6 +299,7 @@
         }
 
         function select(item, notify) {
+            if (format(item).disabled) return;
             const id = String(options.getId ? options.getId(item) : item.id ?? '');
             if (!id) return;
             requestSequence += 1;
@@ -374,6 +375,7 @@
                 button.setAttribute('role', 'option');
                 button.setAttribute('aria-selected', 'false');
                 button.dataset.optionIndex = String(index);
+                if (display.disabled) { button.setAttribute('aria-disabled', 'true'); button.classList.add('is-disabled'); }
                 if (display.code) {
                     const code = document.createElement('span');
                     code.className = 'record-autocomplete-code';

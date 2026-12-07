@@ -59,10 +59,25 @@ class CurriculumVersionSubjectService
     {
         $version = DomainValidator::positiveId($input['curriculum_version_id'] ?? null, 'Curriculum version');
         $this->validatePlacementContext($version, $input);
+        // Only the subjects assigned to the version's program (active BCP subjects, no reference copies). Subjects already in this
+        // version are returned with their year / semester so the picker can show them disabled.
         $query = DomainValidator::listQuery($input, ['active', 'inactive']);
-        $query['_exclude_placement_version'] = $version;
-        $result = $this->subjects->paginate($query);
-        return ['subjects' => $result['records'], 'pagination' => $result['pagination']];
+        $programId = (int)$input['academic_program_id'];
+        $repository = new ProgramSubjectAssignmentRepository($this->db);
+        $rows = $repository->placementOptions($programId, $version, (string)($query['search'] ?? ''), max(1, min(100, (int)$query['per_page'])));
+        return ['subjects' => $rows, 'program' => ['id' => $programId, 'program_code' => (string)($repository->record('program', $programId)['program_code'] ?? '')]];
+    }
+
+    /** Server rule: a new placement needs the subject assigned to the version's program (Academic Strand/Course Assignment). */
+    private function assertAssignedToProgram(int $versionId, int $subjectId): void
+    {
+        $repository = new ProgramSubjectAssignmentRepository($this->db);
+        $context = $repository->placementContext($versionId, $subjectId);
+        if (!$context) throw new DomainNotFoundException('Curriculum version not found.');
+        if (!$repository->isAssigned((int)$context['academic_program_id'], $subjectId)) {
+            $code = (string)($repository->record('program', (int)$context['academic_program_id'])['program_code'] ?? 'this program');
+            throw new DomainValidationException('This subject is not assigned to ' . $code . '. Assign it first in Academic Strand/Course Assignment.');
+        }
     }
 
     private function validatePlacementContext(int $versionId, array $input): void
@@ -98,6 +113,7 @@ class CurriculumVersionSubjectService
             )) {
                 throw new DomainConflictException('This subject is already placed in this curriculum version. Use Edit Placement to change its placement.');
             }
+            $this->assertAssignedToProgram($data['curriculum_version_id'], $data['subject_id']);
             $validation = $this->placementSequence($data, true);
             if (!$validation['valid']) throw new AcademicSequenceException($validation);
             $id = $this->assignments->create($data, $createdBy);

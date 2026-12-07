@@ -136,6 +136,23 @@ class ProgramSubjectAssignmentRepository
         $stmt->bind_param('ii', $subjectId, $versionId); $stmt->execute(); $row = $stmt->get_result()->fetch_assoc() ?: null; $stmt->close();
         return $row;
     }
+    /**
+     * Builder "Add subject" choices: the program's active assignments of active BCP subjects (no reference copies: record_source set
+     * or CMO25- codes), searched by code or title. placed_year_level / placed_semester are set when the subject is already in $versionId.
+     */
+    public function placementOptions(int $programId, int $versionId, string $search, int $limit): array
+    {
+        $pattern = '%' . str_replace(['=', '%', '_'], ['==', '=%', '=_'], mb_strtolower($search, 'UTF-8')) . '%';
+        $stmt = $this->db->prepare("SELECT s.id, s.subject_code, s.subject_title, s.units, s.status, p.year_level placed_year_level, p.semester placed_semester
+            FROM program_subject_assignments a JOIN subjects s ON s.id = a.subject_id
+            LEFT JOIN curriculum_version_subjects p ON p.subject_id = s.id AND p.curriculum_version_id = ?
+            WHERE a.academic_program_id = ? AND a.status = 'active' AND s.status = 'active' AND s.record_source IS NULL AND s.subject_code NOT LIKE 'CMO25-%'
+              AND (? = '' OR LOWER(s.subject_code) LIKE ? ESCAPE '=' OR LOWER(s.subject_title) LIKE ? ESCAPE '=')
+            ORDER BY s.subject_code, s.id LIMIT ?");
+        $stmt->bind_param('iisssi', $versionId, $programId, $search, $pattern, $pattern, $limit); $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
+        return $rows;
+    }
     public function lockProgram(int $programId): void
     {
         $stmt = $this->db->prepare('SELECT id FROM academic_programs WHERE id=? FOR UPDATE'); $stmt->bind_param('i', $programId); $stmt->execute(); $stmt->get_result()->fetch_row(); $stmt->close();
