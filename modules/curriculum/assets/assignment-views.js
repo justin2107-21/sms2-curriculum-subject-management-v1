@@ -83,6 +83,8 @@
         window.addEventListener('popstate', render);
         window.addEventListener('pagehide', remember);
         window.addEventListener('scroll', ui.debounce(remember, 150), { passive: true });
+        // Program list: New subject, assigned to the programs / strands chosen in the form (at least one).
+        $('newSubjectMainButton')?.addEventListener('click', () => subjects?.openCreate(null));
         $('backToList')?.addEventListener('click', event => {
             if (event.button || event.ctrlKey || event.metaKey || event.shiftKey) return;
             event.preventDefault(); back();

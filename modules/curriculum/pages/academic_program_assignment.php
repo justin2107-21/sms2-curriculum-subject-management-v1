@@ -55,6 +55,7 @@ if (!in_array($self, ['program_centric_assignment.php', 'subject_centric_assignm
 <div class="csms-filter-row" role="search">
 <label class="csms-search"><span class="sr-only">Search programs, strands or subjects</span><input type="search" id="subjectFind" maxlength="100" placeholder="Search program or subject" autocomplete="off" aria-controls="cardGroups"/></label>
 <select class="csms-select" id="cardLevel" aria-label="Show"><?php foreach (($canBrowse ? ['all' => 'All programs', 'college' => 'College', 'shs' => 'Senior High School'] : []) + ['unassigned' => 'Unassigned subjects'] as $value => $label): ?><option value="<?= $value ?>" data-label="<?= $label ?>"><?= $label ?></option><?php endforeach; ?></select>
+<?php if ($canCreate && $canManageAssignments): ?><button type="button" class="primary-action-button assignment-toolbar-end" id="newSubjectMainButton"><i class="fa-solid fa-plus" aria-hidden="true"></i> New subject</button><?php endif; ?>
 </div>
 <p class="assignment-found" id="cardFound" role="status" hidden><span id="cardFoundText"></span> <button type="button" class="csms-link" id="cardFoundUnassigned" hidden></button></p>
 <div id="programList">

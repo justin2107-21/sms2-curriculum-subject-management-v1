@@ -36,6 +36,10 @@
         return '<span class="subject-assigned-chips">' + items.slice(0, max).map(i => i.html).join('')
             + (rest.length ? '<span class="csms-chip csms-chip--type" title="' + esc(rest.map(i => i.text).join(', ')) + '">+' + rest.length + '</span>' : '') + '</span>';
     };
+    // 'shs' for a Senior High School strand, else 'college' (ProgramSubjectAssignmentRepository::programLevel). College programs and
+    // SHS strands are never mixed for one subject; the server refuses it too.
+    const levelOf = type => { const t = String(type || '').trim().toLowerCase(); return t.includes('senior high') || t === 'shs' || t.includes('strand') ? 'shs' : 'college'; };
+    const LEVEL_HINT = "College programs and SHS strands can't be mixed.";
     const referenceChip = record => record?.record_source ? ' <span class="csms-chip csms-chip--reference" title="Copied from the CHED sample for reference.">Reference</span>' : '';
 
     function create(options) {
@@ -45,7 +49,9 @@
         const dialogEl = $('subjectDialog'), form = $('subjectForm');
         if (!dialogEl || !form) return null;
         const dialog = ui.createModal(dialogEl);
-        const state = { dialog: null, programs: [], fixed: [], picker: null, program: null };
+        // assignMode: 'none' (New subject inside a program: assigned to that program only), 'required' (New subject on the program list:
+        // at least one), 'optional' (Edit subject).
+        const state = { dialog: null, programs: [], fixed: [], picker: null, program: null, assignMode: 'optional' };
         const pageName = options.page || 'program_centric_assignment.php';
         const errorBox = '<div class="form-error" role="alert" hidden></div>';
 
@@ -189,10 +195,11 @@
             box.innerHTML = state.fixed.map(p => programChip(p, true)).join('') + state.programs.map(p => programChip(p, false)).join('')
                 || '<span class="subtle-text">Not assigned to any program or strand.</span>';
         }
-        const assignHtml = () => !canAssign ? '' : field('Assign to program / strand (optional)',
+        const assignHtml = () => !canAssign || state.assignMode === 'none' ? '' : field(state.assignMode === 'required' ? 'Assign to programs / strands' : 'Assign to program / strand (optional)',
             '<span class="subject-program-chips" id="subjectProgramChips" aria-live="polite"></span>' +
             '<span class="record-autocomplete"><input type="search" id="subjectProgramSearch" autocomplete="off" placeholder="Search program or strand code or name"/><input type="hidden" id="subjectProgramId"/>' +
-            '<button type="button" class="record-autocomplete-clear" data-autocomplete-clear aria-label="Clear" hidden><i class="fa-solid fa-xmark" aria-hidden="true"></i></button><span class="record-autocomplete-options" id="subjectProgramOptions" role="listbox" hidden></span></span>', 'is-full subject-assign-field');
+            '<button type="button" class="record-autocomplete-clear" data-autocomplete-clear aria-label="Clear" hidden><i class="fa-solid fa-xmark" aria-hidden="true"></i></button><span class="record-autocomplete-options" id="subjectProgramOptions" role="listbox" hidden></span></span>' +
+            '<small class="subject-level-hint">' + esc(LEVEL_HINT) + '</small>', 'is-full subject-assign-field');
         function formFields(subject) {
             return '<div class="subject-form-grid">' +
                 field('Code', input('subject_code', subject?.subject_code, 'maxlength="60" required autocomplete="off"')) +
@@ -208,11 +215,14 @@
             if (!canAssign || !$('subjectProgramSearch')) return;
             renderProgramChips();
             const taken = id => state.fixed.concat(state.programs).some(p => Number(p.id) === Number(id));
+            // After the first chip only the same level is offered; removing every removable chip frees it again (fixed chips keep it).
+            const chosenLevel = () => (state.fixed.concat(state.programs).find(p => p.level) || {}).level || '';
             state.picker = ui.createAutocomplete({ input: $('subjectProgramSearch'), valueInput: $('subjectProgramId'), list: $('subjectProgramOptions'), minimumLength: 0, maxSuggestions: 6, showSuggestionsOnFocus: true,
                 // available=1: active programs and strands only.
-                search: async q => (await ui.fetchJson(assignApi, { action: 'search', type: 'program', search: q, available: '1' })).records.filter(r => !taken(r.id)),
+                search: async q => (await ui.fetchJson(assignApi, { action: 'search', type: 'program', search: q, available: '1' })).records
+                    .filter(r => !taken(r.id) && (!chosenLevel() || (r.level || levelOf(r.program_type)) === chosenLevel())),
                 getId: r => r.id, format: r => ({ label: r.program_code + ' — ' + r.program_name, code: r.program_code, title: r.program_name }),
-                onSelect: r => { if (!taken(r.id)) state.programs.push({ id: Number(r.id), program_code: r.program_code, program_name: r.program_name }); renderProgramChips(); state.picker.clear(false); $('subjectProgramSearch').focus(); },
+                onSelect: r => { if (!taken(r.id)) state.programs.push({ id: Number(r.id), program_code: r.program_code, program_name: r.program_name, level: r.level || levelOf(r.program_type) }); renderProgramChips(); state.picker.clear(false); $('subjectProgramSearch').focus(); },
                 onClear: () => {}, errorText: 'Programs could not be loaded.' });
             $('subjectProgramChips').addEventListener('click', event => {
                 const b = event.target.closest('[data-remove-program]'); if (!b) return;
@@ -223,8 +233,9 @@
         function openCreate(program) {
             if (!canCreate) return;
             state.fixed = program ? [program] : []; state.programs = [];
+            state.assignMode = program ? 'none' : 'required';
             state.dialog = { kind: 'create', submit: () => submitForm('create', {}) };
-            setDialog('New subject', program ? 'Created and assigned to ' + program.program_code : '', errorBox + formFields(null), [{ html: 'Cancel', click: closeDialog }, { html: program ? 'Create and assign' : 'Create subject', cls: 'primary-action-button', submit: true }]);
+            setDialog('New subject', program ? 'Created and assigned to ' + program.program_code : 'Created and assigned to the selected programs', errorBox + formFields(null), [{ html: 'Cancel', click: closeDialog }, { html: 'Create and assign', cls: 'primary-action-button', submit: true }]);
             dialog.open();
             initProgramPicker();
             form.elements.subject_code.focus();
@@ -233,9 +244,9 @@
             try {
                 const subject = known || await fetchSubject(id);
                 if (subject.editable === false) { ui.showToast(subject.reason_text || 'This subject cannot be edited.', 'warning'); return openDetails(id, state.program); }
-                state.programs = []; state.fixed = [];
+                state.programs = []; state.fixed = []; state.assignMode = 'optional';
                 if (canAssign) {
-                    try { state.fixed = ((await ui.fetchJson(assignApi, { action: 'usage', subject_id: id })).usage.assigned || []).map(a => ({ id: Number(a.academic_program_id), program_code: a.program_code, program_name: a.program_name })); }
+                    try { state.fixed = ((await ui.fetchJson(assignApi, { action: 'usage', subject_id: id })).usage.assigned || []).map(a => ({ id: Number(a.academic_program_id), program_code: a.program_code, program_name: a.program_name, level: levelOf(a.program_type) })); }
                     catch (error) { /* the chips start empty; the server still skips pairs already assigned */ }
                 }
                 state.dialog = { kind: 'edit', subject, submit: () => submitForm('update', { id: subject.id }) };
@@ -253,6 +264,10 @@
             Object.entries(extra || {}).forEach(([k, v]) => data.set(k, v));
             // New ones and, on create from a program, that program. Pairs already assigned are skipped by the server.
             const programIds = (action === 'create' ? state.fixed : []).concat(state.programs).map(p => Number(p.id));
+            if (action === 'create' && state.assignMode === 'required') {
+                if (!programIds.length) { ui.showFormError(form, 'Choose at least one program or strand.'); $('subjectProgramSearch')?.focus(); return; }
+                data.set('require_programs', '1');   // the server refuses an empty list too
+            }
             if (canAssign && programIds.length) data.set('program_ids', JSON.stringify(programIds));
             const submit = $('subjectDialogFooter').querySelector('[type="submit"]');
             if (submit) submit.disabled = true;

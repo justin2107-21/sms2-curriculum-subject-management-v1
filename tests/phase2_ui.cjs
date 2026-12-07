@@ -53,7 +53,7 @@ const ui = {
     for (const field of ['subjectLectureUnits', 'assignSubjectToCurriculum', 'createSubjectOnlyButton', 'createAndAssignSubjectButton', 'subjectAssignmentSequence']) {
         assert.ok(!subjectsPhp.includes(field), 'Subject UI must not expose ' + field);
     }
-    assert.ok(subjectJs.includes("'Create subject'") && subjectJs.includes("'Save subject'"));
+    assert.ok(subjectJs.includes("'Create and assign'") && subjectJs.includes("'Save subject'"));
     assert.equal((builderJs.match(/curriculumDetailModal\?\.open\(\)/g) || []).length, 1,
         'Curriculum Details should have one explicit open call');
     assert.equal((builderJs.match(/assignmentModal\.open\(\)/g) || []).length, 1,

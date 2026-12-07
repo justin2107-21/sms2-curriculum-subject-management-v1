@@ -99,6 +99,9 @@ class ProgramSubjectAssignmentService
             $resolved[] = $record;
         }
         if ($view === 'subject') self::assertAssignable('subject', $context);
+        // Level rule, checked for every subject before anything is written (all or nothing).
+        if ($view === 'program') foreach ($resolved as $record) $this->assertSameLevel((int)$record['id'], [$context]);
+        else $this->assertSameLevel($subjectId, $resolved);
         // Idempotent: a pair that is already assigned is skipped (no error, no write, no audit entry).
         $this->db->begin_transaction();
         $count = 0;
@@ -114,6 +117,24 @@ class ProgramSubjectAssignmentService
             throw $error;
         }
         return ['count' => $count, 'requested' => count($resolved), 'context' => $context];
+    }
+    /**
+     * Level rule: one subject is either for college programs or for Senior High School strands, never both. Refuses (422) when the
+     * subject's active assignments plus $programs would mix the two. Existing data is never changed; a subject that is already mixed
+     * cannot receive another assignment until someone decides.
+     */
+    public function assertSameLevel(int $subjectId, array $programs): void
+    {
+        $existing = $this->repository->assignedLevels($subjectId);
+        $levels = array_keys($existing);
+        foreach ($programs as $program) $levels[] = ProgramSubjectAssignmentRepository::programLevel($program['program_type'] ?? null);
+        $levels = array_values(array_unique($levels));
+        if (count($levels) < 2) return;
+        // The subject's level: what it is already assigned to, else the first program chosen.
+        $own = $existing ? array_key_first($existing) : ProgramSubjectAssignmentRepository::programLevel($programs[0]['program_type'] ?? null);
+        throw new DomainValidationException($own === 'shs'
+            ? "This subject is for Senior High School. It can't be assigned to a college program."
+            : "This subject is for College. It can't be assigned to a strand.");
     }
     /** Active, BCP (not a reference-only CHED copy) and not archived: the only records that may be newly assigned. */
     private static function assertAssignable(string $type, array $record): void
@@ -142,11 +163,17 @@ class ProgramSubjectAssignmentService
         if (!$subject) throw new DomainNotFoundException('Subject not found.');
         if ($programIds) self::assertAssignable('subject', $subject);
         $count = 0;
+        $programs = [];
         foreach (array_values(array_unique(array_map('intval', $programIds))) as $programId) {
             if ($programId < 1) throw new DomainValidationException('Invalid selected program.');
             $program = $this->repository->record('program', $programId);
             if (!$program) throw new DomainNotFoundException('A selected program or strand no longer exists.');
             if (($program['status'] ?? '') !== 'active') throw new DomainValidationException('Inactive or archived programs cannot receive new assignments.');
+            $programs[] = $program;
+        }
+        $this->assertSameLevel($subjectId, $programs);
+        foreach ($programs as $program) {
+            $programId = (int)$program['id'];
             if ($this->assignPair($programId, $subjectId, $actorId, 'Subject associated with academic program (subject form).', ['source' => 'subject_form'])) $count++;
         }
         return $count;

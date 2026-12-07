@@ -45,3 +45,7 @@
 .assignment-card .state-cell{text-align:center}
 .assignment-card .csms-code-cell .csms-chip--reference{margin-left:6px}
 .subject-assigned-section .subject-assigned-chips{margin-bottom:4px}
+/* Program list toolbar: New subject sits at the right end of the search / filter row. */
+.csms-filter-row .assignment-toolbar-end { margin-left: auto; flex: none; }
+/* New subject / Edit: the level rule hint under "Assign to programs / strands". */
+.subject-level-hint { color: var(--csms-text-muted, #4b5563); display: block; font-size: .8125rem; margin-top: 4px; }

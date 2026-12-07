@@ -80,6 +80,8 @@ try {
                 foreach ($programIds as $pid) if (!is_scalar($pid) || !ctype_digit((string)$pid) || (int)$pid < 1) throw new DomainValidationException('Select valid programs or strands.');
                 if ($programIds) require_permission('program_assignment.manage', true);
             }
+            // New subject from the program list: created only together with its programs / strands (at least one).
+            if ($action === 'create' && ($_POST['require_programs'] ?? '') === '1' && !$programIds) throw new DomainValidationException('Choose at least one program or strand.');
             $assignments = new ProgramSubjectAssignmentService($conn);
             $assigned = 0;
             $within = $programIds ? static function (int $id) use ($assignments, $programIds, &$assigned): void { $assigned = $assignments->assignSubjectWithin($id, $programIds, curriculum_actor_id()); } : null;

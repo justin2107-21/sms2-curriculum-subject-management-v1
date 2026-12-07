@@ -119,7 +119,7 @@
     $('newSubjectButton')?.addEventListener('click', () => {
         const blocked = blockReason();
         if (blocked) { ui.showToast(blocked, 'error'); return; }
-        subjectForm?.openCreate({ id: programId, program_code: state.program.program_code, program_name: state.program.program_name });
+        subjectForm?.openCreate({ id: programId, program_code: state.program.program_code, program_name: state.program.program_name, level: state.program.level });
     });
     const openRow = tr => { tr.focus({ preventScroll: true }); subjectForm?.openDetails(Number(tr.dataset.row), { id: programId, program_code: state.program.program_code }); };
     $('programSubjectRows').addEventListener('click', e => {

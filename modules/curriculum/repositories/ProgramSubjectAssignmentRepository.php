@@ -13,9 +13,15 @@ class ProgramSubjectAssignmentRepository
         $pattern = '%' . str_replace(['=', '%', '_'], ['==', '=%', '=_'], mb_strtolower($q, 'UTF-8')) . '%';
         $availability = '';
         if ($contextId > 0) {
+            // Level rule: college programs and SHS strands are never mixed for one subject. Assign existing subject (inside a program)
+            // lists only subjects that are unassigned or used at that program's level; Assign to program lists programs of the subject's level.
             $availability = $type === 'program'
-                ? " AND NOT EXISTS (SELECT 1 FROM program_subject_assignments x WHERE x.academic_program_id=academic_programs.id AND x.subject_id=? AND x.status='active')"
-                : " AND NOT EXISTS (SELECT 1 FROM program_subject_assignments x WHERE x.subject_id=subjects.id AND x.academic_program_id=? AND x.status='active')";
+                ? " AND NOT EXISTS (SELECT 1 FROM program_subject_assignments x WHERE x.academic_program_id=academic_programs.id AND x.subject_id=? AND x.status='active')
+                    AND NOT EXISTS (SELECT 1 FROM program_subject_assignments y JOIN academic_programs yp ON yp.id=y.academic_program_id
+                        WHERE y.subject_id=? AND y.status='active' AND " . self::shsSql('yp.program_type') . ' <> ' . self::shsSql('academic_programs.program_type') . ')'
+                : " AND NOT EXISTS (SELECT 1 FROM program_subject_assignments x WHERE x.subject_id=subjects.id AND x.academic_program_id=? AND x.status='active')
+                    AND NOT EXISTS (SELECT 1 FROM program_subject_assignments y JOIN academic_programs yp ON yp.id=y.academic_program_id
+                        WHERE y.subject_id=subjects.id AND y.status='active' AND " . self::shsSql('yp.program_type') . ' <> (SELECT ' . self::shsSql('cp.program_type') . ' FROM academic_programs cp WHERE cp.id=?))';
         }
         if ($type === 'program') {
             $sql = "SELECT id, program_code, program_name, program_type, status FROM academic_programs
@@ -31,10 +37,28 @@ class ProgramSubjectAssignmentRepository
                       WHEN LOWER(subject_title) LIKE CONCAT(LOWER(?),'%') THEN 2 ELSE 3 END, subject_code, id LIMIT 30";
         }
         $stmt = $this->db->prepare($sql);
-        if ($contextId > 0) $stmt->bind_param('sssisss', $q, $pattern, $pattern, $contextId, $q, $q, $q);
+        if ($contextId > 0) $stmt->bind_param('sssiisss', $q, $pattern, $pattern, $contextId, $contextId, $q, $q, $q);
         else $stmt->bind_param('ssssss', $q, $pattern, $pattern, $q, $q, $q);
         $stmt->execute(); $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
+        if ($type === 'program') foreach ($rows as &$row) $row['level'] = self::programLevel($row['program_type'] ?? null);
         return $rows;
+    }
+
+    /** SQL twin of programLevel(): 1 for a Senior High School strand, 0 for a college program. $column is a constant column name. */
+    public static function shsSql(string $column): string
+    {
+        return "(LOWER($column) LIKE '%senior high%' OR LOWER(TRIM($column)) = 'shs' OR LOWER($column) LIKE '%strand%')";
+    }
+
+    /** The levels ('college' / 'shs') of the programs a subject is actively assigned to, with one program code per level. */
+    public function assignedLevels(int $subjectId): array
+    {
+        $stmt = $this->db->prepare("SELECT p.program_type, p.program_code FROM program_subject_assignments a JOIN academic_programs p ON p.id = a.academic_program_id
+            WHERE a.subject_id = ? AND a.status = 'active' ORDER BY p.program_code");
+        $stmt->bind_param('i', $subjectId); $stmt->execute(); $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
+        $levels = [];
+        foreach ($rows as $row) $levels[self::programLevel($row['program_type'])] ??= $row['program_code'];
+        return $levels;
     }
 
     /** 'shs' for a Senior High School strand, else 'college'; the same rule as the program cards (SubjectRepository::programCards). */
@@ -376,7 +400,7 @@ class ProgramSubjectAssignmentRepository
     /** Where one subject is used: every program it is assigned to, and every curriculum term it is placed in (in read scope). */
     public function usage(int $subjectId): array
     {
-        $stmt = $this->db->prepare("SELECT a.id assignment_id, p.id academic_program_id, p.program_code, p.program_name, p.status program_status FROM program_subject_assignments a JOIN academic_programs p ON p.id=a.academic_program_id WHERE a.subject_id=? AND a.status='active' ORDER BY p.program_code");
+        $stmt = $this->db->prepare("SELECT a.id assignment_id, p.id academic_program_id, p.program_code, p.program_name, p.status program_status, p.program_type FROM program_subject_assignments a JOIN academic_programs p ON p.id=a.academic_program_id WHERE a.subject_id=? AND a.status='active' ORDER BY p.program_code");
         $stmt->bind_param('i', $subjectId); $stmt->execute(); $assigned = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
         $scope = CurriculumReadScope::sql('v');
         $sql = 'SELECT p.id academic_program_id, p.program_code, c.id curriculum_id, c.curriculum_code, v.id version_id, v.version_label, v.status version_status, cvs.year_level, cvs.semester
