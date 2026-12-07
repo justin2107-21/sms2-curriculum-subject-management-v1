@@ -1,20 +1,20 @@
 'use strict';
 // Subjects page (Subject Master) program / strand cards: the ONE status chip from the per-bucket version counts the server
 // sends (version_statuses; each visible version is in exactly one bucket). Runs the real cardChip() and STATUS_CHIPS from
-// modules/curriculum/assets/subject-master.js in a sandbox. No browser, no server, no database.
+// modules/curriculum/assets/subject-catalog.js in a sandbox. No browser, no server, no database.
 //   node tests/subject-card-chip.cjs
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '..', 'modules', 'curriculum', 'assets', 'subject-master.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '..', 'modules', 'curriculum', 'assets', 'subject-catalog.js'), 'utf8');
 const pick = (start, end) => {
     const from = source.indexOf(start), to = source.indexOf(end, from);
-    assert.ok(from !== -1 && to !== -1, 'subject-master.js contains ' + start);
+    assert.ok(from !== -1 && to !== -1, 'subject-catalog.js contains ' + start);
     return source.slice(from, to);
 };
-const code = pick('const STATUS_CHIPS = ', 'const plural = ') + pick('const CARD_CHIP_ORDER = ', 'function statusBreakdown');
+const code = pick('const STATUS_CHIPS = ', 'const CARD_CHIP_ORDER = ') + pick('const CARD_CHIP_ORDER = ', 'const statusBreakdown');
 const cardChip = vm.runInNewContext(code + '; cardChip;', {});
 const label = statuses => { const chip = cardChip(statuses); return chip ? chip[0] + ' ' + chip[1] : null; };
 

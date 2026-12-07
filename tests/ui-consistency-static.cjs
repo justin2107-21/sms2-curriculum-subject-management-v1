@@ -60,9 +60,9 @@ assert.ok(/class="csms-tabs"/.test(electives) && /class="csms-filter-row"/.test(
         'modules/curriculum/pages/prerequisite_configuration.php': "['prerequisite.manage'], true",
         'modules/curriculum/pages/electives_manager.php': "['elective.manage'], true",
         'modules/curriculum/pages/grade_weighting_setup.php': "['grade_weighting.manage'], true",
-        'modules/curriculum/pages/academic_program_assignment.php': "['program_assignment.manage']",
-        'modules/curriculum/pages/subjects.php': "['subject.create', 'subject.update']",
-        'modules/curriculum/pages/curriculum_builder.php': "['program.create', 'program.update']",
+        // Subjects is merged in (subjects.php only redirects): one chip for subject and assignment edits.
+        'modules/curriculum/pages/academic_program_assignment.php': "['program_assignment.manage', 'subject.create', 'subject.update']",
+        'modules/curriculum/pages/curriculum_builder.php': "['program.create', 'program.update', 'curriculum.create']",
         'modules/curriculum/pages/subject_equivalency.php': "['equivalency.manage']",
         'modules/curriculum/pages/compliance_validator.php': "['compliance.run', 'compliance.manage']",
         'admin/users.php': "['user.manage']",
@@ -127,18 +127,18 @@ assert.match(components, /.csms-menu {/);assert.match(components, /.csms-chip--t
   assert.ok(!/Subject Trace|mappingTabTrace|mappingPanelTrace/.test(mapping + read('modules/curriculum/assets/subject-mapping-final.js')), 'no Subject Trace in the page or its script');
   assert.ok(!/Record Mapping|data-outcome-add/.test(read('modules/curriculum/assets/outcomes-presentation.js')), 'no Record Mapping form in the outcome dialog'); }
 // Placement edit (Builder), Subjects column and Archive style.
-{ const bw = read('modules/curriculum/assets/builder-workspace.js'), bp = read('modules/curriculum/pages/builder_workspace.php'), sm = read('modules/curriculum/assets/subject-master.js');
+{ const bw = read('modules/curriculum/assets/builder-workspace.js'), bp = read('modules/curriculum/pages/builder_workspace.php'), sm = read('modules/curriculum/assets/subject-form.js'); // the Subjects dialog, now shared by Academic Strand/Course Assignment
   assert.ok(bw.includes('aria-label="Edit placement" title="Edit placement"><i class="fa-solid fa-pen"') && bw.includes('data-edit='), 'Builder row has an Edit (pencil) button labelled "Edit placement"');
   assert.ok(!/builderMoveMenu|data-move|fa-chevron-down/.test(bw + bp), 'the move (down-arrow) menu is gone');
   assert.ok(/id="builderEditModal"/.test(bp) && /name="is_required" id="builderEditType"/.test(bp) && /id="builderEditYear"/.test(bp) && /id="builderEditSemester"/.test(bp) && /<option value="1">Required<\/option><option value="0">Optional<\/option>/.test(bp), 'the edit dialog has Type (Required / Optional), Year and Semester');
   assert.ok(/data-remove=/.test(bw), 'Remove stays');
-  assert.ok(/<th scope="col" class="csms-ctable__center">Type<\/th>/.test(sm) && !/Type in curriculum|<th>Semester<\/th>/.test(sm) && /renderVersionGroups\(rows, \{/.test(sm) && /ui\.typeChip\(r\.is_required\)/.test(sm), 'Subjects program view: Builder year blocks; columns Code, Title, Units, Type (shared chip), Status; no Semester column');
-  { const page = read('modules/curriculum/pages/subjects.php'), common = read('modules/curriculum/assets/curriculum-common.js'), oh = read('modules/curriculum/assets/offering-history.js');
-    assert.ok(/class="subject-plan csms-plan" id="programTableWrap"/.test(page) && page.indexOf('placement-groups.js') < page.indexOf('subject-master.js'), 'Subjects loads the shared year blocks');
+  assert.ok(/<th scope="col" class="csms-ctable__center">Type<\/th>/.test(sm) && /ui\.typeChip\(p\.is_required\)/.test(sm) && !/Also place in a curriculum version|name="year_level"|name="semester"/.test(sm), 'Subject dialog: Used in with the shared Required / Optional chip; no placement, year or semester fields');
+  { const page = read('modules/curriculum/pages/academic_program_assignment.php'), common = read('modules/curriculum/assets/curriculum-common.js'), oh = read('modules/curriculum/assets/offering-history.js');
+    assert.ok(page.indexOf('subject-form.js') < page.indexOf('program-assignment.js?') && page.indexOf('subject-form.js') < page.indexOf('subject-catalog.js'), 'The merged page loads the shared subject dialog before its view scripts');
     assert.ok(/function typeChip\(value\)/.test(common) && /csms-chip--optional/.test(common) && /ui\.typeChip\(value\)/.test(oh) && /^\.csms-chip--optional \{/m.test(read('css/csms-components.css')), 'one shared Required / Optional chip (CurriculumUI.typeChip) on Subjects and Offering History');
     assert.ok(/class="curriculum-modal mapping-details-modal csms-usage-dialog" id="subjectDialog"/.test(page) && /id="subjectDialogKicker">Subject</.test(page), 'Subject dialog: the shared usage dialog with the SUBJECT eyebrow');
     assert.ok(!/\['Code', esc\(subject\.subject_code\)\]|\['Title', esc\(subject\.subject_title\)\]/.test(sm) && /'Locked: used in '/.test(sm) && /id="subjectUsedTitle">Used in</.test(sm) && /ui\.versionStatusChip\(p\)/.test(sm) && /subject-builder-link/.test(sm) && !/<a class="csms-link" href="curriculum_builder/.test(sm), 'Subject dialog body: lock note, Used in with chips, one derived status chip, icon Open in Builder; no Code / Title rows, no text links');
-    assert.ok(sm.indexOf('> Archive\', cls: \'button-danger\'') > 0 && sm.indexOf('> Archive\', cls: \'button-danger\'') < sm.indexOf('> Edit\', cls: \'button-muted\'') && /buttons\.push\(closeButton\);/.test(sm), 'Subject dialog footer: Archive, Edit, then Close last'); }
+    assert.ok(sm.indexOf('> Archive\', cls: \'button-danger\'') > 0 && sm.indexOf('> Archive\', cls: \'button-danger\'') < sm.indexOf('> Unassign\', cls: \'button-danger\'') && sm.indexOf('> Unassign\', cls: \'button-danger\'') < sm.indexOf('> Edit\', cls: \'button-muted\'') && /buttons\.push\(closeButton\);/.test(sm), 'Subject dialog footer: Archive (catalog) or Unassign (program), Edit, then Close last'); }
   assert.ok(/Archive', cls: 'button-danger'/.test(sm) && !/Archive', cls: 'button-muted'/.test(sm), 'the Subjects details Archive button uses the danger style'); }
 // Pre-requisite Configuration: no reference notice, aligned semester tables, the Prerequisite Details dialog, one tabs gap.
 { const page = read('modules/curriculum/pages/prerequisite_configuration.php'), js = read('modules/curriculum/assets/prerequisite-configuration.js'), css = read('modules/curriculum/assets/prerequisite-configuration.css');
@@ -159,8 +159,8 @@ assert.match(components, /.csms-menu {/);assert.match(components, /.csms-chip--t
   assert.ok(/<\?php if \(\$canManageRequirements\): \?>\s*<button class="button-muted" id="detailsEdit">Edit Rule<\/button>\s*<button class="button-danger" id="detailsRemove">Remove Rule<\/button><\?php endif; \?>\s*<button type="button" class="button-muted" data-modal-close>Close<\/button>\s*<\/div>$/.test(footer), 'footer right: the permission-gated edit actions, then Close');
   assert.ok(!/cimfSubjectReview|<button/.test(js.slice(js.indexOf('const dialogItem'), js.indexOf('function details('))) && js.includes("$('detailsChain')?.addEventListener('click',()=>{ dialogs.details.close(); menuAction('chain', state.target); });"), 'no button in the dialog body; View chain reuses the row menu handler');
   assert.ok(js.includes('<h3 class="csms-modal-heading pr-dialog-section__title">') && /body \.csms-modal-heading \{ font-family: inherit; font-size: 15px; font-weight: 600;[^}]*text-transform: none; color: var\(--csms-text, #1f2937\); \}/.test(read('css/csms-components.css')), 'section titles: the shared modal heading (sentence case, 15px semibold, near-black)');
-  { const map = read('modules/curriculum/pages/subject_mapping.php'), pa = read('modules/curriculum/assets/program-assignment.js');
-    assert.ok(map.includes('<h3 class="csms-modal-heading mapping-detail-section">Placement</h3>') && map.includes('<h3 class="csms-modal-heading mapping-detail-section">Prerequisite information') && pa.includes('<h3 class="csms-modal-heading mapping-detail-section"'), 'Placement details and Where used use the same modal heading');
+  { const map = read('modules/curriculum/pages/subject_mapping.php'), pa = read('modules/curriculum/assets/subject-form.js');
+    assert.ok(map.includes('<h3 class="csms-modal-heading mapping-detail-section">Placement</h3>') && map.includes('<h3 class="csms-modal-heading mapping-detail-section">Prerequisite information') && pa.includes('<h3 class="csms-modal-heading mapping-detail-section"'), 'Placement details and the subject dialog use the same modal heading');
     assert.ok(!/\.mapping-detail-section \{[^}]*font-/.test(read('modules/curriculum/assets/subject-mapping-final.css')), 'no second heading type for Placement details'); }
   const tokens = read('css/csms-tokens.css'), shared = read('css/csms-components.css'), mapCss = read('modules/curriculum/assets/subject-mapping-final.css');
   assert.ok(/--csms-tabs-gap: 16px;/.test(tokens) && shared.includes('.csms-tabs ~ .csms-panel[role="tabpanel"] { padding-top: var(--csms-tabs-gap, 16px); }'), 'one shared gap between tabs and the panel toolbar');

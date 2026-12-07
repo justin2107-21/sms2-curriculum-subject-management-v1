@@ -39,8 +39,20 @@ class SubjectService
         }
         $query['_include_placement_context'] = ($input['_include_placement_context'] ?? false) === true;
         $query['_include_usage'] = ($input['_include_usage'] ?? true) === true;
+        // Assignment filters (the Unassigned subjects list) (the caller has checked program_assignment.view).
+        if (($input['_assignment_filters'] ?? false) === true) {
+            $level = DomainValidator::optionalString($input, 'level', 'Level', 10);
+            if ($level !== null && !in_array($level, ['college', 'shs', 'unassigned'], true)) throw new DomainValidationException('Invalid level filter.');
+            $query['_level'] = $level;
+            $query['_assigned_program_id'] = DomainValidator::optionalPositiveId($input['assigned_program_id'] ?? null, 'Assigned program');
+        }
         $result = $this->subjects->paginate($query);
         return ['subjects' => $result['records'], 'pagination' => $result['pagination']];
+    }
+
+    public function levelCounts(): array
+    {
+        return $this->subjects->levelCounts();
     }
 
     /** Read-only details: the record, where it is placed (read scope applied) and whether the guard would allow an edit. */
@@ -94,9 +106,9 @@ class SubjectService
         $programs = array_map(static fn(array $p): array => [
             'id' => (int)$p['id'], 'program_code' => $p['program_code'], 'program_name' => $p['program_name'], 'level' => (int)$p['is_shs'] === 1 ? 'shs' : 'college',
             'subject_count' => (int)$p['subject_count'], 'curriculum_count' => (int)$p['curriculum_count'], 'version_count' => (int)$p['version_count'],
-            'version_statuses' => $p['version_statuses'],
+            'version_statuses' => $p['version_statuses'], 'assigned_count' => $p['assigned_count'], 'matches' => $p['matches'],
         ], $result['records']);
-        return ['programs' => $programs, 'pagination' => $result['pagination'], 'groups' => $result['groups'], 'unplaced_count' => $this->subjects->unplacedCount()];
+        return ['programs' => $programs, 'pagination' => $result['pagination'], 'groups' => $result['groups'], 'found' => $result['found'], 'unassigned_count' => $result['unassigned'], 'unplaced_count' => $this->subjects->unplacedCount()];
     }
 
     /** Placements of one version with the filters of the By program tab, plus whole-version totals (units of all placements and of required placements). */
@@ -130,7 +142,8 @@ class SubjectService
             'filter_values' => (new CurriculumVersionSubjectRepository($this->db))->mappingFilterValues($filters)];
     }
 
-    public function create(array $input, int $createdBy): array
+    /** $within($id), when given, runs inside the same transaction before commit (create and assign: all or nothing). */
+    public function create(array $input, int $createdBy, ?callable $within = null): array
     {
         $data = DomainValidator::subject($input);
         $this->db->begin_transaction();
@@ -146,6 +159,7 @@ class SubjectService
                 'Subject master record created.',
                 ['subject_code' => $data['subject_code'], 'status' => $data['status']]
             );
+            if ($within !== null) $within($id);
             $this->db->commit();
         } catch (Throwable $error) {
             $this->db->rollback();
@@ -154,7 +168,7 @@ class SubjectService
         return $this->get($id);
     }
 
-    public function update(int $id, array $input): array
+    public function update(int $id, array $input, ?callable $within = null): array
     {
         $data = DomainValidator::subject($input);
         $this->db->begin_transaction();
@@ -176,6 +190,7 @@ class SubjectService
                 'Subject master record updated.',
                 ['subject_code' => $data['subject_code'], 'status' => $data['status']]
             );
+            if ($within !== null) $within($id);
             $this->db->commit();
         } catch (Throwable $error) {
             $this->db->rollback();

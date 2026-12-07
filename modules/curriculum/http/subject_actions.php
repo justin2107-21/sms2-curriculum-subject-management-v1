@@ -3,7 +3,7 @@
 require_once __DIR__ . '/support.php';
 require_once __DIR__ . '/../services/SubjectService.php';
 require_once __DIR__ . '/../services/ArchiveCenterService.php';
-require_once __DIR__ . '/../services/CurriculumVersionSubjectService.php';
+require_once __DIR__ . '/../services/ProgramSubjectAssignmentService.php';
 require_once __DIR__ . '/../services/ElectivesWorkspaceService.php';
 require_once __DIR__ . '/../services/SubjectEquivalencyService.php';
 
@@ -23,7 +23,17 @@ try {
             $input = $_GET;
             $input['_include_placement_context'] = user_can(current_user_id(), 'curriculum.view') && !CurriculumReadScope::restricted(current_user_id());
             $input['_include_usage'] = user_can(current_user_id(), 'curriculum.view');
-            json_response(true, 'Subjects loaded.', $service->list($input));
+            $withAssignments = ($_GET['with_assignments'] ?? '') === '1';
+            if ($withAssignments) curriculum_require_read('program_assignment.view');
+            $input['_assignment_filters'] = $withAssignments;
+            $result = $service->list($input);
+            if ($withAssignments) {
+                $result['level_counts'] = $service->levelCounts();
+                $map = (new ProgramSubjectAssignmentService($conn))->assignedPrograms(array_column($result['subjects'], 'id'));
+                foreach ($result['subjects'] as &$row) $row['assigned_programs'] = $map[(int)$row['id']] ?? [];
+                unset($row);
+            }
+            json_response(true, 'Subjects loaded.', $result);
 
         case 'program_cards':
             curriculum_require_read('subject.view');
@@ -57,39 +67,29 @@ try {
             json_response(true, 'Subject loaded.', ['subject' => $service->detail($id, user_can(current_user_id(), 'curriculum.view'))]);
 
         case 'create':
-            curriculum_require_mutation('subject.create');
-            // Optional placement in the same request: only for a role that may browse programs and edit curricula, validated before anything is written.
-            $placement = null;
-            $placementInput = null;
-            if (trim((string)($_POST['curriculum_version_id'] ?? '')) !== '') {
-                foreach (['program.view', 'curriculum.view', 'curriculum.update'] as $needed) require_permission($needed, true);
-                $placementInput = [
-                    'curriculum_version_id' => DomainValidator::positiveId($_POST['curriculum_version_id'], 'Curriculum version'),
-                    'year_level' => DomainValidator::requiredString($_POST, 'year_level', 'Year / Grade level', 50),
-                    'semester' => DomainValidator::requiredString($_POST, 'semester', 'Semester', 50),
-                    'is_required' => in_array((string)($_POST['is_required'] ?? '1'), ['0', '1'], true) ? (string)($_POST['is_required'] ?? '1') : '1',
-                ];
-                if (!(new CurriculumVersionRepository($conn))->findById($placementInput['curriculum_version_id'])) throw new DomainNotFoundException('Curriculum version not found.');
-                if (!CurriculumVersionEditPolicy::isEditable((new CurriculumVersionEditPolicy($conn))->loadVersion($placementInput['curriculum_version_id']))) {
-                    throw new DomainConflictException('That curriculum version cannot be edited, so the subject was not created. Choose an editable version or create the subject without a placement.');
-                }
-            }
-            $subject = $service->create($_POST, curriculum_actor_id());
-            $placementError = null;
-            if ($placementInput !== null) {
-                try {
-                    $placement = (new CurriculumVersionSubjectService($conn))->assign($placementInput + ['subject_id' => (string)$subject['id']], curriculum_actor_id(), false);
-                } catch (Throwable $error) {
-                    $placementError = $error instanceof DomainValidationException || $error instanceof DomainConflictException || $error instanceof DomainNotFoundException ? $error->getMessage() : 'The placement could not be saved.';
-                }
-            }
-            json_response(true, $placementError === null ? 'Subject created.' : 'Subject created, but its placement was not saved.', ['subject' => $subject, 'placement' => $placement, 'placement_error' => $placementError], 201);
-
         case 'update':
-            curriculum_require_mutation('subject.update');
+            curriculum_require_mutation($action === 'create' ? 'subject.create' : 'subject.update');
+            // Placement is made only in the Curriculum Builder; the subject form never places.
+            if (trim((string)($_POST['curriculum_version_id'] ?? '')) !== '') throw new DomainValidationException('Place subjects in the Curriculum Builder.');
+            // Optional "Assign to program / strand": needs program_assignment.manage, checked before anything is written, and saved in the
+            // same transaction as the subject (all or nothing). Assigning a pair that is already assigned does nothing.
+            $programIds = [];
+            if (trim((string)($_POST['program_ids'] ?? '')) !== '') {
+                $programIds = json_decode((string)$_POST['program_ids'], true);
+                if (!is_array($programIds) || array_values($programIds) !== $programIds) throw new DomainValidationException('Select valid programs or strands.');
+                foreach ($programIds as $pid) if (!is_scalar($pid) || !ctype_digit((string)$pid) || (int)$pid < 1) throw new DomainValidationException('Select valid programs or strands.');
+                if ($programIds) require_permission('program_assignment.manage', true);
+            }
+            $assignments = new ProgramSubjectAssignmentService($conn);
+            $assigned = 0;
+            $within = $programIds ? static function (int $id) use ($assignments, $programIds, &$assigned): void { $assigned = $assignments->assignSubjectWithin($id, $programIds, curriculum_actor_id()); } : null;
+            if ($action === 'create') {
+                $subject = $service->create($_POST, curriculum_actor_id(), $within);
+                json_response(true, $assigned ? 'Subject created and assigned.' : 'Subject created.', ['subject' => $subject, 'assigned' => $assigned], 201);
+            }
             $id = DomainValidator::positiveId($_POST['id'] ?? null, 'Subject');
-            $subject = $service->update($id, $_POST);
-            json_response(true, 'Subject updated.', ['subject' => $subject]);
+            $subject = $service->update($id, $_POST, $within);
+            json_response(true, $assigned ? 'Subject saved and assigned.' : 'Subject updated.', ['subject' => $subject, 'assigned' => $assigned]);
 
         case 'archive':
             curriculum_require_mutation('subject.update');

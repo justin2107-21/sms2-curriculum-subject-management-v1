@@ -1,32 +1,7 @@
-/* Academic Strand/Course Assignment. Filter row, select, table card (csms-term / csms-ctable, as on Pre-requisite Configuration), chips, empty
-   state, tooltip and row menu come from css/csms-components.css; only the layout below is specific to this page. */
+/* Academic Strand/Course Assignment. The card, toolbar, tabs, table, pagination, chips and dialogs come from curriculum.css and css/csms-components.css; only the layout below is specific to this page. */
 .program-assignment-content{min-width:0}
 .program-assignment-content [hidden]{display:none!important}
 .assignment-page-actions{align-items:center;display:flex;flex-wrap:wrap;gap:10px;margin-left:auto;flex-shrink:0}
-/* Context bar row, with CIMF Review and "Assign placed subjects" at its right edge: the shared .csms-ctx-row (css/csms-components.css),
-   as on Curriculum Builder. The bar has no bottom margin there, so the buttons end level with the version values and with "Change",
-   and the 20px to the toolbar (.assignment-panel below) is measured from the bar. Only the group's own layout is set here. */
-.assignment-context-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
-/* The (i) belongs to its button: it follows it closely and never wraps away from it. */
-.assignment-reconcile{align-items:center;display:flex;gap:2px}
-.assignment-reconcile[hidden]{display:none}
-/* Toolbar and table sit on the page background: 20px under the context bar, 20px between toolbar and table. */
-.program-assignment-content .assignment-panel{margin-top:20px}
-.program-assignment-content #assignmentList{display:flex;flex-direction:column;gap:20px}
-
-/* Year blocks and semester cards: the shared .builder-year* / .builder-term* rules (css/csms-components.css), as on the Curriculum
-   Builder Plan tab; the cards' tables never scroll sideways there. Here only the columns: Code, Title (wraps), Units, Assignment. */
-.assignment-table{table-layout:fixed;width:100%}
-.assignment-table .assignment-col-code{width:7.5rem}
-.assignment-table .assignment-col-units{width:4rem}
-.assignment-table .assignment-col-state{width:8.5rem}
-.assignment-table td{overflow-wrap:anywhere;vertical-align:middle}
-/* "Not assigned" has its own column: same shape and left edge as "Assigned" (the shared warning chip is styled as an after-text marker). */
-.assignment-table .csms-chip--warning{margin-left:0;padding:2px 10px;vertical-align:baseline}
-.assignment-table .csms-chip{white-space:nowrap}
-/* The (i) about Assigned sits beside the filter, level with the controls. */
-#assignmentFilters .csms-info{align-self:center}
-
 /* Dialogs */
 .selected-assignment{border-top:1px solid #e2e8f0;margin-top:17px;padding-top:13px}
 .selected-assignment h3{font-size:.88rem;margin:0 0 8px}
@@ -37,21 +12,36 @@
 .program-assignment-content .modal-context{margin-top:4px}
 .program-assignment-content .curriculum-modal .form-field{display:block}
 
-/* "Where used" dialog: the shared .csms-usage-dialog (css/csms-components.css) with Subject Mapping's Placement details header
-   (.mapping-details-modal). Only this dialog's column widths are set here. */
-#detailsModal .usage-table--assigned th:first-child{width:11rem}
-#detailsModal .usage-table--placed th:nth-child(1){width:18%}
-#detailsModal .usage-table--placed th:nth-child(2){width:23%}
-#detailsModal .usage-table--placed th:nth-child(3){width:23%}
-@media(max-width:600px){
-  #detailsModal .usage-table--assigned tbody tr{grid-template-columns:6rem minmax(0,1fr)}
-  #detailsModal .usage-table--placed tbody td[colspan]{grid-column:span 2}
-}
-
 @media(max-width:700px){
   .assignment-page-actions{justify-content:flex-start;margin:12px 0 0;width:100%}
 }
-@media(max-width:600px){
-  .assignment-context-actions,.assignment-reconcile{width:100%}
-  .assignment-context-actions>button,.assignment-reconcile>button{flex:1 1 100%;justify-content:center}
-}
+
+/* Merged Subjects: the subject dialog's "Assigned to" chips and "Assign to program / strand" chips; "Used in" chips in the table. */
+.subject-assigned-chips,.subject-program-chips{display:flex;flex-wrap:wrap;gap:4px 6px}
+.subject-assigned-chips a.csms-chip{text-decoration:none}
+.subject-assigned-chips a.csms-chip:hover{filter:brightness(.95)}
+.subject-program-chips{margin-bottom:6px}
+.subject-program-chip{align-items:center;display:inline-flex;gap:4px}
+.subject-program-chip__remove{background:none;border:0;color:inherit;cursor:pointer;font:inherit;line-height:1;padding:0 2px}
+.subject-program-chip__remove:focus-visible{outline:2px solid var(--csms-focus,#2563eb);outline-offset:1px;border-radius:4px}
+.subject-assign-field .record-autocomplete{display:block;position:relative}
+/* One view: the program list, or one program. Both sit in the page gutter (.mapping-workspace-shell) and are spaced by .csms-panel,
+   with the shared .csms-filter-row as their toolbar; only the rows below are this page's own. */
+.assignment-program-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
+.assignment-program-name{font-size:18px;font-weight:400;margin:0}
+.assignment-program-name strong{font-weight:700}
+.assignment-program-row>div:first-child{flex:1 1 16rem;min-width:0}
+.assignment-program-row p{margin:2px 0 0}
+.assignment-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto}
+.assignment-empty-actions{justify-content:center;margin:8px auto 0}
+.assignment-notice{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:8px 14px;border:1px solid #fcd34d;border-radius:10px;background:#fffbeb;color:#92400e;font-size:13px}
+.assignment-found{margin:0;font-size:14px}
+.csms-program-card__matches{display:block;font-size:13px;color:var(--csms-text-secondary,#374151);overflow-wrap:anywhere}
+/* The tables are Academic Programs' (domain-card, csms-ctable--plan, pagination-bar). */
+.assignment-card .assignment-col-units{width:5rem}
+.assignment-card .assignment-col-curricula{width:6.5rem}
+.assignment-card .assignment-col-status{width:7.5rem}
+.assignment-card .assignment-col-action{width:11rem}
+.assignment-card .state-cell{text-align:center}
+.assignment-card .csms-code-cell .csms-chip--reference{margin-left:6px}
+.subject-assigned-section .subject-assigned-chips{margin-bottom:4px}

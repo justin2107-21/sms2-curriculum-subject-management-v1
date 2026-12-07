@@ -2,23 +2,12 @@
    components and the curriculum dialog classes; only what has no shared class is here (same approach as Equivalency and Compliance). */
 .subject-master-content { min-width: 0; padding-bottom: 96px; } /* keeps the floating assistant launcher off the last row and the row menu */
 .subject-back-row { margin: 16px 0 0; }
-.subject-back-row + .mapping-context-bar { margin-top: 12px; }
 .subject-back-row[hidden] { display: none; }
 .subject-master-content [hidden], #subjectDialog [hidden] { display: none !important; }
 
-/* Filter row: one line from 1280px up, 12px to the table (as Equivalency); wraps with the same spacing below that. */
-.subject-master-content .csms-filter-row { gap: 8px; }
-.subject-master-content .csms-filter-row .csms-search { flex: 1 1 10rem; min-width: 7rem; max-width: 18rem; }
-.subject-master-content .csms-filter-row .csms-select { width: auto; flex: 0 0 auto; min-width: 0; padding: 0 30px 0 10px; text-overflow: ellipsis; }
-.subject-master-content .csms-filter-row .csms-filter-row__summary { margin-left: auto; }
-.subject-master-content [data-panel] .csms-filter-row ~ :is(.csms-page-table, .csms-empty, #programBody > .csms-page-table) { margin-top: 12px; }
 .subject-master-content .subject-chips { margin-top: 8px; }
-@media (min-width: 1280px) { .subject-master-content .csms-filter-row { flex-wrap: nowrap; } .subject-master-content .subject-chips { flex-wrap: wrap; } }
 .subject-master-content .mapping-workspace-header { flex-wrap: nowrap; }
 .subject-master-content .mapping-workspace-header > :not(:first-child) { white-space: nowrap; }
-#subjectStatus { width: 8rem; }
-#subjectPlaced { width: 10.5rem; }
-#subjectPerPage { width: 6rem; }
 
 /* Shared searchable program picker inside the filter row. */
 .subject-program-select + .csms-picker { display: inline-block; flex: 0 0 auto; }
@@ -30,8 +19,6 @@
 .subject-chip:focus-visible, .subject-sort:focus-visible { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: 1px; }
 
 /* Sortable headers: a plain button that inherits the header text style; the sort state is an arrow icon only. */
-.subject-sort { padding: 0; margin: 0; border: 0; background: none; font: inherit; color: inherit; text-align: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-.subject-sort__icon { font-size: 11px; color: var(--csms-text, #1f2937); }
 .csms-ctable .csms-sub { display: block; font-size: 12px; color: #667085; margin-top: 2px; }
 .csms-row-click { cursor: pointer; }
 .csms-ctable__num .csms-sub { white-space: nowrap; }
@@ -42,45 +29,9 @@
 .subject-plan-table .subject-col-status { width: 8rem; }
 .subject-title-cell { max-width: 32rem; overflow-wrap: anywhere; }
 
-/* One row: the search box (capped width) and the level tabs directly beside it (the shared .program-tabs of Academic Programs). It wraps below 1024px. */
-.subject-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 20px 0 0; }
-.subject-toolbar ~ .mapping-workspace-panel { margin-top: 12px; }
-/* Opened program (or the unplaced list): no search box; back button, context bar, Export and New subject share the top of the page. */
-#subjectWorkspace[data-view="program"] .subject-toolbar, #subjectWorkspace[data-view="unplaced"] .subject-toolbar { display: none; }
-#subjectWorkspace[data-view="cards"] .subject-drill { display: none; }
-.subject-drill { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; margin: 12px 0 0; }
-.subject-drill > .subject-back-row, .subject-drill > .mapping-context-bar { margin: 0; }
-.subject-drill > .subject-back-row { grid-column: 1; grid-row: 1; position: relative; top: -20px; } /* "All programs" sits 20px higher, nearer the page header; nothing else moves */
-.subject-drill > .mapping-context-bar { grid-column: 1 / -1; grid-row: 2; min-width: 0; position: relative; top: -20px; } /* 20px higher, directly under "All programs"; the rows below stay put */
-/* The bar takes the full row in view and in edit mode alike (no width that depends on the mode), as on every other page. */
-/* Opened program: the filters and tables start 23px higher (the bar was lifted 20px, which left an empty band). */
-#subjectWorkspace[data-view="program"] .subject-drill { margin-bottom: -23px; }
-.subject-drill__actions { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: 8px; position: relative; z-index: 1; } /* Export and New subject, above the lifted context bar so its box never covers them */
-.subject-drill__actions > * { white-space: nowrap; }
-#subjectWorkspace[data-view="unplaced"] .subject-drill__actions { top: -20px; } /* level with "All programs" (no context bar in this view) */
-.subject-toolbar__cards { display: contents; }
-@media (min-width: 1024px) { .subject-toolbar { flex-wrap: nowrap; } }
-@media (max-width: 1023px) { .subject-find { flex: 1 1 100%; max-width: 520px; } }
-.subject-find { position: relative; flex: 0 1 520px; min-width: 240px; }
-.subject-find__icon { position: absolute; left: 16px; top: 16px; font-size: 16px; color: #475569; pointer-events: none; }
-.subject-master-content .subject-find__input { width: 100%; box-sizing: border-box; height: 48px; min-height: 48px; padding: 0 16px 0 44px; font: inherit; font-size: 15px; color: var(--csms-text, #1f2937); background: #fff; border: 1px solid var(--csms-border-strong, #cbd5e1); border-radius: 12px; box-shadow: var(--csms-shadow-sm, 0 1px 3px rgba(15, 23, 42, .06)); }
-.subject-master-content .subject-find__input:focus-visible { outline: 2px solid #2163c5; outline-offset: 2px; border-color: #2163c5; }
-.subject-find__note { margin: 0; padding: 12px; font-size: 14px; color: #475569; }
-.subject-hit { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; padding: 10px 12px; border: 0; border-radius: 8px; background: none; font: inherit; text-align: left; cursor: pointer; color: inherit; text-decoration: none; box-sizing: border-box; }
-.subject-hit:hover { background: #eef3fc; }
-.subject-hit:focus-visible { outline: 2px solid #2163c5; outline-offset: -2px; }
-.subject-hit__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.subject-hit__code { color: #2163c5; font-size: 15px; }
-.subject-hit__title { font-size: 14px; color: var(--csms-text, #1f2937); overflow-wrap: anywhere; }
-.subject-hit__meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 10px; font-size: 13px; color: #475569; flex: 0 1 auto; }
-.subject-hit__units { white-space: nowrap; }
-.subject-hit__used { max-width: 22rem; text-align: right; }
-@media (max-width: 720px) { .subject-hit { flex-direction: column; align-items: flex-start; } .subject-hit__meta { justify-content: flex-start; } .subject-hit__used { text-align: left; } }
-
 /* The cards page: groups with the shared csms-program-card (see css/csms-components.css). */
 .subject-card-groups { display: flex; flex-direction: column; gap: 26px; margin-top: 0; }
 #cardLoading { margin-top: 0; }
-#cardLevel { flex: 0 0 auto; }
 
 /* Dialog: the shared .csms-usage-dialog with the Placement details header (.mapping-details-modal). Header and footer stay put and only
    the body scrolls; the dialog fits the viewport with a 24px margin. Details are up to 960px wide, create and edit 760px. */
@@ -111,20 +62,5 @@
 .subject-form-grid .form-field > span, .subject-form-grid .form-field > label > span { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 600; color: var(--csms-text-secondary, #374151); }
 .subject-form-grid input, .subject-form-grid select, .subject-form-grid textarea { width: 100%; box-sizing: border-box; }
 .subject-form-grid textarea { min-height: 52px; resize: vertical; }
-.subject-section-toggle { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; padding: 6px 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--csms-navy, #1a3a8c); cursor: pointer; }
-.subject-section-toggle:focus-visible { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: 2px; border-radius: 4px; }
-.subject-placement-fields { margin-top: 6px; }
-.subject-placement-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; margin-bottom: 10px; }
-.subject-placement-bar .form-field { margin: 0; min-width: 0; }
-.subject-placement-bar .form-field > label > span { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 600; color: var(--csms-text-secondary, #374151); }
-.subject-placement-bar .record-autocomplete { display: block; position: relative; }
 @media (max-width: 720px) { .subject-form-grid { grid-template-columns: 1fr; } .subject-form-grid .form-field, .subject-form-grid .form-field.is-third { grid-column: 1 / -1; } }
 
-.subject-drill + .mapping-workspace-panel { margin-top: 0; }
-#viewProgram .csms-filter-row { margin-top: 0; }
-
-/* Matching subjects while searching: below the program cards, the same row style the old result panel used. */
-.subject-matches { margin-top: 26px; }
-.subject-card-groups[hidden] + .subject-matches, #cardLoading:not([hidden]) ~ .subject-matches { margin-top: 0; }
-.subject-matches__list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.subject-matches .subject-find__note { padding: 4px 0 8px; }

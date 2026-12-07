@@ -1,11 +1,14 @@
 <?php
 require_once __DIR__ . '/../validators/DomainExceptions.php';
+require_once __DIR__ . '/../validators/DomainValidator.php';
 require_once __DIR__ . '/../repositories/ProgramSubjectAssignmentRepository.php';
 require_once __DIR__ . '/../../../shared/audit.php';
 require_once __DIR__ . '/../../../shared/ched_sample.php';
 
 class ProgramSubjectAssignmentService
 {
+    /** Refusal of an unassign while the subject is placed in a curriculum of the program (any BCP version; the CHED sample never blocks). */
+    public const UNASSIGN_BLOCKED = 'This subject is placed in a curriculum of this program. Remove it from the curriculum first.';
     private ProgramSubjectAssignmentRepository $repository;
     public function __construct(private mysqli $db) { $this->repository = new ProgramSubjectAssignmentRepository($db); }
 
@@ -40,6 +43,20 @@ class ProgramSubjectAssignmentService
         $this->context($type, $id);
         if ($type === 'program') return $this->repository->listCoverage($id, $query, is_string($query['filter'] ?? null) ? $query['filter'] : '', $this->selectedVersion($id, $query['version_id'] ?? null));
         return $this->repository->list($type, $id, $query);
+    }
+    /** The program view: the program's assigned subjects with where each is used, plus how many placed subjects still lack an assignment. */
+    public function programSubjects(int $programId, array $input): array
+    {
+        $program = $this->repository->record('program', $programId);
+        if (!$program) throw new DomainNotFoundException('Program not found.');
+        $query = DomainValidator::listQuery(array_merge($input, ['status' => '', 'sort' => '']));
+        $used = is_string($input['used'] ?? null) ? $input['used'] : '';
+        $sort = is_string($input['sort'] ?? null) && $input['sort'] !== '' ? $input['sort'] : 'code';
+        $placedMissing = self::splitActive($this->repository->placedNotAssignedInProgram($programId))[0];
+        return $this->repository->programSubjects($programId, (string)($query['search'] ?? ''), $used, $sort, (int)$query['page'], (int)$query['per_page'])
+            + ['program' => ['id' => (int)$program['id'], 'program_code' => $program['program_code'], 'program_name' => $program['program_name'], 'status' => $program['status'],
+                    'level' => ProgramSubjectAssignmentRepository::programLevel($program['program_type'] ?? null)],
+               'placed_not_assigned' => count($placedMissing)];
     }
     /** Where a subject is used: its assignments and its curriculum placements. */
     public function usage(int $subjectId): array
@@ -78,26 +95,66 @@ class ProgramSubjectAssignmentService
         foreach ($ids as $id) {
             $record = $this->repository->record($view === 'program' ? 'subject' : 'program', $id);
             if (!$record) throw new DomainNotFoundException('A selected ' . ($view === 'program' ? 'subject' : 'program') . ' no longer exists.');
-            if ($record['status'] !== 'active') throw new DomainValidationException('Inactive or archived records cannot be assigned.');
+            self::assertAssignable($view === 'program' ? 'subject' : 'program', $record);
             $resolved[] = $record;
         }
+        if ($view === 'subject') self::assertAssignable('subject', $context);
+        // Idempotent: a pair that is already assigned is skipped (no error, no write, no audit entry).
         $this->db->begin_transaction();
+        $count = 0;
         try {
             foreach ($resolved as $record) {
                 $p = $view === 'program' ? $programId : (int)$record['id'];
                 $s = $view === 'program' ? (int)$record['id'] : $subjectId;
-                if ($this->repository->isAssigned($p, $s)) throw new DomainConflictException('This Program / Strand and Subject are already assigned.');
-                $assignmentId = $this->repository->activateOrCreate($p, $s, $actorId);
-                audit_log_required('PROGRAM_SUBJECT_ASSIGN', 'program_subject_assignment', $assignmentId,
-                    'Subject associated with academic program.', ['academic_program_id' => $p, 'subject_id' => $s]);
+                if ($this->assignPair($p, $s, $actorId, 'Subject associated with academic program.')) $count++;
             }
             $this->db->commit();
         } catch (Throwable $error) {
             $this->db->rollback();
-            if ($error instanceof mysqli_sql_exception && (int)$error->getCode() === 1062) throw new DomainConflictException('This Program / Strand and Subject are already assigned.');
             throw $error;
         }
-        return ['count' => count($resolved), 'context' => $context];
+        return ['count' => $count, 'requested' => count($resolved), 'context' => $context];
+    }
+    /** Active, BCP (not a reference-only CHED copy) and not archived: the only records that may be newly assigned. */
+    private static function assertAssignable(string $type, array $record): void
+    {
+        if (($record['status'] ?? '') !== 'active' || ($record['archived_at'] ?? null) !== null) throw new DomainValidationException('Inactive or archived records cannot be assigned.');
+        if ($type === 'subject' && ($record['record_source'] ?? null) !== null) throw new DomainValidationException('Reference-only CHED subjects cannot be assigned to a BCP program.');
+    }
+    /** One assignment, inside the caller's transaction. False when the pair is already assigned (nothing written). */
+    private function assignPair(int $programId, int $subjectId, int $actorId, string $note, array $extra = []): bool
+    {
+        $this->repository->lockProgram($programId);
+        if ($this->repository->isAssigned($programId, $subjectId)) return false;
+        $assignmentId = $this->repository->activateOrCreate($programId, $subjectId, $actorId);
+        audit_log_required('PROGRAM_SUBJECT_ASSIGN', 'program_subject_assignment', $assignmentId, $note,
+            ['academic_program_id' => $programId, 'subject_id' => $subjectId] + $extra);
+        return true;
+    }
+    /**
+     * Subject form (New subject / Edit subject): assigns one subject to the chosen programs inside the caller's transaction (it never
+     * commits), so "create and assign" or "save and assign" is all or nothing. Idempotent. Returns how many pairs were newly assigned.
+     */
+    public function assignSubjectWithin(int $subjectId, array $programIds, int $actorId): int
+    {
+        if (count($programIds) > 100) throw new DomainValidationException('Select at most 100 programs or strands.');
+        $subject = $this->repository->record('subject', $subjectId);
+        if (!$subject) throw new DomainNotFoundException('Subject not found.');
+        if ($programIds) self::assertAssignable('subject', $subject);
+        $count = 0;
+        foreach (array_values(array_unique(array_map('intval', $programIds))) as $programId) {
+            if ($programId < 1) throw new DomainValidationException('Invalid selected program.');
+            $program = $this->repository->record('program', $programId);
+            if (!$program) throw new DomainNotFoundException('A selected program or strand no longer exists.');
+            if (($program['status'] ?? '') !== 'active') throw new DomainValidationException('Inactive or archived programs cannot receive new assignments.');
+            if ($this->assignPair($programId, $subjectId, $actorId, 'Subject associated with academic program (subject form).', ['source' => 'subject_form'])) $count++;
+        }
+        return $count;
+    }
+    /** Active assignments of the given subjects: [subject_id => [[program id, code, name], ...]] (subject list chips). */
+    public function assignedPrograms(array $subjectIds): array
+    {
+        return $this->repository->assignedPrograms($subjectIds);
     }
     /**
      * Placement => assignment. Called inside the transaction that creates a placement (Builder add, New subject with a placement,
@@ -124,7 +181,7 @@ class ProgramSubjectAssignmentService
     {
         $lines = array_map(static fn(array $p): string => trim($p['curriculum_code'] . ' / ' . $p['version_label'] . ', ' . trim(($p['year_level'] ?? '') . ' ' . ($p['semester'] ?? '')), ' ,'), array_slice($placements, 0, 5));
         $more = count($placements) - count($lines);
-        return $subjectCode . ' cannot be unassigned. Placed in ' . implode('; ', $lines) . ($more > 0 ? " and $more more" : '') . '. Remove it from those curriculum plans first.';
+        return self::UNASSIGN_BLOCKED . ' ' . $subjectCode . ' is placed in ' . implode('; ', $lines) . ($more > 0 ? " and $more more" : '') . '.';
     }
     /**
      * The facts behind CIMF Assignment Review, computed from stored records only. Read only; the AI never produces or changes them.
@@ -204,6 +261,35 @@ class ProgramSubjectAssignmentService
                 audit_log_required('PROGRAM_SUBJECT_RECONCILE', 'academic_program', $programId, 'Assigned all active placed subjects of a curriculum version to the program.',
                     ['academic_program_id' => $programId, 'curriculum_id' => $curriculumId, 'curriculum_version_id' => $versionId, 'assigned' => count($active), 'skipped_inactive' => count($inactive)]);
             }
+            $this->db->commit();
+        } catch (Throwable $error) { $this->db->rollback(); throw $error; }
+        return ['assigned' => count($active), 'skipped_inactive' => count($inactive)];
+    }
+    private function activeProgram(int $programId): array
+    {
+        $program = $this->repository->record('program', $programId);
+        if (!$program) throw new DomainNotFoundException('Program not found.');
+        return $program;
+    }
+    /** What "Assign N placed subjects" would assign for the whole program (every curriculum), and which inactive ones it would skip. */
+    public function placedPreview(int $programId): array
+    {
+        $program = $this->activeProgram($programId);
+        [$active, $inactive] = self::splitActive($this->repository->placedNotAssignedInProgram($programId));
+        return ['program_status' => $program['status'], 'assignable' => $active, 'skipped_inactive' => $inactive];
+    }
+    /** The one-time fix for legacy data: assigns those subjects in one transaction. Placements are never written; a second run does nothing. */
+    public function assignAllPlaced(int $programId, int $actorId): array
+    {
+        $program = $this->activeProgram($programId);
+        if ($program['status'] !== 'active') throw new DomainValidationException('Inactive or archived program records cannot receive new assignments.');
+        $this->db->begin_transaction();
+        try {
+            $this->repository->lockProgram($programId);
+            [$active, $inactive] = self::splitActive($this->repository->placedNotAssignedInProgram($programId));
+            foreach ($active as $row) $this->assignPair($programId, $row['subject_id'], $actorId, 'Subject associated with academic program (assign all placed).', ['source' => 'reconcile']);
+            if ($active) audit_log_required('PROGRAM_SUBJECT_RECONCILE', 'academic_program', $programId, 'Assigned all active placed subjects of the program.',
+                ['academic_program_id' => $programId, 'assigned' => count($active), 'skipped_inactive' => count($inactive)]);
             $this->db->commit();
         } catch (Throwable $error) { $this->db->rollback(); throw $error; }
         return ['assigned' => count($active), 'skipped_inactive' => count($inactive)];

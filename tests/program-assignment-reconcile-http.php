@@ -43,13 +43,22 @@ try {
     $audit = fn(string $a) => $one("SELECT COUNT(*) FROM audit_logs WHERE action='$a' AND JSON_EXTRACT(metadata_json,'$.academic_program_id')=$p");
     $before = [$placements(), $versions()];
 
-    // ---- permission: no program_assignment.manage means no preview and no reconcile ----
-    foreach (['STAFF', 'ACADOFFICE'] as $role) {
+    // ---- permission: no program_assignment.manage (Acad Office, Acad Faculty) means no preview, reconcile, assign, unassign or
+    // create-and-assign, even as direct POSTs with a valid CSRF token; Staff holds it since migration 036 ----
+    $aid = $one("SELECT id FROM program_subject_assignments WHERE academic_program_id=$p AND status='active' LIMIT 1");
+    $subjectsBefore = $one('SELECT COUNT(*) FROM subjects');
+    foreach (['ACADOFFICE', 'ACADFACULTY'] as $role) {
         $r = login($role, $base, $creds);
         check($r->request($A, ['action' => 'reconcile_preview'] + $q)['status'] === 403, "$role cannot preview");
         check($r->request($A, ['action' => 'reconcile'] + $q, 'POST')['status'] === 403, "$role cannot reconcile");
+        check($r->request($A, ['action' => 'assign', 'view' => 'program', 'context_id' => $p, 'record_ids' => json_encode([$s['B']])], 'POST')['status'] === 403, "$role cannot assign");
+        check($r->request($A, ['action' => 'remove', 'id' => $aid], 'POST')['status'] === 403, "$role cannot unassign");
+        check($r->api('subject', 'create', ['subject_code' => 'RCNT-NOPE', 'subject_title' => 'x', 'units' => 3, 'program_ids' => json_encode([$p])], 'POST')['status'] === 403, "$role cannot create and assign");
+        check($r->request($GLOBALS['page'])['status'] === 200 && str_contains($r->request($GLOBALS['page'])['body'], 'Read-only for your role'), "$role opens the page read-only");
     }
-    check($assignedCount() === 1, 'denied roles changed nothing');
+    check($assignedCount() === 1 && $one('SELECT COUNT(*) FROM subjects') === $subjectsBefore, 'denied roles changed nothing');
+    $st = login('STAFF', $base, $creds);
+    check($st->request($A, ['action' => 'reconcile_preview'] + $q)['status'] === 200, 'STAFF may preview (program_assignment.manage, migration 036)');
 
     $sa = login('SUPERADMIN', $base, $creds);
     // ---- CSRF ----

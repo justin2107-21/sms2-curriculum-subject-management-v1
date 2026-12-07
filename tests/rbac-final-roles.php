@@ -36,6 +36,13 @@ $check($has('staff', 'curriculum.review.submit') && !$has('acad_office', 'curric
 $check($has('staff', 'curriculum.create') && $has('staff', 'curriculum.version.create'), 'Staff creates a curriculum and its first version');
 foreach (['program.create', 'program.update', 'curriculum.review.decide', 'user.manage', 'rbac.manage', 'compliance.manage', 'compliance.reference.verify'] as $p) $check(!$has('staff', $p), "Staff cannot hold $p");
 $check(!$has('acad_office', 'curriculum.create') && !$has('acad_faculty', 'curriculum.create'), 'Acad roles cannot create curricula');
+// Subjects merged into Academic Strand/Course Assignment (migration 036): Staff assigns; both Acad roles open it read-only.
+$check($has('staff', 'program_assignment.manage') && $has('staff', 'subject.create') && $has('staff', 'subject.update'), 'Staff creates, edits and assigns subjects');
+foreach (['acad_office', 'acad_faculty'] as $role) {
+    $check($has($role, 'program_assignment.view') && $has($role, 'subject.view'), "$role opens the merged module");
+    foreach (['program_assignment.manage', 'subject.create', 'subject.update'] as $p) $check(!$has($role, $p), "$role cannot hold $p (read-only)");
+}
+foreach (['super_admin', 'admin', 'staff', 'acad_office', 'acad_faculty'] as $role) $check(!$has($role, 'program_assignment.view') || $has($role, 'subject.view'), "$role: whoever opens the merged module may view subjects");
 foreach (['admin', 'staff', 'acad_office', 'acad_faculty'] as $role) {
     foreach (['student.view', 'student.create', 'student.update', 'student.delete', 'student.status.update', 'rbac.manage', 'settings.view'] as $p) {
         $check(!$has($role, $p) && !in_array($p, $definitions[$role]['grantable_permissions'], true), "$role cannot hold $p");

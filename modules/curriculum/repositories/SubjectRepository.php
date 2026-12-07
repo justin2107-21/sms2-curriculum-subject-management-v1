@@ -34,6 +34,25 @@ class SubjectRepository
         return $exists;
     }
 
+    /** Active assignment to a program, optionally of one kind (constant SQL). Senior High School strands are SHS; every other program is College. */
+    private static function assignedSql(string $extra = ''): string
+    {
+        return "EXISTS (SELECT 1 FROM program_subject_assignments xa JOIN academic_programs xp ON xp.id = xa.academic_program_id WHERE xa.subject_id = subjects.id AND xa.status = 'active'" . $extra . ')';
+    }
+
+    private static function levelSql(string $level): string
+    {
+        if ($level === 'unassigned') return 'NOT ' . self::assignedSql();
+        return self::assignedSql(" AND COALESCE(xp.program_type, '') " . ($level === 'shs' ? '=' : '<>') . " 'Senior High School'");
+    }
+
+    /** Level counts over every non-archived subject. */
+    public function levelCounts(): array
+    {
+        $row = $this->db->query('SELECT COUNT(*) total, COALESCE(SUM(' . self::levelSql('college') . '),0) college, COALESCE(SUM(' . self::levelSql('shs') . '),0) shs, COALESCE(SUM(' . self::levelSql('unassigned') . '),0) unassigned FROM subjects WHERE archived_at IS NULL')->fetch_assoc();
+        return ['all' => (int)$row['total'], 'college' => (int)$row['college'], 'shs' => (int)$row['shs'], 'unassigned' => (int)$row['unassigned']];
+    }
+
     public function paginate(array $query): array
     {
         $conditions = ['archived_at IS NULL'];
@@ -51,6 +70,13 @@ class SubjectRepository
             $conditions[] = 'status = ?';
             $types .= 's';
             $params[] = $query['status'];
+        }
+
+        if (($query['_level'] ?? null) !== null) $conditions[] = self::levelSql($query['_level']);
+        if (($query['_assigned_program_id'] ?? null) !== null) {
+            $conditions[] = self::assignedSql(' AND xp.id = ?');
+            $types .= 'i';
+            $params[] = $query['_assigned_program_id'];
         }
 
         // Placements a reader may see: restricted roles never count draft or unapproved versions.
@@ -114,7 +140,7 @@ class SubjectRepository
         $stmt = RepositoryQuery::execute(
             $this->db,
             'SELECT id, subject_code, subject_title, description, units, lecture_units,
-                    laboratory_units, status, created_at, updated_at,
+                    laboratory_units, status, record_source, created_at, updated_at,
                     ' . (($query['_include_usage'] ?? true) ? "(SELECT COUNT(*) $usageFrom)" : 'NULL') . ' AS usage_count
              FROM subjects' . $where . '
              ORDER BY ' . $orderBy . ' LIMIT ? OFFSET ?',
@@ -210,11 +236,14 @@ class SubjectRepository
         $conditions = ['ap.archived_at IS NULL'];
         $types = '';
         $params = [];
-        if ($query['search'] !== null) {
-            $conditions[] = '(' . RepositoryQuery::searchColumn('ap.program_code') . " LIKE ? ESCAPE '=' OR " . RepositoryQuery::searchColumn('ap.program_name') . " LIKE ? ESCAPE '=')";
-            $pattern = RepositoryQuery::likePattern($query['search']);
-            $types .= 'ss';
-            array_push($params, $pattern, $pattern);
+        // The search matches a program's code or name, or the code or title of a subject assigned to it.
+        $assigned = "FROM program_subject_assignments a JOIN subjects s ON s.id = a.subject_id WHERE a.status = 'active' AND s.archived_at IS NULL";
+        $pattern = $query['search'] !== null ? RepositoryQuery::likePattern($query['search']) : null;
+        $subjectMatch = '(' . RepositoryQuery::searchColumn('s.subject_code') . " LIKE ? ESCAPE '=' OR " . RepositoryQuery::searchColumn('s.subject_title') . " LIKE ? ESCAPE '=')";
+        if ($pattern !== null) {
+            $conditions[] = '(' . RepositoryQuery::searchColumn('ap.program_code') . " LIKE ? ESCAPE '=' OR " . RepositoryQuery::searchColumn('ap.program_name') . " LIKE ? ESCAPE '=' OR EXISTS (SELECT 1 $assigned AND a.academic_program_id = ap.id AND $subjectMatch))";
+            $types .= 'ssss';
+            array_push($params, $pattern, $pattern, $pattern, $pattern);
         }
         $searchWhere = ' WHERE ' . implode(' AND ', $conditions);
         $groups = $this->rows("SELECT COALESCE(SUM(NOT $shs), 0) AS college, COALESCE(SUM($shs), 0) AS shs FROM academic_programs ap" . $searchWhere, $types, $params)[0];
@@ -229,8 +258,30 @@ class SubjectRepository
         $rank = 'CASE WHEN ' . $has('active') . ' THEN 0 WHEN ' . $has('draft') . ' THEN 1 WHEN EXISTS (SELECT 1 FROM curricula c WHERE c.academic_program_id = ap.id) THEN 2 ELSE 3 END';
         $programs = $this->rows("SELECT ap.id, ap.program_code, ap.program_name, ap.program_type, ($shs) AS is_shs FROM academic_programs ap" . $where . " ORDER BY is_shs ASC, $rank ASC, ap.program_code ASC, ap.id ASC LIMIT ? OFFSET ?", $types . 'ii', array_merge($params, [$pagination['per_page'], $pagination['offset']]));
         $rows = $this->cardCounts($programs);
+        // Assigned subjects per card (as the program view counts them) and, while searching, the matching subject codes.
+        $assignedCounts = $matches = [];
+        $ids = array_map(static fn(array $p): int => (int)$p['id'], $rows);
+        if ($ids) {
+            $in = implode(',', $ids);
+            foreach ($this->rows("SELECT academic_program_id AS id, COUNT(*) AS n FROM program_subject_assignments WHERE status = 'active' AND academic_program_id IN ($in) GROUP BY academic_program_id", '', []) as $r) $assignedCounts[(int)$r['id']] = (int)$r['n'];
+            if ($pattern !== null) foreach ($this->rows("SELECT a.academic_program_id AS id, s.subject_code $assigned AND a.academic_program_id IN ($in) AND $subjectMatch ORDER BY s.subject_code, s.id", 'ss', [$pattern, $pattern]) as $r) $matches[(int)$r['id']][] = $r['subject_code'];
+        }
+        foreach ($rows as &$row) { $row['assigned_count'] = $assignedCounts[(int)$row['id']] ?? 0; $row['matches'] = $matches[(int)$row['id']] ?? []; }
+        unset($row);
+        // Summary of the subject matches ("GE5 found in 3 programs") and the subjects assigned to no program (matching, while searching).
+        $found = ['subjects' => 0, 'programs' => 0, 'code' => null];
+        if ($pattern !== null) {
+            $levelWhere = $query['level'] === 'college' ? " AND NOT $shs" : ($query['level'] === 'shs' ? " AND $shs" : '');
+            $f = $this->rows("SELECT COUNT(DISTINCT s.id) AS subjects, COUNT(DISTINCT ap.id) AS programs, MIN(s.subject_code) AS code FROM academic_programs ap
+                    JOIN program_subject_assignments a ON a.academic_program_id = ap.id AND a.status = 'active' JOIN subjects s ON s.id = a.subject_id AND s.archived_at IS NULL
+                    WHERE ap.archived_at IS NULL$levelWhere AND $subjectMatch", 'ss', [$pattern, $pattern])[0];
+            $found = ['subjects' => (int)$f['subjects'], 'programs' => (int)$f['programs'], 'code' => $f['code']];
+        }
+        $unassigned = (int)$this->rows('SELECT COUNT(*) AS n FROM subjects WHERE archived_at IS NULL AND ' . self::levelSql('unassigned')
+            . ($pattern !== null ? ' AND (' . RepositoryQuery::searchColumn('subject_code') . " LIKE ? ESCAPE '=' OR " . RepositoryQuery::searchColumn('subject_title') . " LIKE ? ESCAPE '=')" : ''),
+            $pattern !== null ? 'ss' : '', $pattern !== null ? [$pattern, $pattern] : [])[0]['n'];
         unset($pagination['offset']);
-        return ['records' => $rows, 'pagination' => $pagination, 'groups' => ['college' => (int)$groups['college'], 'shs' => (int)$groups['shs']]];
+        return ['records' => $rows, 'pagination' => $pagination, 'groups' => ['college' => (int)$groups['college'], 'shs' => (int)$groups['shs']], 'found' => $found, 'unassigned' => $unassigned];
     }
 
     /** Status bucket of a version row aliased v (the same buckets the cards count and the status chip is chosen from). */

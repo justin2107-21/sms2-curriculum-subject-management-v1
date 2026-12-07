@@ -256,7 +256,9 @@ try {
         'ad' => ['users.php', 'audit_logs.php', 'subject_history', 'curriculum_export.php', 'grade_weighting_setup.php', 'electives_manager.php', 'prerequisite_configuration.php', 'program_centric_assignment.php'],
         'st' => ['subject_history', 'curriculum_export.php', 'grade_weighting_setup.php', 'electives_manager.php', 'prerequisite_configuration.php', 'program_centric_assignment.php'],
         'of' => ['subject_history', 'curriculum_export.php', 'grade_weighting_setup.php', 'electives_manager.php', 'prerequisite_configuration.php', 'program_centric_assignment.php'],
-        'fa' => ['electives_manager.php', 'prerequisite_configuration.php']];
+        // Acad Faculty opens Academic Strand/Course Assignment read-only (migration 036); the merged Subjects page is in no sidebar.
+        'fa' => ['electives_manager.php', 'prerequisite_configuration.php', 'program_centric_assignment.php']];
+    $links[] = 'pages/subjects.php';
     foreach ($visible as $k => $want) {
         $html = $who[$k]->req('dashboard/account.php')[1];
         if (preg_match('#<aside class="sidebar".*?</aside>#s', $html, $m)) $html = $m[0]; else $truth(false, "$k sidebar found");

@@ -44,22 +44,15 @@ const ui = {
     // Independent of sequence values, within-group subject codes sort ascending.
     const sorted = view.group([{...rows[0],subject_code:'Z',sequence_order:1},{...rows[1],subject_code:'A',sequence_order:99}]);
     assert.equal(sorted.years.values().next().value.values().next().value.rows[0].subject_code, 'A');
-    const subjectJs = fs.readFileSync('modules/curriculum/assets/subject-master.js','utf8');
-    const subjectsPhp = fs.readFileSync('modules/curriculum/pages/subjects.php','utf8');
+    const subjectJs = fs.readFileSync('modules/curriculum/assets/subject-form.js','utf8');
+    const subjectsPhp = fs.readFileSync('modules/curriculum/pages/academic_program_assignment.php','utf8');
     const subjectActions = fs.readFileSync('modules/curriculum/http/subject_actions.php','utf8');
-    for (const field of ['curriculum_version_id','year_level','semester']) assert.ok(subjectJs.includes(field));
     const builderJs = fs.readFileSync('modules/curriculum/assets/curriculum-builder.js','utf8');
-    // The master record is created first; the optional placement is made by the same request (validated before anything is written).
-    const subjectCreateIndex = subjectActions.indexOf("$subject = $service->create($_POST, curriculum_actor_id());");
-    const placementCreateIndex = subjectActions.indexOf("(new CurriculumVersionSubjectService($conn))->assign(");
-    assert.ok(subjectCreateIndex >= 0 && placementCreateIndex > subjectCreateIndex,
-        'Subject Master must be created before its optional placement');
-    assert.ok(subjectActions.includes("Subject created, but its placement was not saved."));
+    // The subject form never places: placement is made only in the Curriculum Builder, and the server refuses it.
+    assert.ok(subjectActions.includes("Place subjects in the Curriculum Builder.") && !subjectJs.includes("data.set('curriculum_version_id'"));
     for (const field of ['subjectLectureUnits', 'assignSubjectToCurriculum', 'createSubjectOnlyButton', 'createAndAssignSubjectButton', 'subjectAssignmentSequence']) {
         assert.ok(!subjectsPhp.includes(field), 'Subject UI must not expose ' + field);
     }
-    assert.ok(subjectJs.includes('Also place in a curriculum version') && subjectJs.includes("data.set('curriculum_version_id', version)"),
-        'The placement is an optional, collapsed section of the create dialog');
     assert.ok(subjectJs.includes("'Create subject'") && subjectJs.includes("'Save subject'"));
     assert.equal((builderJs.match(/curriculumDetailModal\?\.open\(\)/g) || []).length, 1,
         'Curriculum Details should have one explicit open call');
@@ -72,5 +65,5 @@ const ui = {
     assert.ok(builderJs.includes('loadCurriculumWorkspace();'),
         'URL context hydration must use the non-modal restore path');
     assert.ok(builderJs.includes('onSelect: function (item, id) { setCurriculumContext(id); }'));
-    console.log('PASS: grouping, all seven totals, sorting, permission-aware actions, escaping, pagination, stale response guards, Units-only Subject UI, create-before-assign sequencing, and explicit-only curriculum/version modal opens (non-visual).');
+    console.log('PASS: grouping, all seven totals, sorting, permission-aware actions, escaping, pagination, stale response guards, Units-only Subject UI, no placement from the subject form, and explicit-only curriculum/version modal opens (non-visual).');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -25,7 +25,7 @@ class ProgramSubjectAssignmentRepository
                       WHEN LOWER(program_name) LIKE CONCAT(LOWER(?),'%') THEN 2 ELSE 3 END, program_code, id LIMIT 30";
         } else {
             $sql = "SELECT id, subject_code, subject_title, units, status FROM subjects
-                    WHERE " . ($availableOnly ? "status = 'active' AND " : '') . "(? = '' OR LOWER(subject_code) LIKE ? ESCAPE '=' OR LOWER(subject_title) LIKE ? ESCAPE '=')
+                    WHERE " . ($availableOnly ? "status = 'active' AND archived_at IS NULL AND record_source IS NULL AND " : '') . "(? = '' OR LOWER(subject_code) LIKE ? ESCAPE '=' OR LOWER(subject_title) LIKE ? ESCAPE '=')
                     $availability
                     ORDER BY CASE WHEN LOWER(subject_code)=LOWER(?) THEN 0 WHEN LOWER(subject_code) LIKE CONCAT(LOWER(?),'%') THEN 1
                       WHEN LOWER(subject_title) LIKE CONCAT(LOWER(?),'%') THEN 2 ELSE 3 END, subject_code, id LIMIT 30";
@@ -35,6 +35,13 @@ class ProgramSubjectAssignmentRepository
         else $stmt->bind_param('ssssss', $q, $pattern, $pattern, $q, $q, $q);
         $stmt->execute(); $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
         return $rows;
+    }
+
+    /** 'shs' for a Senior High School strand, else 'college'; the same rule as the program cards (SubjectRepository::programCards). */
+    public static function programLevel(?string $programType): string
+    {
+        $type = strtolower(trim((string)$programType));
+        return str_contains($type, 'senior high') || $type === 'shs' || str_contains($type, 'strand') ? 'shs' : 'college';
     }
 
     public function record(string $type, int $id): ?array
@@ -132,6 +139,106 @@ class ProgramSubjectAssignmentRepository
     public function lockProgram(int $programId): void
     {
         $stmt = $this->db->prepare('SELECT id FROM academic_programs WHERE id=? FOR UPDATE'); $stmt->bind_param('i', $programId); $stmt->execute(); $stmt->get_result()->fetch_row(); $stmt->close();
+    }
+
+    /**
+     * The program view: the program's assigned subjects, each flagged placed when it is in any BCP version of THIS program that the
+     * reader may see. $filter: '' (all), 'placed', 'unplaced'. Counts cover the whole program, not the search.
+     */
+    public function programSubjects(int $programId, string $search, string $used, string $sort, int $page, int $perPage): array
+    {
+        // $used: '' (all), 'unplaced', or a curriculum version id of this program.
+        if ($used !== '' && $used !== 'unplaced' && !preg_match('/^[1-9]\d{0,9}$/', $used)) throw new DomainValidationException('Invalid filter.');
+        if (!in_array($sort, ['code', 'term'], true)) throw new DomainValidationException('Invalid sort.');
+        $scope = CurriculumReadScope::sql('v');
+        $base = "SELECT s.id subject_id, s.subject_code, s.subject_title, s.units, s.status subject_status, s.record_source, a.id assignment_id,
+                    EXISTS (SELECT 1 FROM curriculum_version_subjects cvs JOIN curriculum_versions v ON v.id=cvs.curriculum_version_id JOIN curricula c ON c.id=v.curriculum_id
+                        WHERE cvs.subject_id=s.id AND c.academic_program_id=a.academic_program_id" . ($scope !== '' ? " AND $scope" : '') . ") placed
+                 FROM program_subject_assignments a JOIN subjects s ON s.id=a.subject_id
+                 WHERE a.academic_program_id=? AND a.status='active'";
+        $stmt = $this->db->prepare("SELECT COUNT(*) total, COALESCE(SUM(placed),0) placed FROM ($base) t");
+        $stmt->bind_param('i', $programId); $stmt->execute(); $c = $stmt->get_result()->fetch_assoc(); $stmt->close();
+        $counts = ['all' => (int)$c['total'], 'unplaced' => (int)$c['total'] - (int)$c['placed']];
+        $versionId = $used === 'unplaced' ? 0 : (int)$used;
+        $pattern = '%' . str_replace(['=', '%', '_'], ['==', '=%', '=_'], mb_strtolower($search, 'UTF-8')) . '%';
+        $where = "(? = '' OR LOWER(subject_code) LIKE ? ESCAPE '=' OR LOWER(subject_title) LIKE ? ESCAPE '=')" . ($used === 'unplaced' ? ' AND placed=0' : '')
+            . ($versionId ? " AND placed=1 AND EXISTS (SELECT 1 FROM curriculum_version_subjects u WHERE u.curriculum_version_id=$versionId AND u.subject_id=t.subject_id)" : '');
+        // A program's assigned subjects are few enough to order and page here (year and semester are free text in the database).
+        $stmt = $this->db->prepare("SELECT * FROM ($base) t WHERE $where ORDER BY subject_code, subject_id");
+        $stmt->bind_param('isss', $programId, $search, $pattern, $pattern); $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
+        $placements = $this->programPlacements($programId, array_column($rows, 'subject_id'));
+        if ($sort === 'term') {
+            // Earliest placement (of the chosen version, if one is chosen): year, then semester. Not placed last; ties keep the code order.
+            $number = static fn($text): int => preg_match('/\d+/', (string)$text, $m) ? (int)$m[0] : 99;
+            $keys = [];
+            foreach ($rows as $row) {
+                $terms = [];
+                foreach ($placements[(int)$row['subject_id']] ?? [] as $p) if (!$versionId || (int)$p['version_id'] === $versionId) $terms[] = [0, $number($p['year_level']), $number($p['semester'])];
+                $keys[(int)$row['subject_id']] = $terms ? min($terms) : [1, 0, 0];
+            }
+            usort($rows, static fn(array $a, array $b): int => $keys[(int)$a['subject_id']] <=> $keys[(int)$b['subject_id']]);
+        }
+        $total = count($rows);
+        $pages = max(1, (int)ceil($total / $perPage));
+        $page = max(1, min($page, $pages));
+        $rows = array_slice($rows, ($page - 1) * $perPage, $perPage);
+        foreach ($rows as &$row) {
+            $row['subject_id'] = (int)$row['subject_id']; $row['assignment_id'] = (int)$row['assignment_id']; $row['placed'] = (bool)$row['placed'];
+            $row['placements'] = $placements[$row['subject_id']] ?? [];
+        }
+        unset($row);
+        return ['subjects' => $rows, 'counts' => $counts, 'versions' => $this->programVersions($programId), 'pagination' => ['page' => $page, 'per_page' => $perPage, 'total_records' => $total, 'total_pages' => $pages]];
+    }
+
+    /** Where the given subjects are placed in this program's curricula (every BCP version in read scope), keyed by subject id. */
+    /** Every readable curriculum version of the program, with how many of its assigned subjects are placed in it. */
+    public function programVersions(int $programId): array
+    {
+        $scope = CurriculumReadScope::sql('v');
+        $stmt = $this->db->prepare("SELECT v.id version_id, c.curriculum_code, v.version_label, COUNT(DISTINCT a.subject_id) total
+                FROM curriculum_versions v JOIN curricula c ON c.id=v.curriculum_id
+                LEFT JOIN curriculum_version_subjects cvs ON cvs.curriculum_version_id=v.id
+                LEFT JOIN program_subject_assignments a ON a.subject_id=cvs.subject_id AND a.academic_program_id=c.academic_program_id AND a.status='active'
+                WHERE c.academic_program_id=?" . ($scope !== '' ? " AND $scope" : '') . '
+                GROUP BY v.id, c.curriculum_code, v.version_label ORDER BY c.curriculum_code, v.id DESC');
+        $stmt->bind_param('i', $programId); $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
+        foreach ($rows as &$row) { $row['version_id'] = (int)$row['version_id']; $row['total'] = (int)$row['total']; }
+        return $rows;
+    }
+    public function programPlacements(int $programId, array $subjectIds): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $subjectIds)));
+        if (!$ids) return [];
+        $scope = CurriculumReadScope::sql('v');
+        $stmt = $this->db->prepare('SELECT cvs.subject_id, c.id curriculum_id, c.curriculum_code, v.id version_id, v.version_label, cvs.year_level, cvs.semester
+                FROM curriculum_version_subjects cvs JOIN curriculum_versions v ON v.id=cvs.curriculum_version_id JOIN curricula c ON c.id=v.curriculum_id
+                WHERE c.academic_program_id=? AND cvs.subject_id IN (' . implode(',', $ids) . ')' . ($scope !== '' ? " AND $scope" : '') . '
+                ORDER BY c.curriculum_code, v.id DESC, cvs.year_level, cvs.semester, cvs.id');
+        $stmt->bind_param('i', $programId); $stmt->execute();
+        $out = [];
+        foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) $out[(int)$row['subject_id']][] = $row;
+        $stmt->close();
+        return $out;
+    }
+
+    /** Subjects placed in any BCP version of the program with no active assignment (legacy data), one row per subject. */
+    public function placedNotAssignedInProgram(int $programId): array
+    {
+        $scope = CurriculumReadScope::sql('v');
+        $stmt = $this->db->prepare("SELECT s.id subject_id, s.subject_code, s.subject_title, s.units,
+                    IF(s.archived_at IS NULL AND s.record_source IS NULL, s.status, 'inactive') subject_status
+                FROM subjects s
+                WHERE EXISTS (SELECT 1 FROM curriculum_version_subjects cvs JOIN curriculum_versions v ON v.id=cvs.curriculum_version_id JOIN curricula c ON c.id=v.curriculum_id
+                        WHERE cvs.subject_id=s.id AND c.academic_program_id=?" . ($scope !== '' ? " AND $scope" : '') . ")
+                  AND NOT EXISTS (SELECT 1 FROM program_subject_assignments a WHERE a.academic_program_id=? AND a.subject_id=s.id AND a.status='active')
+                ORDER BY s.subject_code, s.id");
+        $stmt->bind_param('ii', $programId, $programId); $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC); $stmt->close();
+        $used = $this->programPlacements($programId, array_column($rows, 'subject_id'));
+        foreach ($rows as &$row) { $row['subject_id'] = (int)$row['subject_id']; $row['placements'] = $used[$row['subject_id']] ?? []; }
+        return $rows;
     }
 
     /** Subjects placed in the version that have no active assignment to the program (read only; any version status). */
@@ -302,5 +409,16 @@ class ProgramSubjectAssignmentRepository
     public function archive(int $id): bool
     {
         $stmt=$this->db->prepare("UPDATE program_subject_assignments SET status='archived' WHERE id=? AND status='active'");$stmt->bind_param('i',$id);$stmt->execute();$changed=$stmt->affected_rows>0;$stmt->close();return $changed;
+    }
+    /** Active assignments of the given subjects, program code order. */
+    public function assignedPrograms(array $subjectIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $subjectIds), static fn(int $id): bool => $id > 0)));
+        if (!$ids) return [];
+        $rows = $this->db->query("SELECT a.subject_id, p.id, p.program_code, p.program_name, p.status FROM program_subject_assignments a JOIN academic_programs p ON p.id=a.academic_program_id
+            WHERE a.status='active' AND a.subject_id IN (" . implode(',', $ids) . ') ORDER BY p.program_code, p.id')->fetch_all(MYSQLI_ASSOC);
+        $out = [];
+        foreach ($rows as $r) $out[(int)$r['subject_id']][] = ['id' => (int)$r['id'], 'program_code' => $r['program_code'], 'program_name' => $r['program_name'], 'status' => $r['status']];
+        return $out;
     }
 }

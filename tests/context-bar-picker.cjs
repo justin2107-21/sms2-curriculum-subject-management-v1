@@ -329,8 +329,8 @@ const select = (index, item) => { chosen[index] = item; document.dispatchEvent(n
         assert.match(rule('.csms-ctx-row'), /display: flex;/); assert.match(rule('.csms-ctx-row'), /flex-wrap: wrap;/); assert.match(rule('.csms-ctx-row'), /align-items: flex-end;/);
         assert.match(css, /body \.main \.csms-ctx-row > :is\(\.mapping-context-bar, \.csms-ctx-root\) \{ flex: 1 1 var\(--csms-ctx-row-bar-basis, 36rem\); margin: 0; min-width: 0; \}/, 'the bar takes the rest of the row; its basis is fixed, not its content');
         assert.match(css, /body \.main \.csms-ctx-row > :where\(:not\(\.mapping-context-bar, \.csms-ctx-root\)\) \{ flex: 0 0 auto; margin-left: auto; max-width: 100%; \}/, 'the buttons keep their natural size at the right');
-        // markup: the three pages with buttons beside the bar use the shared row, and none sets its own row layout
-        for (const [page, wrapper, cssFile] of [['builder_workspace', 'builder-context-row', 'builder-workspace.css'], ['academic_program_assignment', 'assignment-context-row', 'program-assignment.css'], ['curriculum_export', 'export-top', 'curriculum-export.css']]) {
+        // markup: the pages with buttons beside the bar use the shared row, and none sets its own row layout
+        for (const [page, wrapper, cssFile] of [['builder_workspace', 'builder-context-row', 'builder-workspace.css'], ['curriculum_export', 'export-top', 'curriculum-export.css']]) {
             const source = fs.readFileSync('modules/curriculum/pages/' + page + '.php', 'utf8');
             assert.match(source, new RegExp('<div class="' + wrapper + ' csms-ctx-row">\\s*<section class="mapping-context-bar'), page + ': the bar is the first child of the shared row');
             const own = fs.readFileSync('modules/curriculum/assets/' + cssFile, 'utf8');

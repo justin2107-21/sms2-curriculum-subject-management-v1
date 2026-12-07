@@ -95,6 +95,6 @@ catch (DomainConflictException $e) {
     check(str_contains($m, 'S1') && str_contains($m, 'C1 / v1, 1st Year 1st Semester') && str_contains($m, 'C1 / v2, 4th Year 2nd Semester'), 'unassign message lists both blocking versions with terms: ' . $m);
 }
 check($one("SELECT COUNT(*) FROM program_subject_assignments WHERE id=$s1 AND status='active'") === 1, 'the blocked unassign left the assignment active');
-check(ProgramSubjectAssignmentService::placementBlockMessage('X1', array_fill(0, 7, ['curriculum_code' => 'C', 'version_label' => 'v', 'year_level' => '1st Year', 'semester' => '1st Semester'])) === 'X1 cannot be unassigned. Placed in ' . implode('; ', array_fill(0, 5, 'C / v, 1st Year 1st Semester')) . ' and 2 more. Remove it from those curriculum plans first.', 'long lists are cut at five with a count');
+check(ProgramSubjectAssignmentService::placementBlockMessage('X1', array_fill(0, 7, ['curriculum_code' => 'C', 'version_label' => 'v', 'year_level' => '1st Year', 'semester' => '1st Semester'])) === 'This subject is placed in a curriculum of this program. Remove it from the curriculum first. X1 is placed in ' . implode('; ', array_fill(0, 5, 'C / v, 1st Year 1st Semester')) . ' and 2 more.', 'long lists are cut at five with a count');
 
 echo "program-assignment-reconcile: $checks checks passed on $dbName\n";

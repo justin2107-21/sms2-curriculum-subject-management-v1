@@ -1,6 +1,7 @@
 <?php
 // Placement => assignment. Placing a subject in a BCP curriculum version assigns it to that version's program in the same
-// transaction (Builder add, New subject with a placement, revision copy); idempotent; audit-logged. The CHED sample importer
+// transaction (Builder add, revision copy); idempotent; audit-logged. The subject form never places (422); its New subject inside a
+// program assigns without placing. The CHED sample importer
 // assigns nothing. Moving or removing a placement never unassigns; unassign stays blocked while placed; a role that may not place
 // still gets 403. CLI only. Run with DB_NAME=sms_db_uitest as the structure source: the test copies its table structure into a
 // disposable schema, works there through a loopback PHP server and drops it; no row is written to sms_db or sms_db_uitest.
@@ -70,7 +71,7 @@ try {
         $client->request('auth/signin.php');
         $r = $client->request('shared/auth_actions.php', ['action' => 'login', 'username' => $username, 'password' => $loginPassword], 'POST');
         ok($r['status'] === 200, 'Fixture login ' . $username);
-        $client->request('modules/curriculum/pages/subjects.php');
+        $client->request('modules/curriculum/pages/academic_programs.php'); // any page: the client then holds the CSRF token
     }
     $place = fn(FoundationHttpClient $c, int $subject, string $sem = '1st Semester') => $c->api('assignment', 'map_subject', ['academic_program_id' => 1, 'curriculum_id' => 1,
         'curriculum_version_id' => 1, 'subject_id' => $subject, 'year_level' => '1st Year', 'semester' => $sem, 'is_required' => '1'], 'POST');
@@ -92,17 +93,19 @@ try {
     ok($r['status'] === 200 && $rows(1) === 1 && $assigned(1) === 1 && $autoAudits(1) === 1, 'Moving a placement changes no assignment');
     $aid = (int)$one('SELECT id FROM program_subject_assignments WHERE academic_program_id=1 AND subject_id=1');
     $r = $mgr->api('program_assignment', 'remove', ['id' => $aid], 'POST');
-    ok($r['status'] === 409 && str_contains($r['body'], 'cannot be unassigned') && $assigned(1) === 1, 'Unassign still blocked while placed (' . $r['status'] . ')');
+    ok($r['status'] === 409 && str_contains($r['body'], 'This subject is placed in a curriculum of this program. Remove it from the curriculum first.') && $assigned(1) === 1, 'Unassign still blocked while placed (' . $r['status'] . ')');
     $r = $mgr->api('assignment', 'remove', ['id' => $pid], 'POST');
     ok($r['status'] === 200 && $assigned(1) === 1, 'Removing the placement keeps the assignment');
     // 4. No permission to place: 403, nothing placed or assigned.
     $r = $place($view, 4);
     ok($r['status'] === 403 && (int)$one('SELECT COUNT(*) FROM curriculum_version_subjects WHERE curriculum_version_id=1 AND subject_id=4') === 0 && $assigned(4) === 0, 'Role without curriculum.update: 403 (' . $r['status'] . ')');
-    // 5. New subject with a placement: assigned too.
+    // 5. The subject form never places (placement is the Builder's); New subject inside a program assigns it without placing it.
     $r = $mgr->api('subject', 'create', ['subject_code' => 'AA106', 'subject_title' => 'Auto New', 'units' => '3', 'status' => 'active',
         'curriculum_version_id' => 1, 'year_level' => '1st Year', 'semester' => '1st Semester', 'is_required' => '1'], 'POST');
+    ok($r['status'] === 422 && (int)$one("SELECT COUNT(*) FROM subjects WHERE subject_code='AA106'") === 0, 'Subject form with a placement: 422, nothing written (' . $r['status'] . ')');
+    $r = $mgr->api('subject', 'create', ['subject_code' => 'AA106', 'subject_title' => 'Auto New', 'units' => '3', 'status' => 'active', 'program_ids' => '[1]'], 'POST');
     $new = (int)($r['json']['subject']['id'] ?? 0);
-    ok($r['status'] === 201 && array_key_exists('placement_error', $r['json'] ?? []) && $r['json']['placement_error'] === null && $new > 0 && $assigned($new) === 1, 'New subject with a placement is assigned (' . $r['status'] . ')');
+    ok($r['status'] === 201 && $new > 0 && $assigned($new) === 1 && (int)$one("SELECT COUNT(*) FROM curriculum_version_subjects WHERE subject_id=$new") === 0, 'New subject inside the program: assigned, placed nowhere (' . $r['status'] . ')');
     // 6. Revision copy: the reference's placements are assigned to the program (fixture: tests/curriculum-revision-fixture.php).
     $f = revisionFixture($conn, 1, 'aa' . bin2hex(random_bytes(3)), false, assigned: false);
     $fixtureAssigned = fn(): int => (int)$one("SELECT COUNT(*) FROM program_subject_assignments WHERE status='active' AND academic_program_id=" . (int)$f['program']);
@@ -119,11 +122,9 @@ try {
     ok($code === 0 && $sample > 0 && (int)$one("SELECT COUNT(*) FROM curriculum_version_subjects WHERE curriculum_version_id=$sample AND subject_id=5") === 1, 'Sample imported and reuses S5: ' . trim($out));
     ok((int)$one('SELECT COUNT(*) FROM program_subject_assignments') === $before && $assigned(5) === 0, 'The CHED sample import assigns nothing');
     ok((new ProgramSubjectAssignmentService($conn))->assignPlaced($sample, 5, 1) === null && $assigned(5) === 0, 'assignPlaced refuses the CHED sample');
-    // The page: new Assignment tooltip; "Assign N placed subjects" starts hidden and shows only when N > 0.
-    $page = $mgr->request('modules/curriculum/pages/academic_program_assignment.php')['body'];
-    ok(str_contains($page, 'id="assignmentInfoTip">Assigned = part of this program&#039;s subject catalog. Subjects placed in any of the program&#039;s curricula are assigned automatically.<')
-        || str_contains($page, "id=\"assignmentInfoTip\">Assigned = part of this program's subject catalog. Subjects placed in any of the program's curricula are assigned automatically.<"), 'Assignment tooltip text');
-    ok(str_contains($page, '<span class="assignment-reconcile" hidden>'), 'Assign placed subjects starts hidden');
+    // The page: the "Assign N placed subjects" notice starts hidden and shows only when N > 0 (program-assignment.js).
+    $page = $mgr->request('modules/curriculum/pages/academic_program_assignment.php', ['program_id' => 1])['body']; // one program open
+    ok(str_contains($page, 'id="placedNotice" role="status" hidden'), 'Assign placed subjects starts hidden');
     echo "PASS: placement auto-assign ($checks checks)\n";
 } finally {
     foreach ($clients as $c) $c->close();

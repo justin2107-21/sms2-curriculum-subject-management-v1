@@ -30,7 +30,7 @@ final class ProvisionalRoles
                     'subject.view', 'subject.create', 'subject.update', 'subject_history.view', 'prerequisite.view', 'elective.view', 'grade_weighting.view', 'equivalency.view',
                     'compliance.view', 'curriculum_export.view', 'curriculum_export.official', 'archive.view', 'archive.restore'])],
             'staff' => ['label' => 'Staff', 'user_type' => 'Staff', 'description' => 'Prepares curriculum drafts and submits them for review.',
-                'permissions' => array_merge($base, ['program.view', 'program_assignment.view', 'curriculum.view', 'curriculum.view_unapproved', 'curriculum.create', 'curriculum.update',
+                'permissions' => array_merge($base, ['program.view', 'program_assignment.view', 'program_assignment.manage', 'curriculum.view', 'curriculum.view_unapproved', 'curriculum.create', 'curriculum.update',
                     'curriculum.version.create', 'curriculum.version.clone', 'curriculum.review.submit', 'curriculum.reference.attach',
                     'subject.view', 'subject.create', 'subject.update', 'subject_history.view', 'prerequisite.view', 'prerequisite.manage', 'elective.view', 'elective.manage',
                     'curriculum.outcome_mapping.manage', 'curriculum.clo.manage', 'curriculum.assessment_plan.manage', 'grade_weighting.view', 'grade_weighting.manage',
@@ -40,7 +40,7 @@ final class ProvisionalRoles
                     'curriculum.reference.classify', 'compliance.reference.verify', 'subject.view', 'subject_history.view', 'prerequisite.view', 'elective.view', 'grade_weighting.view',
                     'equivalency.view', 'equivalency.manage', 'compliance.view', 'compliance.run', 'curriculum_export.view', 'curriculum_export.official'])],
             'acad_faculty' => ['label' => 'Acad — Faculty', 'user_type' => 'Acad', 'description' => 'Reads curricula, maps and prerequisites.',
-                'permissions' => array_merge($base, ['program.view', 'curriculum.view', 'subject.view', 'prerequisite.view', 'elective.view'])],
+                'permissions' => array_merge($base, ['program.view', 'program_assignment.view', 'curriculum.view', 'subject.view', 'prerequisite.view', 'elective.view'])],
         ];
         // rbac.manage and settings.view stay Super Admin only; user.manage goes no lower than Admin (it is in Admin's defaults).
         foreach ($definitions as &$definition) {

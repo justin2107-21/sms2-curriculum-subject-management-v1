@@ -16,7 +16,6 @@ $sidebarMain = [
 ];
 $sidebarRecords = [
     ['Academic Programs', $sidebarPages . 'academic_programs.php', 'fa-graduation-cap', ['academic-programs'], 'program.view', false],
-    ['Subjects', $sidebarPages . 'subjects.php', 'fa-book', ['subjects'], 'subject.view', false],
 ];
 $sidebarCurriculum = [
     ['Curriculum Builder', $sidebarPages . 'curriculum_builder.php', 'fa-table-list', ['curriculum-builder'], 'curriculum.view', true],

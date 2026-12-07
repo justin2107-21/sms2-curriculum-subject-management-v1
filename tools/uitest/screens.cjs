@@ -159,7 +159,7 @@ async function main() {
         await sleep(1500); // charts and fonts settle
         const finalPath = await evaluate('location.pathname + location.search');
         const name = `${role}-${url.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '')}-${width}.png`;
-        if (!['superdash', 'rerender', 'staffheader', 'faculty', 'sidebaractive', 'ctxfirst'].includes(arg('probe', ''))) await shot(path.join(out, name)); // superdash: DOM checks only, no screenshots
+        if (!['superdash', 'rerender', 'staffheader', 'faculty', 'sidebaractive', 'ctxfirst', 'subjectmerge'].includes(arg('probe', ''))) await shot(path.join(out, name)); // superdash: DOM checks only, no screenshots
         const overflow = await evaluate('document.documentElement.scrollWidth > window.innerWidth');
         const contentOverflow = await evaluate('(() => { const c = document.querySelector("main.content, .main .content"); return c ? c.scrollWidth - c.clientWidth : 0; })()');
         const sidebar = await sidebarCheck();
@@ -351,6 +351,79 @@ async function main() {
         r.recentGroups = opened ? opened.groups : null;   // null means the panel did not open: the check below fails, the step still reports
         return r;
       });
+    }
+
+    // Academic Strand/Course Assignment (DOM checks only, no screenshots, read only). Every role: the tabs, the access chip, which
+    // buttons sit in the tab row, the program's flat table with "Used in", the catalog's tabs / filters / pagination, the subject dialog
+    // opened from a row, no Subjects link in the sidebar and the old Subjects URL redirect. Program: --program=<id>.
+    if (arg('probe', '') === 'subjectmerge') {
+      // Read only: one view (program list, Unassigned subjects, one program), spacing against Offering History and Academic Programs.
+      const P = `${base}/modules/curriculum/pages/program_centric_assignment.php`, pid = arg('program', '');
+      const waitFor = async (expr, ms = 12000) => { for (let t = 0; t < ms; t += 200) { if (await evaluate(`(() => { try { return !!(${expr}); } catch (e) { return false; } })()`)) return true; await sleep(200); } return false; };
+      // [left gutter, right gutter, header-to-first-block gap].
+      const spacing = first => `(() => { const m = document.querySelector('main.content'), h = m.querySelector(':scope > .page-title-bar'), e = document.querySelector('${first}'); if (!h || !e) return location.pathname.split('/').pop(); const c = m.getBoundingClientRect(), b = e.getBoundingClientRect(); return [Math.round(b.left - c.left), Math.round(c.right - b.right), Math.round(b.top - h.getBoundingClientRect().bottom)]; })()`;
+      const between = (a, b) => `Math.round(document.querySelector('${b}').getBoundingClientRect().top - document.querySelector('${a}').getBoundingClientRect().bottom)`;
+      const pick = async (id, value) => { await evaluate(`(() => { const s = document.getElementById('${id}'); s.value = '${value}'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`); await sleep(1300); };
+      const type = async (id, value) => { await evaluate(`(() => { const s = document.getElementById('${id}'); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`); await sleep(1500); };
+      const buttons = `[...new Set([...document.querySelectorAll('main.content button.primary-action-button, main.content .assignment-actions button.button-muted, main.content [data-assign]')].filter(b => b.offsetParent).map(b => b.textContent.trim()))]`;
+      const sideways = `document.documentElement.scrollWidth > document.documentElement.clientWidth`;
+      const r = report.subjectMerge = { role };
+      await setWidth(1440);
+      const click = async sel => { await evaluate(`(() => { const e = document.querySelector('${sel}'); if (!e) return false; e.click(); return true; })()`); await sleep(1800); };
+      const view = () => evaluate(`({ url: location.search, view: document.getElementById('programAssignmentWorkspace').dataset.view, q: document.getElementById('subjectFind').value, level: document.getElementById('cardLevel').value, cards: document.querySelectorAll('#cardGroups a.csms-program-card').length, scroll: Math.round(scrollY), back: document.getElementById('backLabel')?.textContent, heading: document.getElementById('programHeading')?.textContent })`);
+      const api = path => evaluate(`fetch('../http/${path}', { credentials: 'same-origin' }).then(r => r.json()).then(j => j.data || j)`);
+      await navigate(P); await waitFor(`document.querySelector('a.csms-program-card')`);
+      const cards = (await api('subject_actions.php?action=program_cards&per_page=100')).programs;
+      const shs = cards.find(c => c.level === 'shs'), empty = cards.find(c => !Number(c.assigned_count));
+      r.list = await evaluate(`({ counts: document.querySelectorAll('main .csms-ctx-row__count').length, space: ${spacing('#cardsView .csms-filter-row')}, toContent: ${between('#cardsView .csms-filter-row', '#programList')}, sideways: ${sideways} })`);
+      // Scroll position on the full list: in-page back, browser back, and a refresh.
+      await evaluate('scrollTo(0, 700); true'); await sleep(600);
+      r.scrollSaved = (await view()).scroll;
+      const last = 'document.querySelectorAll("#cardGroups a.csms-program-card")';
+      const openVisible = async () => { await evaluate('(() => { const a = [...' + last + '].find(x => x.getBoundingClientRect().top > 100); a.click(); return true; })()'); await sleep(2000); };
+      await openVisible(); await click('#backToList'); r.scrollInPageBack = (await view()).scroll;
+      await openVisible(); await evaluate('history.back(); true'); await sleep(2000); r.scrollBrowserBack = (await view()).scroll;
+      await navigate(await evaluate('location.href')); await sleep(3000); r.scrollRefresh = (await view()).scroll;
+      await evaluate('scrollTo(0, 0); true'); await sleep(500);
+      // Filtered list, scrolled, open a card, then the in-page back button.
+      await pick('cardLevel', 'college'); await type('subjectFind', 'bs');
+      await evaluate('scrollTo(0, 400); true'); await sleep(500);
+      r.before = await view();
+      await evaluate(`(() => { const a = [...document.querySelectorAll('#cardGroups a.csms-program-card')].find(x => x.dataset.program === '${pid}') || document.querySelector('#cardGroups a.csms-program-card'); a.click(); return true; })()`); await sleep(2000);
+      r.opened = await view();
+      await click('#backToList'); r.inPageBack = await view();
+      await evaluate('history.forward(); true'); await sleep(2000); r.forward = await view();
+      await navigate(await evaluate('location.href')); await sleep(2500); r.refreshProgram = await view();
+      await click('#backToList'); r.backAfterRefresh = await view();
+      await navigate(await evaluate('location.href')); await sleep(2500); r.refreshList = await view();
+      // A direct link (no list entry before it): back uses the saved filter.
+      await navigate(`${P}?program_id=${pid}`); await waitFor(`document.querySelector('#programSubjectRows tr[data-row]')`);
+      r.direct = await view();
+      r.program = await evaluate(`({ totals: document.getElementById('programTotals').textContent, counts: document.querySelectorAll('main .csms-ctx-row__count').length, heads: [...document.querySelectorAll('#programSubjectPanel th')].map(t => t.textContent), cells: [...document.querySelectorAll('#programSubjectRows tr')].slice(0, 10).map(t => t.cells[3].textContent).join(','), align: getComputedStyle(document.querySelector('#programSubjectRows td:nth-child(4)')).textAlign, options: [...document.getElementById('usedFilter').options].map(o => o.textContent).slice(-2), sideways: ${sideways} })`);
+      // The first locked and the first editable subject of the program: the dialog's footer buttons.
+      const rows = (await api(`program_assignment_actions.php?action=program_subjects&program_id=${pid}&per_page=50`)).subjects;
+      const found = {};
+      for (const row of rows) { const sub = (await api(`subject_actions.php?action=get&id=${row.subject_id}`)).subject; const k = sub.editable === false ? 'locked' : 'editable'; if (!found[k]) found[k] = row.subject_code; if (found.locked && found.editable) break; }
+      for (const [kind, code] of Object.entries(found)) {
+        await type('assignmentSearch', code);
+        await click('#programSubjectRows tr[data-row]');
+        r['dialog_' + kind] = await evaluate(`({ code: document.getElementById('subjectDialogTitle').textContent, buttons: [...document.querySelectorAll('#subjectDialogFooter button')].map(b => b.textContent.trim() + (b.disabled ? ' (disabled: ' + (b.parentElement.title || '').slice(0, 40) + ')' : '')), usedIn: document.querySelectorAll('.subject-used-table tbody tr').length })`);
+        await click('#subjectDialogX');
+      }
+      await click('#backToList'); r.directBack = await view();
+      for (const [name, card] of [['strand', shs], ['emptyProgram', empty]]) {
+        if (!card) { r[name] = 'none'; continue; }
+        await navigate(`${P}?program=${card.id}`); await sleep(2500);
+        r[name] = await evaluate(`({ code: document.getElementById('programHeading').textContent.split(' ')[0], back: document.getElementById('backLabel').textContent, toolbar: !document.getElementById('assignmentFilters').hidden, table: !document.getElementById('programSubjectPanel').hidden, empty: document.getElementById('programEmpty').hidden ? null : document.getElementById('programEmpty').innerText.replace(/\\s+/g, ' '), sideways: ${sideways} })`);
+      }
+      if (empty && role === 'staff') {
+        await click('#programEmpty [data-empty-action="assignButton"]');
+        r.emptyAssign = await evaluate(`!document.getElementById('assignModal').hidden`);
+        await click('#assignModal .modal-close-button');
+        await click('#programEmpty [data-empty-action="newSubjectButton"]');
+        r.emptyNew = await evaluate(`!document.getElementById('subjectDialog').hidden && document.getElementById('subjectDialogContext').textContent`);
+      }
+      r.issues = issues;
     }
 
     // The old review-panel flow drove the retired Curricula page; the Builder probe (-Probe builder -BuilderFlow) covers review dialogs.

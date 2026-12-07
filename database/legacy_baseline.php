@@ -66,6 +66,10 @@ function csms_legacy_baseline_declared_changes(): array
             'checksum' => '699ba8e590b2999d5bd4715f1a499e65ff21025f7a6a396fa35c4eb762af6619',
             'new_role_grants_only' => true, // the only grant is curriculum.create to staff (a role added by 027)
         ],
+        '036_program_assignment_grants.sql' => [
+            'checksum' => '0b0ebfde602f24544d23ce23118679033a23364660257673ca6dd5acb56b2b2a',
+            'new_role_grants_only' => true, // program_assignment.manage to staff, program_assignment.view to acad_faculty (roles added by 027)
+        ],
     ];
 }
 

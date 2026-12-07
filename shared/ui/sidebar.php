@@ -18,7 +18,6 @@ if (!function_exists('ui_sidebar')) {
         ];
         $records = [
             ['Academic Programs', $page('academic_programs.php'), 'mortarboard', 'academic-programs', 'program.view'],
-            ['Subjects', $page('subjects.php'), 'book', 'subjects', 'subject.view'],
         ];
         $curriculum = [
             ['Curriculum Builder', $page('curriculum_builder.php'), 'table', 'curriculum-builder', 'curriculum.view'],

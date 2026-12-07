@@ -21,21 +21,17 @@ assert.equal(ui.subjectReferenceChip({ status: 'inactive', record_source: null }
 assert.deepEqual([ref, { status: 'active', record_source: 'x' }, { status: 'active' }, { status: 'inactive' }, { status: 'inactive', record_source: '' }].map(ui.subjectStatusKind),
     ['reference', 'reference', 'active', 'inactive', 'inactive'], 'status kind for filters: reference-only whatever its stored status');
 
-// Subjects page: one statusChip for search hits, Matching subjects, the unplaced list, the program view and details.
-const master = read('modules/curriculum/assets/subject-master.js');
+// Subject dialog: the one statusChip of subject-form.js.
+const master = read('modules/curriculum/assets/subject-form.js');
 const statusChip = vm.runInNewContext(slice(master, 'const statusChip = ', 'const friendly = ') + '; statusChip;', { ui });
 assert.equal(statusChip(ref).includes('Reference only'), true);
 assert.equal(statusChip({ status: 'inactive' }), '<span class="csms-chip csms-chip--archived">Inactive</span>', "BCP inactive: the red Inactive chip");
 assert.equal(statusChip({ status: 'active' }), '<span class="csms-chip csms-chip--approved">Active</span>');
-const calls = [...master.matchAll(/statusChip\(([^)]*)\)/g)].map(m => m[1]);
-assert.deepEqual(calls.sort(), ['r', 'row', 'row', 'subject'], 'every chip on the page gets the whole record');
-// Program view "All statuses" filter: Reference only is its own option and filters by the shared kind (not the stored status).
-const page = read('modules/curriculum/pages/subjects.php');
-assert.match(page, /<select class="csms-select" id="programStatus"[^>]*><option value="">All statuses<\/option><option value="active">Active<\/option><option value="inactive">Inactive<\/option><option value="reference">Reference only<\/option><\/select>/);
-assert.ok(master.includes('(!status || ui.subjectStatusKind(r) === status)') && master.includes("['active', 'inactive', 'reference'].includes(p.get('pst'))"), 'program view filter and its URL value use the shared kind');
+const list = read('modules/curriculum/assets/subject-catalog.js');
+assert.ok(master.includes('statusChip(subject)') && list.includes('referenceChip(row)') && list.includes('ui.statusBadge(row.status)'), 'dialog chip gets the whole record; the Unassigned list marks reference copies');
 const rows = [{ status: 'active' }, { status: 'inactive' }, ref];
-assert.deepEqual(['active', 'inactive', 'reference'].map(s => rows.filter(r => ui.subjectStatusKind(r) === s).length), [1, 1, 1], 'each option matches only its own subjects');
-// Academic Program Assignment: the same shared chip in the subject rows and the usage dialog.
-const pa = read('modules/curriculum/assets/program-assignment.js');
-assert.ok(pa.includes('subjectChip({ status: r.subject_status, record_source: r.record_source })') && pa.includes("(ui.subjectReferenceChip(subject) || chip(active ? 'approved' : 'inactive'"), 'Program Assignment uses the shared chip');
-console.log('PASS: subject status chip (one shared Reference only chip + kind; Subjects page chips and program-view filter; Program Assignment; BCP Active / Inactive unchanged)');
+assert.deepEqual(['active', 'inactive', 'reference'].map(s => rows.filter(r => ui.subjectStatusKind(r) === s).length), [1, 1, 1], 'each kind matches only its own subjects');
+// Academic Strand/Course Assignment tables: status is the shared badge; a reference-only copy gets the small "Reference" chip by its code.
+const pa = read('modules/curriculum/assets/program-assignment.js'), form = read('modules/curriculum/assets/subject-form.js');
+assert.ok(pa.includes('referenceChip(r)') && pa.includes('ui.statusBadge(r.subject_status)') && form.includes("record?.record_source ? ' <span class=\"csms-chip csms-chip--reference\""), 'Program table: Reference chip only for reference-only subjects');
+console.log('PASS: subject status chip (one shared Reference only chip + kind; subject dialog; Reference chip in the tables; BCP Active / Inactive unchanged)');

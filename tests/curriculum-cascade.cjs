@@ -66,20 +66,16 @@ const css = fs.readFileSync('modules/curriculum/assets/curriculum.css', 'utf8');
 assert.match(css, /\.record-autocomplete-options\s*\{[^}]*max-height:\s*146px/s);
 assert.match(css, /\.record-autocomplete-options\s*\{\s*max-height:\s*146px;/s);
 for (const file of [
-    'modules/curriculum/assets/subject-master.js',
     'modules/curriculum/assets/subject-mapping-final.js',
     'modules/curriculum/assets/curriculum-export.js'
 ]) assert.match(fs.readFileSync(file, 'utf8'), /createCascadingAutocomplete/);
-const subjects = fs.readFileSync('modules/curriculum/assets/subject-master.js', 'utf8');
-assert.match(subjects, /Grade 11.*Grade 12/);
-assert.match(subjects, /1st Year.*2nd Year.*3rd Year.*4th Year/);
-assert.match(subjects, /1st Semester.*2nd Semester/);
-assert.ok(subjects.includes('function yearOptions(item) {') && subjects.includes('const shs = item && '), 'year choices must accept a cleared/null program selection');
-const subjectsPage = fs.readFileSync('modules/curriculum/pages/subjects.php', 'utf8');
-assert.ok(subjectsPage.includes('curriculum-common.js') && subjectsPage.includes('subject-master.js'));
-assert.ok(subjects.includes("$('newSubjectButton')?.addEventListener('click', openCreate)"), 'New subject click is bound to openCreate');
-assert.ok(subjects.indexOf('function openCreate()') >= 0 && subjects.indexOf('dialog.open()', subjects.indexOf('function openCreate()')) > 0);
-console.log('PASS: cascade dependencies, stale-ID clearing, null-safe program reset, three-row dropdown cap, and early New Subject click binding');
+// The Subjects page is merged into Academic Strand/Course Assignment: its dialog has no program / year / semester placement picker.
+const subjects = fs.readFileSync('modules/curriculum/assets/subject-catalog.js', 'utf8');
+const subjectsPage = fs.readFileSync('modules/curriculum/pages/academic_program_assignment.php', 'utf8');
+assert.ok(subjectsPage.includes('curriculum-common.js') && subjectsPage.includes('subject-form.js') && subjectsPage.includes('subject-catalog.js'));
+const programJs = fs.readFileSync('modules/curriculum/assets/program-assignment.js', 'utf8');
+assert.ok(programJs.includes("$('newSubjectButton')?.addEventListener('click'") && programJs.includes('subjectForm?.openCreate({ id: programId'), 'New subject (inside a program) click is bound to openCreate');
+console.log('PASS: cascade dependencies, stale-ID clearing, null-safe program reset, three-row dropdown cap, and New Subject click binding');
 
 (async () => {
     const searches = [];
