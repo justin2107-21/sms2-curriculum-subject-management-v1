@@ -1,8 +1,8 @@
 <?php
 // Staff creates a curriculum with its first Draft version (migration 035), over HTTP, against sms_db_uitest.
 // Allowed: Staff curriculum + first version (Draft, owned by Staff, audit entries). Denied (403): Staff program create /
-// update / archive and review decide; Acad Office and Acad Faculty curriculum create. Pages: Staff sees "New curriculum"
-// and no program actions; the access chip is "Can edit" for Staff and "Read-only for your role" for both Acad roles.
+// update / archive and review decide; Acad Office and Acad Faculty curriculum create. Pages: Staff sees "New curriculum" in the Builder
+// only; Academic Programs is read-only for Staff and both Acad roles, with Open in Builder for everyone.
 // Every row this test adds is deleted at the end (curriculum, version, review events, audit entries, preferences).
 //   DB_NAME=sms_db_uitest php tests/staff-curriculum-create-http.php   (needs .env.uitest from tools/uitest/seed-users.php)
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -52,15 +52,17 @@ try {
     // ---- Staff ----
     $c = $login('STAFF');
     $page = $c->request('modules/curriculum/pages/academic_programs.php')['body'];
-    $check($chip($page) === 'edit', 'Staff: access chip is Can edit, not Read-only');
-    $check(str_contains($page, 'id="programNewCurriculum"') && str_contains($page, 'id="builderCurriculumModal"'), 'Staff: New curriculum action and dialog are on the page');
+    $check($chip($page) === 'readonly', 'Staff: Academic Programs is Read-only (program permissions only)');
+    $check(!str_contains($page, 'programNewCurriculum') && !str_contains($page, 'builderCurriculumModal') && str_contains($page, 'id="programRecordCurricula"'), 'Staff: the program record lists curricula and creates none');
+    $builder = $c->request('modules/curriculum/pages/curriculum_builder.php')['body'];
+    $check(str_contains($builder, 'data-can-create-curriculum="1"') && str_contains($builder, 'id="builderCurriculumModal"') && $chip($builder) === 'edit', 'Staff: New curriculum is in the Builder');
     $check(!str_contains($page, 'id="newProgramButton"') && !str_contains($page, 'id="programDetailsEdit"') && !str_contains($page, 'id="programDetailsArchive"'), 'Staff: no New Program, Edit or Archive');
-    $made = $c->api('curriculum', 'create', ['academic_program_id' => $bsit, 'curriculum_code' => $code, 'curriculum_name' => 'TEST 2027'], 'POST');
+    $made = $c->api('curriculum', 'create', ['academic_program_id' => $bsit, 'curriculum_code' => $code, 'curriculum_name' => 'TEST 2027', 'first_version_label' => 'v1'], 'POST');
     $check(in_array($made['status'], [200, 201], true) && !empty($made['json']['curriculum']['id']), 'Staff creates curriculum TEST 2027 (' . $made['status'] . ' ' . ($made['json']['message'] ?? '') . ')');
     $curriculumId = (int)($made['json']['curriculum']['id'] ?? 0);
-    $version = $c->api('version', 'create', ['curriculum_id' => $curriculumId, 'version_label' => 'v1'], 'POST');
-    $versionId = (int)($version['json']['version']['id'] ?? 0);
-    $check(in_array($version['status'], [200, 201], true) && $versionId > 0, 'Staff creates its first version (' . $version['status'] . ')');
+    // The first version comes with the curriculum, in the same request and transaction.
+    $versionId = (int)($made['json']['curriculum']['first_version']['id'] ?? 0);
+    $check($versionId > 0, 'Its first version is created with it');
     $row = $db->query("SELECT status, review_status, created_by FROM curriculum_versions WHERE id=$versionId")->fetch_assoc();
     $check(($row['status'] ?? '') === 'draft' && in_array($row['review_status'] ?? '', ['not_started', 'draft'], true) && (int)($row['created_by'] ?? 0) === $staffId, 'First version is a Draft owned by Staff');
     $check((int)$one("SELECT created_by FROM curricula WHERE id=$curriculumId") === $staffId, 'Curriculum is owned by Staff');
@@ -82,14 +84,15 @@ try {
         $c = $login($key);
         $page = $c->request('modules/curriculum/pages/academic_programs.php')['body'];
         $check($chip($page) === 'readonly', "$label: access chip is still Read-only for your role");
-        $check(!str_contains($page, 'id="programNewCurriculum"'), "$label: no New curriculum action");
+        $check(!str_contains($page, 'programNewCurriculum') && str_contains($c->request('modules/curriculum/pages/curriculum_builder.php')['body'], 'data-can-create-curriculum="0"'), "$label: no New curriculum, in the program record or the Builder");
         $check($c->api('curriculum', 'create', ['academic_program_id' => $bsit, 'curriculum_code' => $code . 'A', 'curriculum_name' => 'x'], 'POST')['status'] === 403, "$label curriculum create is 403");
         $c->close();
     }
     // ---- Admin: unchanged ----
     $c = $login('ADMIN');
     $page = $c->request('modules/curriculum/pages/academic_programs.php')['body'];
-    $check($chip($page) === 'edit' && str_contains($page, 'id="newProgramButton"') && str_contains($page, 'id="programNewCurriculum"'), 'Admin: program and curriculum actions unchanged');
+    $check($chip($page) === 'edit' && str_contains($page, 'id="newProgramButton"') && !str_contains($page, 'programNewCurriculum'), 'Admin: program actions unchanged, New curriculum moved out');
+    $check(str_contains($c->request('modules/curriculum/pages/curriculum_builder.php')['body'], 'data-can-create-curriculum="1"'), 'Admin: New curriculum is in the Builder');
     $c->close();
 } catch (Throwable $e) {
     $check(false, 'exception: ' . $e->getMessage());

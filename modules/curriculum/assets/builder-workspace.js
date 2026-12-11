@@ -23,9 +23,13 @@
         exportVersion: flag('canExport'), exportDraft: flag('canExportDraft'), exportOfficial: flag('canExportOfficial'), history: flag('canHistory')
     };
     const me = Number(root.dataset.userId) || 0;
-    const state = { ticket: 0, versionId: 0, ws: null, summary: null, review: null, placements: [], graph: null, tab: 'plan' };
+    const state = { program: null, ticket: 0, versionId: 0, ws: null, summary: null, review: null, placements: [], graph: null, tab: 'plan' };
 
     // ---- Context bar --------------------------------------------------------------------------------------------
+    // The selected program record, however it was chosen (picker, address, saved context): New curriculum starts from it.
+    document.addEventListener('csms:curriculum-context-selection', function (event) {
+        if (Number(event.detail?.index) === 0) state.program = event.detail.item || null;
+    });
     const cascade = ui.createCascadingAutocomplete({
         // The shared working-context script resolves the address, then the saved context (UI_Decisions D4).
         levels: [
@@ -47,7 +51,8 @@
                 })).curricula : [],
                 getId: item => item.id,
                 format: item => ({ label: item.curriculum_code + ' — ' + item.curriculum_name, code: item.curriculum_code, title: item.curriculum_name }),
-                footer: can.createCurriculum ? { label: '+ New curriculum', onClick: () => openCurriculumForm('create') } : null
+                footer: can.createCurriculum ? { label: '+ New curriculum', onClick: () => openCurriculumForm('create') } : null,
+                pageShowsEmpty: true   // showNoCurriculum()
             },
             {
                 input: $('versionSearch'), valueInput: $('versionId'), list: $('versionOptions'),
@@ -65,15 +70,29 @@
         onChange: function (index, item, id, action) {
             if (index === 2 && action === 'select') loadVersion(Number(id));
             else clearVersion();
+            if (index === 0 && action === 'select') showNoCurriculum(item);
         }
     });
 
-    function showState(title, text, icon) {
+    function showState(title, text, icon, actionHtml) {
         $('builderVersion').hidden = true;
         const box = $('builderState');
         box.hidden = false;
-        box.innerHTML = '<i class="fa-solid ' + (icon || 'fa-table-list') + '" aria-hidden="true"></i><h2>' + esc(title) + '</h2>' + (text ? '<p>' + esc(text) + '</p>' : '');
+        box.innerHTML = '<i class="fa-solid ' + (icon || 'fa-table-list') + '" aria-hidden="true"></i><h2>' + esc(title) + '</h2>' + (text ? '<p>' + esc(text) + '</p>' : '') + (actionHtml || '');
     }
+
+    // A program without any curriculum: says so, with New curriculum for the roles that may create one.
+    async function showNoCurriculum(program) {
+        const ticket = state.ticket;
+        let total;
+        try {
+            total = Number((await ui.fetchJson(api.curricula, { action: 'list', page: 1, per_page: 10, search: '', status: '', academic_program_id: program.id })).pagination.total_records);
+        } catch (error) { return; }   // the picker reports lookup errors itself
+        if (ticket !== state.ticket || total !== 0) return;
+        showState('No curriculum for ' + program.program_code + ' yet.', '', 'fa-folder-open', can.createCurriculum
+            ? '<button type="button" class="primary-action-button" data-new-curriculum><i class="fa-solid fa-plus" aria-hidden="true"></i> New curriculum</button>' : '');
+    }
+    $('builderState').addEventListener('click', event => { if (event.target.closest('[data-new-curriculum]')) openCurriculumForm('create'); });
 
     function clearVersion() {
         state.ticket++;
@@ -303,7 +322,6 @@
                 parts.push('<button type="button" class="secondary-action-button" id="builderExportOff" disabled title="' + esc(why) + '" aria-describedby="builderExportWhy"><i class="fa-solid fa-download" aria-hidden="true"></i> Export</button><span class="sr-only" id="builderExportWhy">' + esc(why) + '</span>');
             }
         }
-        parts.push('<a href="subject_mapping.php?' + esc(query.toString()) + '&amp;tab=outcomes" class="secondary-action-button"><i class="fa-solid fa-graduation-cap" aria-hidden="true"></i> Graduate outcomes</a>');
         $('builderLinks').innerHTML = parts.join('');
     }
 
@@ -852,13 +870,14 @@
     });
 
     // ---- Versions drawer, new and renamed curricula and versions (slice 4) -------------------------------------
-    // Every refusal is the server's. Pages reload after a create or rename so the selector shows the new names.
+    // Every refusal is the server's. A new curriculum opens in place; the page reloads after a new version or a rename so
+    // the selector shows the new names.
     const FLASH = 'csms.builder.flash';
     function flash(message) { try { sessionStorage.setItem(FLASH, message || ''); } catch (error) { /* storage may be disabled */ } }
     try { const pending = sessionStorage.getItem(FLASH); if (pending) { sessionStorage.removeItem(FLASH); setTimeout(() => ui.showToast(pending, 'success'), 600); } } catch (error) { /* ignore */ }
     const programId = () => $('programId').value || (state.ws && state.ws.academic_program_id) || '';
     const go = (program, curriculum, version) => { window.location.search = new URLSearchParams(Object.assign({ program_id: program, curriculum_id: curriculum }, version ? { version_id: version } : {})).toString(); };
-    // ---- More menu (version header): rename version, rename curriculum, compare ----
+    // ---- More menu (version header): rename version, rename curriculum, compare, graduate outcomes (Subject Mapping) ----
     // Items appear only when the role and the version state allow them; the server still decides every action.
     const moreMenu = $('builderMoreMenu');
     function moreItems() {
@@ -866,6 +885,7 @@
         if (can.editPlan && ws.editable) items.push({ label: 'Rename version', run: () => openVersionForm('rename', { id: ws.id, version_label: ws.version_label }) });
         if (can.editPlan && !ws.record_source) items.push({ label: 'Rename curriculum', run: () => openCurriculumForm('rename') });
         if (can.history) items.push({ label: 'Compare versions', href: 'curriculum_history_view.php?' + new URLSearchParams({ curriculum_id: ws.curriculum_id, version_b_id: ws.id }).toString() });
+        items.push({ label: 'Graduate outcomes', href: 'subject_mapping.php?' + new URLSearchParams({ program_id: ws.academic_program_id || '', curriculum_id: ws.curriculum_id, version_id: ws.id, tab: 'outcomes' }).toString() });
         return items;
     }
     let moreCurrent = [];
@@ -944,11 +964,25 @@
     // Curriculum form: create (needs a program) or rename (code and name; program and status are kept).
     let curriculumMode = 'create';
     let curriculumRecord = null;
-    let createdCurriculum = null;   // set when the curriculum exists but its first version still has to be created
+    let curriculumPrograms = [];
+    let suggested = { code: '', name: '' };
+    let curriculumTicket = 0;   // a form opened again, or another program, drops older answers
+
+    async function allPages(endpoint, params, key) {
+        const records = [];
+        for (let page = 1; ; page += 1) {
+            const data = await ui.fetchJson(endpoint, Object.assign({ action: 'list', page: page, per_page: 50, search: '' }, params));
+            records.push(...data[key]);
+            if (page >= Number(data.pagination.total_pages)) return records;
+        }
+    }
+
     async function openCurriculumForm(mode) {
         if (!dialogs.curriculum) return;
+        const ticket = ++curriculumTicket;
         curriculumMode = mode;
         curriculumRecord = null;
+        suggested = { code: '', name: '' };
         const form = $('builderCurriculumForm');
         form.reset(); ui.clearFormError(form);
         $('builderCurriculumTitle').textContent = mode === 'rename' ? 'Rename curriculum' : 'New curriculum';
@@ -956,12 +990,12 @@
         $('builderCurriculumProgramField').hidden = mode === 'rename';
         $('builderFirstVersionField').hidden = mode === 'rename';
         form.elements.academic_program_id.required = mode !== 'rename';
-        createdCurriculum = null;
         dialogs.curriculum.open();
         try {
             if (mode === 'rename') {
                 const id = $('curriculumId').value;
                 const data = await ui.fetchJson(api.curricula, { action: 'get', id: id });
+                if (ticket !== curriculumTicket) return;
                 curriculumRecord = data.curriculum;
                 form.elements.id.value = curriculumRecord.id;
                 form.elements.curriculum_code.value = curriculumRecord.curriculum_code;
@@ -970,12 +1004,39 @@
             } else {
                 $('builderCurriculumContext').textContent = 'Added under the program you choose.';
                 const select = form.elements.academic_program_id;
+                const current = state.program;
                 select.innerHTML = '<option value="">Loading programs…</option>';
-                const data = await ui.fetchJson(api.programs, { action: 'list', page: 1, per_page: 50, search: '', status: 'active' });
-                select.innerHTML = '<option value="">Select program or strand</option>' + data.programs.map(p => '<option value="' + Number(p.id) + '"' + (String(p.id) === String($('programId').value) ? ' selected' : '') + '>' + esc(p.program_code + ' — ' + p.program_name) + '</option>').join('');
+                const programs = await allPages(api.programs, { status: 'active' }, 'programs');
+                if (ticket !== curriculumTicket) return;
+                // The current program is always offered, also when it is inactive.
+                curriculumPrograms = current && !programs.some(p => String(p.id) === String(current.id)) ? [current].concat(programs) : programs;
+                select.innerHTML = '<option value="">Select program or strand</option>' + curriculumPrograms.map(p => '<option value="' + Number(p.id) + '"' + (current && String(p.id) === String(current.id) ? ' selected' : '') + '>' + esc(p.program_code + ' — ' + p.program_name) + '</option>').join('');
+                await suggestCurriculum();
             }
-        } catch (error) { ui.showFormError(form, error.message || 'Could not load the form.'); }
+        } catch (error) { if (ticket === curriculumTicket) ui.showFormError(form, error.message || 'Could not load the form.'); }
     }
+
+    // BCP's naming rule, "program code + start year": <PROGRAM>-<YYYY> and <PROGRAM> <YYYY>. YYYY is the year after the latest year in the
+    // program's curriculum codes or names, or the current year when none has one. Only a suggestion: what the user typed is kept.
+    async function suggestCurriculum() {
+        const form = $('builderCurriculumForm');
+        const id = form.elements.academic_program_id.value;
+        const program = curriculumPrograms.find(p => String(p.id) === id);
+        if (!program) return;
+        const ticket = curriculumTicket;
+        const curricula = await allPages(api.curricula, { status: '', academic_program_id: id }, 'curricula').catch(() => null);
+        if (!curricula || ticket !== curriculumTicket || form.elements.academic_program_id.value !== id) return;
+        const years = curricula.flatMap(c => (String(c.curriculum_code || '') + ' ' + String(c.curriculum_name || '')).match(/\b(?:19|20)\d{2}\b/g) || []).map(Number);
+        const year = years.length ? Math.max.apply(null, years) + 1 : new Date().getFullYear();
+        const code = String(program.program_code || '').trim();
+        const next = { code: code + '-' + year, name: code + ' ' + year };
+        const fill = (field, before, value) => { if (!field.value.trim() || field.value === before) field.value = value; };
+        fill(form.elements.curriculum_code, suggested.code, next.code);
+        fill(form.elements.curriculum_name, suggested.name, next.name);
+        suggested = next;
+    }
+    $('builderCurriculumForm')?.elements.academic_program_id.addEventListener('change', suggestCurriculum);
+
     $('builderCurriculumForm')?.addEventListener('submit', async function (event) {
         event.preventDefault();
         const form = event.currentTarget;
@@ -984,38 +1045,37 @@
         if (curriculumMode === 'rename') {
             if (!curriculumRecord) { ui.showFormError(form, 'The curriculum is still loading.'); return; }
             data.set('action', 'update');
+            data.delete('first_version_label');
             data.set('academic_program_id', curriculumRecord.academic_program_id);
             data.set('status', curriculumRecord.status);
         } else {
-            if (!form.elements.first_version_label.value.trim()) { ui.showFormError(form, 'Enter a label for the first version.'); return; }
+            if (!form.elements.first_version_label.value.trim()) { ui.showFormError(form, 'Enter a name for the first version.'); return; }
             data.set('action', 'create'); data.delete('id');
         }
         ui.setFormSubmitting(form, true, 'Saving…');
-        let step = 'curriculum';
+        let record;
         try {
-            let record;
+            const result = await ui.postForm(api.curricula, data);
+            record = result.curriculum;
             if (curriculumMode === 'rename') {
-                const result = await ui.postForm(api.curricula, data);
                 flash(result.message);
-                go(programId(), result.curriculum.id, state.versionId || '');
+                go(programId(), record.id, state.versionId || '');
                 return;
             }
-            if (createdCurriculum) record = createdCurriculum;
-            else { record = (await ui.postForm(api.curricula, data)).curriculum; createdCurriculum = record; }
-            step = 'version';
-            const versionData = new FormData();
-            versionData.set('action', 'create');
-            versionData.set('curriculum_id', record.id);
-            versionData.set('version_label', form.elements.first_version_label.value.trim());
-            const version = (await ui.postForm(api.versions, versionData)).version;
-            flash('Curriculum and first version created.');
-            go(record.academic_program_id, record.id, version.id);
         } catch (error) {
-            ui.showFormError(form, step === 'version'
-                ? 'The curriculum was created, but its first version was not: ' + (error.message || 'unknown error') + ' Fix the label and save again to retry only the version.'
-                : (error.message || 'The curriculum could not be saved.'));
+            ui.showFormError(form, error.message || 'The curriculum could not be saved.');
             ui.setFormSubmitting(form, false);
+            return;
         }
+        // Created with its first Draft version (one request, one transaction): switch the context to it, without a reload.
+        ui.setFormSubmitting(form, false);
+        dialogs.curriculum.close();
+        ui.showToast('Curriculum and first version created.', 'success');
+        const program = curriculumPrograms.find(p => String(p.id) === String(record.academic_program_id)) || { id: record.academic_program_id, program_code: record.program_code, program_name: record.program_name, program_type: record.program_type };
+        cascade.setContext([program, record, record.first_version]);
+        selectTab('plan', false);
+        root.querySelector('.csms-ctx-change')?.focus();   // the opener was redrawn with the new context
+        await loadVersion(Number(record.first_version.id));
     });
 
     $('builderPlan').addEventListener('click', function (event) {

@@ -62,7 +62,7 @@ assert.ok(/class="csms-tabs"/.test(electives) && /class="csms-filter-row"/.test(
         'modules/curriculum/pages/grade_weighting_setup.php': "['grade_weighting.manage'], true",
         // Subjects is merged in (subjects.php only redirects): one chip for subject and assignment edits.
         'modules/curriculum/pages/academic_program_assignment.php': "['program_assignment.manage', 'subject.create', 'subject.update']",
-        'modules/curriculum/pages/curriculum_builder.php': "['program.create', 'program.update', 'curriculum.create']",
+        'modules/curriculum/pages/curriculum_builder.php': "['program.create', 'program.update']",
         'modules/curriculum/pages/subject_equivalency.php': "['equivalency.manage']",
         'modules/curriculum/pages/compliance_validator.php': "['compliance.run', 'compliance.manage']",
         'admin/users.php': "['user.manage']",

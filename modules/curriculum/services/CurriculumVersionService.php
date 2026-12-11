@@ -138,30 +138,37 @@ class CurriculumVersionService
         $data = DomainValidator::curriculumVersion($input);
         $this->db->begin_transaction();
         try {
-            if (!$this->curricula->findById($data['curriculum_id'])) {
-                throw new DomainNotFoundException('Curriculum not found.');
-            }
-            if ($this->versions->labelExists($data['curriculum_id'], $data['version_label'])) {
-                throw new DomainConflictException('Version label already exists for this curriculum.');
-            }
-            $id = $this->versions->create($data, $createdBy);
-            audit_log_required(
-                'CURRICULUM_VERSION_CREATE',
-                'curriculum_version',
-                $id,
-                'Curriculum version record created.',
-                [
-                    'curriculum_id' => $data['curriculum_id'],
-                    'version_label' => $data['version_label'],
-                    'status' => $data['status'],
-                ]
-            );
+            $id = $this->insert($data, $createdBy);
             $this->db->commit();
         } catch (Throwable $error) {
             $this->db->rollback();
             throw $error;
         }
         return $this->get($id);
+    }
+
+    /** Checks, stores and audits one validated version inside the caller's transaction (New version; New curriculum's first version). */
+    public function insert(array $data, int $createdBy): int
+    {
+        if (!$this->curricula->findById($data['curriculum_id'])) {
+            throw new DomainNotFoundException('Curriculum not found.');
+        }
+        if ($this->versions->labelExists($data['curriculum_id'], $data['version_label'])) {
+            throw new DomainConflictException('Version label already exists for this curriculum.');
+        }
+        $id = $this->versions->create($data, $createdBy);
+        audit_log_required(
+            'CURRICULUM_VERSION_CREATE',
+            'curriculum_version',
+            $id,
+            'Curriculum version record created.',
+            [
+                'curriculum_id' => $data['curriculum_id'],
+                'version_label' => $data['version_label'],
+                'status' => $data['status'],
+            ]
+        );
+        return $id;
     }
 
     public function rename(int $id, array $input, int $actorId): array

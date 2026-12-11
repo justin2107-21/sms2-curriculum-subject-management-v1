@@ -1,6 +1,6 @@
 <?php
-// The one New curriculum dialog (with its first version): the Curriculum Builder picker and the Academic Programs record modal.
-// Ids are fixed; builder-workspace.js and curriculum-builder.js drive it. Rename mode hides the program and first-version fields.
+// The one New curriculum dialog (with its first version), on the Curriculum Builder only; builder-workspace.js drives it.
+// Rename mode hides the program and first-version fields.
 ?>
 <div class="curriculum-modal" id="builderCurriculumModal" hidden aria-hidden="true">
   <div class="modal-backdrop" data-modal-close></div>
@@ -13,7 +13,7 @@
         <label class="form-field form-field-wide" id="builderCurriculumProgramField"><span>Program / Strand <strong>*</strong></span><select name="academic_program_id" required></select></label>
         <label class="form-field"><span>Curriculum code <strong>*</strong></span><input name="curriculum_code" maxlength="80" required/></label>
         <label class="form-field"><span>Curriculum name <strong>*</strong></span><input name="curriculum_name" maxlength="255" required/></label>
-        <label class="form-field form-field-wide" id="builderFirstVersionField"><span>First version label <strong>*</strong></span><input name="first_version_label" maxlength="100" value="v1"/><small>A curriculum is opened through a version, so it starts with an editable one.</small></label>
+        <label class="form-field form-field-wide" id="builderFirstVersionField"><span>First version name <strong>*</strong></span><input name="first_version_label" maxlength="100" value="v1"/><small>The curriculum starts with this version as a Draft.</small></label>
       </div>
       <div class="modal-actions"><button type="button" class="button-muted" data-modal-close>Cancel</button><button type="submit" class="button-primary" id="builderCurriculumSubmit">Create curriculum</button></div>
     </form>

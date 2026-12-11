@@ -20,6 +20,7 @@ try {
 
         case 'create':
             curriculum_require_mutation('curriculum.create');
+            if (array_key_exists('first_version_label', $_POST)) require_permission('curriculum.version.create', true);
             $curriculum = $service->create($_POST, curriculum_actor_id());
             json_response(true, 'Curriculum created.', ['curriculum' => $curriculum], 201);
 

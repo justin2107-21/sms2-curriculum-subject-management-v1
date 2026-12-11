@@ -53,11 +53,11 @@ try {
         $who[$key] = $c;
     }
     $flags = [
-        'superadmin' => ['submit' => 1, 'decide' => 1, 'attach' => 1, 'edit-plan' => 1],
-        'admin' => ['submit' => 0, 'decide' => 0, 'attach' => 0, 'edit-plan' => 1],
-        'staff' => ['submit' => 1, 'decide' => 0, 'attach' => 1, 'edit-plan' => 1],
-        'acadoffice' => ['submit' => 0, 'decide' => 1, 'attach' => 0, 'edit-plan' => 0],
-        'acadfaculty' => ['submit' => 0, 'decide' => 0, 'attach' => 0, 'edit-plan' => 0],
+        'superadmin' => ['submit' => 1, 'decide' => 1, 'attach' => 1, 'edit-plan' => 1, 'create-curriculum' => 1],
+        'admin' => ['submit' => 0, 'decide' => 0, 'attach' => 0, 'edit-plan' => 1, 'create-curriculum' => 1],
+        'staff' => ['submit' => 1, 'decide' => 0, 'attach' => 1, 'edit-plan' => 1, 'create-curriculum' => 1],
+        'acadoffice' => ['submit' => 0, 'decide' => 1, 'attach' => 0, 'edit-plan' => 0, 'create-curriculum' => 0],
+        'acadfaculty' => ['submit' => 0, 'decide' => 0, 'attach' => 0, 'edit-plan' => 0, 'create-curriculum' => 0],
     ];
     foreach ($who as $key => $c) {
         [$status, $body] = $c->req($page);
@@ -68,6 +68,10 @@ try {
         $check(!str_contains($body, 'id="builderClassifyModal"') && !str_contains($body, 'id="builderCloneModal"') && !str_contains($body, 'id="builderPath"') && !str_contains($body, 'data-can-classify') && !str_contains($body, 'data-can-clone'), "$key gets no classify / revision UI");
         $check(str_contains($body, 'id="builderAttachModal"') === (bool)$flags[$key]['attach'], "$key gets the optional Attach dialog only with the permission");
     }
+    foreach ($who as $key => $c) $check(str_contains($c->req($page)[1], 'id="builderCurriculumForm"') === (bool)$flags[$key]['edit-plan'], "$key gets the curriculum dialog only when it may create or rename");
+    $builderJs = (string)file_get_contents(__DIR__ . '/../modules/curriculum/assets/builder-workspace.js');
+    $check(str_contains($builderJs, "footer: can.createCurriculum ? { label: '+ New curriculum'") && str_contains($builderJs, "'No curriculum for ' + program.program_code + ' yet.'") && str_contains($builderJs, 'cascade.setContext([program, record, record.first_version]);'), 'JS: + New curriculum at the foot of the Curriculum list, the empty state, and the switch without a reload');
+    $check(str_contains($builderJs, "Math.max.apply(null, years) + 1 : new Date().getFullYear()") && str_contains($builderJs, "{ code: code + '-' + year, name: code + ' ' + year }"), 'JS: New curriculum suggests program code + next start year');
     // Slice 5: the Curricula list is retired; every old address redirects with its context.
     $redirect = static function (BuilderClient $c, string $path): array { $status = $c->req($path)[0]; return [$status, $c->location]; };
     $old = 'modules/curriculum/pages/curricula.php';
@@ -78,10 +82,10 @@ try {
         $check($redirect($who[$key], "$old?id=5") === [302, 'curriculum_builder.php?curriculum_id=5'], "$key: the old ?id= becomes curriculum_id");
         $check($redirect($who[$key], "$old?program_id=abc&version_id=-1&x=<script>") === [302, 'curriculum_builder.php'], "$key: invalid values are dropped");
     }
-    // Sidebar: plain links in the approved order, no Curriculum Builder dropdown.
+    // Sidebar: plain links in the approved order, no Curriculum Builder dropdown. Subjects is merged into Academic Strand/Course Assignment.
     [, $dash] = $who['staff']->req('dashboard/dashboard.php');
     $check(!str_contains($dash, 'data-sidebar-menu-toggle') && !str_contains($dash, 'curricula.php'), 'the sidebar has no dropdowns and no Curricula link');
-    $order = ['Dashboard', 'Academic Programs', 'Subjects', 'Curriculum Builder', 'Subject Mapping', 'Pre-requisite Configuration', 'Electives Manager', 'Academic Strand/<wbr>Course Assignment', 'Subject Offering History', 'Subject Equivalency Tool', 'Grade Weighting Setup', 'CHED / DepEd Compliance Validator', 'Curriculum Export Tool'];
+    $order = ['Dashboard', 'Academic Programs', 'Curriculum Builder', 'Subject Mapping', 'Pre-requisite Configuration', 'Electives Manager', 'Academic Strand/<wbr>Course Assignment', 'Subject Offering History', 'Subject Equivalency Tool', 'Grade Weighting Setup', 'CHED / DepEd Compliance Validator', 'Curriculum Export Tool'];
     $nav = substr($dash, (int)strpos($dash, '<nav class="sidebar-nav"'), 20000);
     $positions = array_map(static fn(string $label) => strpos($nav, '>' . $label . '<'), $order);
     $check(!in_array(false, $positions, true) && $positions === (static function (array $p): array { sort($p); return $p; })($positions), 'the sidebar lists Main, Records and the ten Curriculum modules in order');
@@ -241,6 +245,13 @@ try {
     $check($partial[0] === 200 && ($partial[2]['rule'] ?? '') === 'url' && (string)($partial[2]['context']['curriculum']['id'] ?? '') === (string)$curriculum, 'a curriculum address without a version opens a version of that curriculum');
     $partialProgram = $who['staff']->req("modules/curriculum/http/working_context_actions.php?action=read&module=builder&program_id=$program");
     $check($partialProgram[0] === 200 && ($partialProgram[2]['rule'] ?? '') === 'url' && (string)($partialProgram[2]['context']['program']['id'] ?? '') === (string)$program, 'a program address without a version opens a version under that program');
+    $bare = (int)$one("SELECT p.id FROM academic_programs p WHERE p.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM curricula c WHERE c.academic_program_id=p.id) ORDER BY p.id LIMIT 1");
+    foreach (['staff' => 'no_curriculum', 'acadoffice' => 'no_curriculum', 'acadfaculty' => 'no_visible_version'] as $role => $rule) {
+        $empty = $who[$role]->req("modules/curriculum/http/working_context_actions.php?action=read&module=builder&program_id=$bare");
+        $check($bare > 0 && ($empty[2]['rule'] ?? '') === $rule && $empty[2]['context'] === null && (int)($empty[2]['partial']['program']['id'] ?? 0) === $bare && ($empty[2]['partial']['curriculum'] ?? null) === null, "$role: the address of a program without a curriculum stays on that program (empty state)");
+    }
+    $otherModule = $who['staff']->req("modules/curriculum/http/working_context_actions.php?action=read&module=subject_mapping&program_id=$bare");
+    $check(($otherModule[2]['rule'] ?? '') !== 'no_curriculum', 'other modules keep their own fallback');
     $mismatch = $who['staff']->req("modules/curriculum/http/working_context_actions.php?action=read&module=builder&curriculum_id=$curriculum&program_id=999999");
     $check(($mismatch[2]['rule'] ?? '') !== 'url', 'a curriculum that does not belong to the program is not opened');
     $facultyPartial = $who['acadfaculty']->req("modules/curriculum/http/working_context_actions.php?action=read&module=builder&curriculum_id=$curriculum");
@@ -254,8 +265,25 @@ try {
     $check($facultyList[0] === 200 && !in_array('UITEST-REV', array_column($facultyList[2]['versions'], 'version_label'), true), 'Faculty never sees draft versions in the list');
     $code = 'S4' . substr((string)time(), -6);
     $newCurr = ['action' => 'create', 'curriculum_code' => $code, 'curriculum_name' => 'Slice four test', 'academic_program_id' => $program];
-    foreach (['staff', 'acadoffice', 'acadfaculty'] as $role) {
-        $check($who[$role]->post($capi, $newCurr)[0] === 403, "$role cannot create a curriculum");
+    foreach (['acadoffice', 'acadfaculty'] as $role) {
+        $check($who[$role]->post($capi, $newCurr)[0] === 403 && $who[$role]->post($capi, $newCurr + ['first_version_label' => 'v1'])[0] === 403, "$role cannot create a curriculum");
+    }
+    $check((int)$one("SELECT COUNT(*) FROM curricula WHERE curriculum_code='$code'") === 0, 'the refused creates stored nothing');
+    // New curriculum in the Builder: the curriculum and its first Draft in one request, both or neither (Staff since migration 035).
+    foreach (['', str_repeat('x', 101)] as $badLabel) {
+        $check($who['staff']->post($capi, $newCurr + ['first_version_label' => $badLabel])[0] === 422 && (int)$one("SELECT COUNT(*) FROM curricula WHERE curriculum_code='$code'") === 0, 'an invalid first version name creates no curriculum');
+    }
+    $both = $who['staff']->post($capi, ['curriculum_code' => $code . 'B', 'first_version_label' => 'First draft'] + $newCurr);
+    $bothId = (int)($both[2]['curriculum']['id'] ?? 0); $firstId = (int)($both[2]['curriculum']['first_version']['id'] ?? 0);
+    try {
+        $first = $db->query("SELECT curriculum_id, version_label, status, review_status, created_by FROM curriculum_versions WHERE id=$firstId")->fetch_assoc();
+        $check($both[0] === 201 && $bothId > 0 && $first === ['curriculum_id' => (string)$bothId, 'version_label' => 'First draft', 'status' => 'draft', 'review_status' => 'not_started', 'created_by' => (string)$staffId], 'Staff creates a curriculum with its first Draft version in one request');
+        $check((int)$one("SELECT COUNT(*) FROM audit_logs WHERE user_id=$staffId AND ((action='CURRICULUM_CREATE' AND entity_id=$bothId) OR (action='CURRICULUM_VERSION_CREATE' AND entity_id=$firstId))") === 2, 'both creates are audited once');
+        $opts = $who['staff']->req("$aapi?action=placement_subject_options&curriculum_version_id=$firstId&academic_program_id=$program&curriculum_id=$bothId&page=1&per_page=50&search=&status=");
+        $check($opts[0] === 200 && is_array($opts[2]['subjects'] ?? null), 'Add subject works on the new Draft');
+    } finally {
+        $db->query("DELETE FROM curriculum_versions WHERE curriculum_id=$bothId");
+        $db->query("DELETE FROM curricula WHERE id=$bothId");
     }
     $made = $who['admin']->post($capi, $newCurr);
     $newCurrId = (int)($made[2]['curriculum']['id'] ?? 0);

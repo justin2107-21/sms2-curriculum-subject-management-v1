@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/CurriculumVersionEditPolicy.php';
+require_once __DIR__ . '/CurriculumVersionService.php';
 
 require_once __DIR__ . '/../validators/DomainValidator.php';
 require_once __DIR__ . '/../repositories/AcademicProgramRepository.php';
@@ -34,9 +35,17 @@ class CurriculumService
         return ['curricula' => $result['records'], 'pagination' => $result['pagination']];
     }
 
+    /**
+     * With first_version_label (New curriculum in the Builder) the curriculum and its first Draft version are created in one
+     * transaction: both or neither. The version is returned as first_version.
+     */
     public function create(array $input, int $createdBy): array
     {
         $data = DomainValidator::curriculum($input);
+        $firstLabel = array_key_exists('first_version_label', $input)
+            ? DomainValidator::requiredString($input, 'first_version_label', 'First version name', 100) : null;
+        $versions = new CurriculumVersionService($this->db);
+        $versionId = null;
         $this->db->begin_transaction();
         try {
             if (!$this->programs->findById($data['academic_program_id'])) {
@@ -57,12 +66,15 @@ class CurriculumService
                     'status' => $data['status'],
                 ]
             );
+            if ($firstLabel !== null) {
+                $versionId = $versions->insert(DomainValidator::curriculumVersion(['curriculum_id' => $id, 'version_label' => $firstLabel]), $createdBy);
+            }
             $this->db->commit();
         } catch (Throwable $error) {
             $this->db->rollback();
             throw $error;
         }
-        return $this->get($id);
+        return $this->get($id) + ($versionId === null ? [] : ['first_version' => $versions->get($versionId)]);
     }
 
     public function update(int $id, array $input): array

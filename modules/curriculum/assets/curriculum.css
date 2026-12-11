@@ -1704,7 +1704,6 @@ body .program-record__curriculum li .program-record__open { min-height: 32px; pa
 .program-record__none { margin: 0; padding: 6px 12px 10px; font-size: 14px; color: var(--csms-text-secondary, #374151); }
 .program-record__section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .program-record__section-head .program-record__label--section { padding: 0 !important; }
-body .program-record__section-head .program-record__new { min-height: 32px; padding: 4px 12px; font-size: 13px; }
 @media (max-width: 600px) {
   /* Phone: Degree level and Curricula drop out so the table fits without sideways scroll; the modal shows them. */
   #programPanel .program-tabs { display: flex; flex: 1 1 100%; }

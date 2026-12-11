@@ -61,7 +61,6 @@
         placements: [],
         selectedYear: '',
         viewingProgram: null,
-        viewingCurricula: [],
         pageProgram: null,
     };
 
@@ -83,7 +82,6 @@
         restoreFocus: () => document.querySelector('tr[data-record-view="' + Number(state.viewingProgramId) + '"]')
     });
     const programArchiveModal = ui.createModal(document.getElementById('programArchiveModal'));
-    const programCurriculumModal = ui.createModal(document.getElementById('builderCurriculumModal'));
     const curriculumModal = ui.createModal(document.getElementById('curriculumModal'));
     const curriculumDetailModal = ui.createModal(document.getElementById('curriculumDetail'));
     const curriculumArchiveModal = ui.createModal(document.getElementById('curriculumArchiveModal'));
@@ -307,7 +305,6 @@
         const sequence = ++state.programDetailsRequest;
         state.viewingProgramId = Number(id);
         state.viewingProgram = null;
-        state.viewingCurricula = [];
         const summaryNote=document.getElementById('programSummaryNotice');if(summaryNote)summaryNote.hidden=true;
         programDetailsModal.open();
         document.getElementById('programDetailsName').textContent = 'Loading program...';
@@ -334,8 +331,6 @@
             if (curriculaLink) curriculaLink.href = 'curriculum_builder.php?program_id=' + Number(program.id);
             const archiveAction = document.getElementById('programDetailsArchive');
             if (archiveAction) { archiveAction.hidden = Boolean(program.archived_at); archiveAction.disabled = false; }
-            const newCurriculum = document.getElementById('programNewCurriculum');
-            if (newCurriculum) newCurriculum.hidden = Boolean(program.archived_at);
             if (permissions.viewCurricula) {
                 loadProgramRecordCurricula(program.id, sequence);
                 try {
@@ -412,78 +407,6 @@
         }
     }
 
-    // Same two calls as the Builder picker: create the curriculum, then its first version; a failed version is retried alone.
-    let programCreatedCurriculum = null;
-    function openProgramCurriculumForm() {
-        const program = state.viewingProgram;
-        const form = document.getElementById('builderCurriculumForm');
-        if (!permissions.createCurricula || !program || !form || !programCurriculumModal) return;
-        form.reset(); ui.clearFormError(form);
-        programCreatedCurriculum = null;
-        const select = form.elements.academic_program_id;
-        select.innerHTML = '<option value="' + Number(program.id) + '" selected>' + ui.escapeHtml(program.program_code + ' — ' + program.program_name) + '</option>';
-        select.disabled = true;
-        document.getElementById('builderCurriculumTitle').textContent = 'New curriculum';
-        document.getElementById('builderCurriculumSubmit').textContent = 'Create curriculum';
-        document.getElementById('builderCurriculumContext').textContent = 'Added under ' + program.program_code + '.';
-        document.getElementById('builderCurriculumProgramField').hidden = false;
-        document.getElementById('builderFirstVersionField').hidden = false;
-        const suggestion = suggestedCurriculum(program, state.viewingCurricula || []);
-        form.elements.curriculum_code.value = suggestion.code;
-        form.elements.curriculum_name.value = suggestion.name;
-        programCurriculumModal.open();
-        form.elements.curriculum_code.focus();
-    }
-
-    // BCP's naming rule, "program code + start year": <PROGRAM>-<YYYY> and <PROGRAM> <YYYY>. YYYY is the year after the latest year in
-    // this program's curriculum codes or names, or the current year when none has one. Only a suggestion: both fields stay editable.
-    function suggestedCurriculum(program, curricula) {
-        const years = curricula.flatMap(c => (String(c.curriculum_code || '') + ' ' + String(c.curriculum_name || '')).match(/\b(?:19|20)\d{2}\b/g) || []).map(Number);
-        const year = years.length ? Math.max.apply(null, years) + 1 : new Date().getFullYear();
-        const code = String(program.program_code || '').trim();
-        return { code: code + '-' + year, name: code + ' ' + year };
-    }
-
-    function wireProgramCurriculumForm() {
-        const form = document.getElementById('builderCurriculumForm');
-        document.getElementById('programNewCurriculum')?.addEventListener('click', openProgramCurriculumForm);
-        form?.addEventListener('submit', async function (event) {
-            event.preventDefault();
-            const program = state.viewingProgram;
-            if (!program || !form.reportValidity()) return;
-            const label = form.elements.first_version_label.value.trim();
-            if (!label) { ui.showFormError(form, 'Enter a label for the first version.'); return; }
-            const data = new FormData(form);
-            data.set('action', 'create'); data.delete('id'); data.delete('first_version_label');
-            data.set('academic_program_id', program.id);
-            ui.setFormSubmitting(form, true, 'Saving…');
-            let step = 'curriculum';
-            try {
-                const record = programCreatedCurriculum || (await ui.postForm(endpoints.curricula, data)).curriculum;
-                programCreatedCurriculum = record;
-                step = 'version';
-                const versionData = new FormData();
-                versionData.set('action', 'create');
-                versionData.set('curriculum_id', record.id);
-                versionData.set('version_label', label);
-                await ui.postForm(endpoints.versions, versionData);
-                programCreatedCurriculum = null;
-                programCurriculumModal.close();
-                ui.showToast('Curriculum and first version created.', 'success');
-                const request = ++state.programDetailsRequest;
-                loadProgramRecordCurricula(program.id, request);
-                loadProgramCurriculumSummary(program, request).catch(function () {});
-                loadPrograms(state.programPage);
-            } catch (error) {
-                ui.showFormError(form, step === 'version'
-                    ? 'The curriculum was created, but its first version was not: ' + (error.message || 'unknown error') + ' Fix the label and save again to retry only the version.'
-                    : (error.message || 'The curriculum could not be saved.'));
-            } finally {
-                ui.setFormSubmitting(form, false);
-            }
-        });
-    }
-
     // The server's SHS rule (AcademicProgramRepository): Senior High, SHS and strand labels are strands; the rest are programs.
     function isShsProgram(program) {
         const type = String(program?.program_type || '').trim().toLowerCase();
@@ -549,7 +472,6 @@
             const curricula = await allPages(endpoints.curricula, { search: '', status: '', academic_program_id: id }, 'curricula');
             const groups = await Promise.all(curricula.map(curriculum => allPages(endpoints.versions, { curriculum_id: curriculum.id }, 'versions')));
             if (request !== state.programDetailsRequest) return;
-            state.viewingCurricula = curricula;
             // Versions tile and each card: the shared count rule (BCP versions; the CHED sample shown apart).
             const total = ui.versionCount(groups.flat());
             document.getElementById('programVersionsTotal').innerHTML = String(total.bcp) + (total.references ? '<small class="program-record__ref"> + reference' + (total.references > 1 ? 's' : '') + '</small>' : '');
@@ -1648,7 +1570,6 @@
                 openProgramDetails(row.dataset.recordView);
             }
         });
-        wireProgramCurriculumForm();
         loadPrograms(1);
         loadProgramTabCounts();
         return;

@@ -35,7 +35,6 @@ $canViewPrograms = $userId !== null && user_can($userId, 'program.view');
 $canViewCurricula = $userId !== null && user_can($userId, 'curriculum.view');
 $canCreatePrograms = $isProgramPage && $userId !== null && user_can($userId, 'program.create');
 $canUpdatePrograms = $userId !== null && user_can($userId, 'program.update');
-$canCreateCurricula = $userId !== null && user_can($userId, 'curriculum.create');
 $canCreateVersions = $userId !== null && user_can($userId, 'curriculum.version.create');
 // Degree level filter: the college levels stored on live programs, plus one "Senior High School" (matched by the shared SHS rule).
 $degreeLevels = (new AcademicProgramRepository($conn))->collegeDegreeLevels();
@@ -96,14 +95,13 @@ require __DIR__ . '/../../../shared/sidebar.php';
         data-can-view-curricula="<?= $canViewCurricula ? '1' : '0' ?>"
         data-can-create-programs="<?= $canCreatePrograms ? '1' : '0' ?>"
         data-can-update-programs="<?= $canUpdatePrograms ? '1' : '0' ?>"
-        data-can-create-curricula="<?= $canCreateCurricula ? '1' : '0' ?>"
         data-can-create-versions="<?= $canCreateVersions ? '1' : '0' ?>">
     <div class="page-title-bar curriculum-title-bar">
       <div>
         <h1 class="page-title"><i class="fa-solid <?= $pageIcon ?>" aria-hidden="true"></i> <?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></h1>
         <p class="page-subtitle"><?= htmlspecialchars($pageSubtitle, ENT_QUOTES, 'UTF-8') ?></p>
       </div>
-      <?php if ($isProgramPage): ?><div class="card-header-actions"><?= ui_access_chip(['program.create', 'program.update', 'curriculum.create']) ?>
+      <?php if ($isProgramPage): ?><div class="card-header-actions"><?= ui_access_chip(['program.create', 'program.update']) ?>
       <?php if ($canCreatePrograms): ?><button type="button" class="primary-action-button manuscript-primary" id="newProgramButton"><i class="fa-solid fa-plus" aria-hidden="true"></i> New Program</button><?php endif; ?></div><?php endif; ?>
     </div>
 
@@ -164,7 +162,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
         <div><dt>Subject placements</dt><dd id="programPlacementsTotal">—</dd></div>
       </dl>
       <p id="programSummaryNotice" class="curriculum-notice" role="status" hidden></p>
-      <div class="program-record__section-head"><p class="program-record__label program-record__label--section">Curricula</p><?php if ($canCreateCurricula): ?><button type="button" class="secondary-action-button program-record__new" id="programNewCurriculum"><i class="fa-solid fa-plus" aria-hidden="true"></i> New curriculum</button><?php endif; ?></div>
+      <div class="program-record__section-head"><p class="program-record__label program-record__label--section">Curricula</p></div>
       <div id="programRecordCurricula" aria-live="polite"></div>
       <?php else: ?>
       <p class="subject-placement-detail">Curricula are not available with your current permissions.</p>
@@ -186,8 +184,6 @@ require __DIR__ . '/../../../shared/sidebar.php';
 </div>
 <?php endif; ?>
 <?php endif; ?>
-
-<?php if ($isProgramPage && $canCreateCurricula && $canViewCurricula) require __DIR__ . '/partials/curriculum_create_dialog.php'; ?>
 
 <?php if ($isProgramPage && ($canCreatePrograms || $canUpdatePrograms)): ?>
 <div class="curriculum-modal" id="programModal" hidden>

@@ -1,6 +1,6 @@
 /* Curriculum Builder workspace. Tokens and fallbacks follow css/csms-tokens.css. */
 .builder-state { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 48px 16px; text-align: center; color: var(--csms-text-secondary, #374151); }
-.builder-state i { font-size: 28px; color: var(--csms-navy, #1a3a8c); }
+.builder-state > i { font-size: 28px; color: var(--csms-navy, #1a3a8c); }
 .builder-state h2 { margin: 4px 0 0; font-size: 18px; color: var(--csms-text, #1f2937); }
 .builder-state p { margin: 0; max-width: 46ch; font-size: 14px; }
 

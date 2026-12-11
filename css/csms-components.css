@@ -19,6 +19,8 @@ body :is(.primary-action-button, .button-primary, .btn-save, .secondary-action-b
   padding: 6px 16px;
   text-decoration: none;
 }
+/* An icon always has its button's text colour, in every state, also inside a box that colours its own icons (empty states). */
+body :is(.primary-action-button, .button-primary, .btn-save, .secondary-action-button, .button-muted, .btn-danger, .button-danger) i { color: currentColor; }
 /* Primary: filled navy. */
 body :is(.primary-action-button, .button-primary, .btn-save) {
   background: var(--csms-navy, #1a3a8c);
@@ -295,7 +297,7 @@ body .main .csms-ctx-row > :where(:not(.mapping-context-bar, .csms-ctx-root)) { 
 body .main .csms-ctx-row > .csms-ctx-row__count { align-self: center; color: var(--csms-text-muted, #4b5563); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* In a row the bar has no margin of its own: the panel under it keeps the bar's 16px. */
 body .main .csms-ctx-row + .csms-follows-ctx { margin-top: 16px; }
-/* Page header actions at the right of the context bar (Builder: Export, Graduate outcomes; Subject Mapping: Builder link). */
+/* Page header actions at the right of the context bar (Builder: review action, Export; Subject Mapping: Builder link). */
 .builder-context-row { margin-bottom: 16px; }
 .builder-header__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .builder-actions { display: flex; flex-wrap: wrap; gap: 8px; }
