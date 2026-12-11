@@ -36,10 +36,10 @@ class CurriculumVersionRepository
         return $exists;
     }
 
-    public function rename(int $id, string $label): void
+    public function updateDetails(int $id, array $data): void
     {
-        $stmt = $this->db->prepare('UPDATE curriculum_versions SET version_label = ? WHERE id = ?');
-        $stmt->bind_param('si', $label, $id);
+        $stmt = $this->db->prepare('UPDATE curriculum_versions SET version_label = ?, effective_academic_year = ?, description = ? WHERE id = ?');
+        $stmt->bind_param('sssi', $data['version_label'], $data['effective_academic_year'], $data['description'], $id);
         $stmt->execute();
         $stmt->close();
     }

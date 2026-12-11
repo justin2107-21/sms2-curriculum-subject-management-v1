@@ -507,20 +507,23 @@
     }
 
     // Review history: a timeline, newest first (the server's order). Each chip carries its own text, never colour alone.
-    const EVENT_CHIP = { submit: ['Submitted for review', 'under_review'], return: ['Returned for changes', 'returned'], approve: ['Approved', 'approved'] };
+    // A details change (name, code, year, description) after the last return also carries "Changed since return" for the re-review.
+    const EVENT_CHIP = { submit: ['Submitted for review', 'under_review'], return: ['Returned for changes', 'returned'], approve: ['Approved', 'approved'], comment: ['Details changed', 'draft'] };
     function history() {
         const events = state.review.events || [];
         $('builderHistory').innerHTML = events.map(function (e) {
             const label = ui.statusLabel(e.action);
             const chip = EVENT_CHIP[e.action] || [label.charAt(0).toUpperCase() + label.slice(1), 'draft'];
             const when = parseWhen(e.created_at);
-            const role = e.actor_role_label || '';   // Shown only if the history ever carries a role label; today it sends the name only.
+            const role = e.actor_role_label || '';
             const note = String(e.comments || '').trim();
+            const noteLabel = e.details_change ? 'Change' : ['return', 'approve'].includes(e.action) ? 'Reason' : 'Comment';
             return '<li class="builder-event">' +
                 '<p class="builder-event__head"><span class="csms-chip csms-chip--' + chip[1] + '">' + esc(chip[0]) + '</span>' +
+                    (e.changed_since_return ? '<span class="csms-chip csms-chip--returned">Changed since return</span>' : '') +
                     (when ? '<time datetime="' + esc(when.toISOString()) + '">' + esc(friendlyDateTime(e.created_at)) + '</time>' : '<span>' + esc(e.created_at || '') + '</span>') + '</p>' +
                 '<p class="builder-event__who"><strong>' + esc(e.actor_name || 'Unknown user') + '</strong>' + (role ? '<span> · ' + esc(role) + '</span>' : '') + '</p>' +
-                (note ? '<p class="builder-event__note"><span class="builder-event__label">' + (['return', 'approve'].includes(e.action) ? 'Reason' : 'Comment') + ':</span> ' + esc(note) + '</p>' : '') +
+                (note ? '<p class="builder-event__note"><span class="builder-event__label">' + noteLabel + ':</span> ' + esc(note) + '</p>' : '') +
             '</li>';
         }).join('');
         $('builderHistoryTable').hidden = !events.length;
@@ -869,21 +872,25 @@
         finally { ui.setFormSubmitting(form, false); }
     });
 
-    // ---- Versions drawer, new and renamed curricula and versions (slice 4) -------------------------------------
-    // Every refusal is the server's. A new curriculum opens in place; the page reloads after a new version or a rename so
-    // the selector shows the new names.
+    // ---- Versions drawer, new curricula and versions, and their details (slice 4) ---------------------------------
+    // Every refusal is the server's. A new curriculum and a details change refresh the context in place; the page reloads after a
+    // new version so the selector shows it.
     const FLASH = 'csms.builder.flash';
     function flash(message) { try { sessionStorage.setItem(FLASH, message || ''); } catch (error) { /* storage may be disabled */ } }
     try { const pending = sessionStorage.getItem(FLASH); if (pending) { sessionStorage.removeItem(FLASH); setTimeout(() => ui.showToast(pending, 'success'), 600); } } catch (error) { /* ignore */ }
     const programId = () => $('programId').value || (state.ws && state.ws.academic_program_id) || '';
     const go = (program, curriculum, version) => { window.location.search = new URLSearchParams(Object.assign({ program_id: program, curriculum_id: curriculum }, version ? { version_id: version } : {})).toString(); };
-    // ---- More menu (version header): rename version, rename curriculum, compare, graduate outcomes (Subject Mapping) ----
+    // ---- More menu (version header): edit version details, edit curriculum details, compare, graduate outcomes (Subject Mapping) ----
     // Items appear only when the role and the version state allow them; the server still decides every action.
     const moreMenu = $('builderMoreMenu');
     function moreItems() {
         const ws = state.ws, items = [];
-        if (can.editPlan && ws.editable) items.push({ label: 'Rename version', run: () => openVersionForm('rename', { id: ws.id, version_label: ws.version_label }) });
-        if (can.editPlan && !ws.record_source) items.push({ label: 'Rename curriculum', run: () => openCurriculumForm('rename') });
+        // Details: shown to every role that may update curricula; disabled, with the server's reason as the tooltip, when a rule blocks it.
+        const details = (state.summary && state.summary.details) || {};
+        if (can.editPlan) {
+            items.push({ label: 'Edit version details', blocked: details.version_blocker || '', run: () => openVersionForm('edit', { id: ws.id }) });
+            items.push({ label: 'Edit curriculum details', blocked: details.curriculum_blocker || '', run: () => openCurriculumForm('edit') });
+        }
         if (can.history) items.push({ label: 'Compare versions', href: 'curriculum_history_view.php?' + new URLSearchParams({ curriculum_id: ws.curriculum_id, version_b_id: ws.id }).toString() });
         items.push({ label: 'Graduate outcomes', href: 'subject_mapping.php?' + new URLSearchParams({ program_id: ws.academic_program_id || '', curriculum_id: ws.curriculum_id, version_id: ws.id, tab: 'outcomes' }).toString() });
         return items;
@@ -895,7 +902,7 @@
         closeMore(false);
         moreMenu.innerHTML = moreCurrent.map((item, index) => item.href
             ? '<a role="menuitem" tabindex="-1" href="' + esc(item.href) + '">' + esc(item.label) + '</a>'
-            : '<button type="button" role="menuitem" tabindex="-1" data-more="' + index + '">' + esc(item.label) + '</button>').join('');
+            : '<button type="button" role="menuitem" tabindex="-1" data-more="' + index + '"' + (item.blocked ? ' aria-disabled="true" title="' + esc(item.blocked) + '"' : '') + '>' + esc(item.label) + '</button>').join('');
     }
     function closeMore(refocus) {
         if (moreMenu.hidden) return;
@@ -912,7 +919,7 @@
     $('builderMoreBtn').addEventListener('keydown', function (event) { if (event.key === 'ArrowDown') { event.preventDefault(); if (moreMenu.hidden) openMore(); } });
     moreMenu.addEventListener('click', function (event) {
         const item = event.target.closest('[data-more]');
-        if (!item) return;
+        if (!item || item.getAttribute('aria-disabled') === 'true') return;
         closeMore(false);
         moreCurrent[Number(item.dataset.more)].run();
     });
@@ -928,40 +935,71 @@
     });
     document.addEventListener('click', event => { if (!moreMenu.hidden && !event.target.closest('#builderMore')) closeMore(false); });
 
-    // Version form: create or rename.
+    // After a details change: the context bar, the pickers, the saved context (other pages) and the workspace show the new names,
+    // without a reload. The records come from the server.
+    async function refreshContext(versionId) {
+        const [curriculum, version] = await Promise.all([
+            ui.fetchJson(api.curricula, { action: 'get', id: $('curriculumId').value }).then(data => data.curriculum),
+            ui.fetchJson(api.versions, { action: 'get', id: versionId }).then(data => data.version)
+        ]);
+        const program = state.program && String(state.program.id) === String(curriculum.academic_program_id) ? state.program
+            : { id: curriculum.academic_program_id, program_code: curriculum.program_code, program_name: curriculum.program_name, program_type: curriculum.program_type };
+        cascade.setContext([program, curriculum, version]);
+        await loadVersion(Number(versionId), true);
+    }
+
+    // Version form: create, or edit the open version's details (name, effective year, description).
     let versionMode = 'create';
-    function openVersionForm(mode, version) {
+    let versionTicket = 0;
+    async function openVersionForm(mode, version) {
         if (!dialogs.version) return;
+        const ticket = ++versionTicket;
         versionMode = mode;
         const form = $('builderVersionForm');
         form.reset(); ui.clearFormError(form);
         form.elements.curriculum_id.value = $('curriculumId').value;
         form.elements.id.value = version ? version.id : '';
-        form.elements.version_label.value = version ? version.version_label : '';
-        $('builderVersionYearField').hidden = mode === 'rename';
-        $('builderVersionDescField').hidden = mode === 'rename';
-        $('builderVersionFormTitle').textContent = mode === 'rename' ? 'Rename version' : 'New version';
+        form.elements.edit_token.value = '';
+        $('builderVersionFormTitle').textContent = mode === 'edit' ? 'Edit version details' : 'New version';
         $('builderVersionFormContext').textContent = $('curriculumSearch').value || (state.ws ? state.ws.curriculum_code : '');
-        $('builderVersionSubmit').textContent = mode === 'rename' ? 'Save name' : 'Create version';
+        $('builderVersionSubmit').textContent = mode === 'edit' ? 'Save details' : 'Create version';
         dialogs.version.open();
+        if (mode !== 'edit') return;
+        ui.setFormSubmitting(form, true, 'Loading…');
+        try {
+            const record = (await ui.fetchJson(api.versions, { action: 'get', id: version.id })).version;
+            if (ticket !== versionTicket) return;
+            form.elements.version_label.value = record.version_label || '';
+            form.elements.effective_academic_year.value = record.effective_academic_year || '';
+            form.elements.description.value = record.description || '';
+            form.elements.edit_token.value = record.edit_token;
+        } catch (error) { if (ticket === versionTicket) ui.showFormError(form, error.message || 'Could not load the version.'); }
+        finally { if (ticket === versionTicket) ui.setFormSubmitting(form, false); }
     }
     $('builderVersionForm')?.addEventListener('submit', async function (event) {
         event.preventDefault();
         const form = event.currentTarget;
         if (!form.elements.version_label.value.trim()) { ui.showFormError(form, 'Enter a version label.'); return; }
+        if (versionMode === 'edit' && !form.elements.edit_token.value) { ui.showFormError(form, 'The version is still loading.'); return; }
         const data = new FormData(form);
-        data.set('action', versionMode === 'rename' ? 'rename' : 'create');
-        if (versionMode === 'create') data.delete('id');
+        data.set('action', versionMode === 'edit' ? 'update' : 'create');
+        if (versionMode === 'create') { data.delete('id'); data.delete('edit_token'); }
         ui.setFormSubmitting(form, true, 'Saving…');
         try {
             const result = await ui.postForm(api.versions, data);
-            flash(result.message);
-            const curriculum = form.elements.curriculum_id.value;
-            go(programId(), curriculum, versionMode === 'create' ? result.version.id : (state.versionId || form.elements.id.value));
+            if (versionMode === 'create') {
+                flash(result.message);
+                go(programId(), form.elements.curriculum_id.value, result.version.id);
+                return;
+            }
+            ui.setFormSubmitting(form, false);
+            dialogs.version.close();
+            ui.showToast(result.message, 'success');
+            await refreshContext(result.version.id);
         } catch (error) { ui.showFormError(form, error.message || 'The version could not be saved.'); ui.setFormSubmitting(form, false); }
     });
 
-    // Curriculum form: create (needs a program) or rename (code and name; program and status are kept).
+    // Curriculum form: create (needs a program) or edit details (code and name; program and status are kept).
     let curriculumMode = 'create';
     let curriculumRecord = null;
     let curriculumPrograms = [];
@@ -985,14 +1023,14 @@
         suggested = { code: '', name: '' };
         const form = $('builderCurriculumForm');
         form.reset(); ui.clearFormError(form);
-        $('builderCurriculumTitle').textContent = mode === 'rename' ? 'Rename curriculum' : 'New curriculum';
-        $('builderCurriculumSubmit').textContent = mode === 'rename' ? 'Save' : 'Create curriculum';
-        $('builderCurriculumProgramField').hidden = mode === 'rename';
-        $('builderFirstVersionField').hidden = mode === 'rename';
-        form.elements.academic_program_id.required = mode !== 'rename';
+        $('builderCurriculumTitle').textContent = mode === 'edit' ? 'Edit curriculum details' : 'New curriculum';
+        $('builderCurriculumSubmit').textContent = mode === 'edit' ? 'Save details' : 'Create curriculum';
+        $('builderCurriculumProgramField').hidden = mode === 'edit';
+        $('builderFirstVersionField').hidden = mode === 'edit';
+        form.elements.academic_program_id.required = mode !== 'edit';
         dialogs.curriculum.open();
         try {
-            if (mode === 'rename') {
+            if (mode === 'edit') {
                 const id = $('curriculumId').value;
                 const data = await ui.fetchJson(api.curricula, { action: 'get', id: id });
                 if (ticket !== curriculumTicket) return;
@@ -1042,12 +1080,12 @@
         const form = event.currentTarget;
         if (!form.reportValidity()) return;
         const data = new FormData(form);
-        if (curriculumMode === 'rename') {
+        if (curriculumMode === 'edit') {
             if (!curriculumRecord) { ui.showFormError(form, 'The curriculum is still loading.'); return; }
             data.set('action', 'update');
             data.delete('first_version_label');
-            data.set('academic_program_id', curriculumRecord.academic_program_id);
-            data.set('status', curriculumRecord.status);
+            data.delete('academic_program_id');
+            data.set('edit_token', curriculumRecord.edit_token);
         } else {
             if (!form.elements.first_version_label.value.trim()) { ui.showFormError(form, 'Enter a name for the first version.'); return; }
             data.set('action', 'create'); data.delete('id');
@@ -1057,9 +1095,11 @@
         try {
             const result = await ui.postForm(api.curricula, data);
             record = result.curriculum;
-            if (curriculumMode === 'rename') {
-                flash(result.message);
-                go(programId(), record.id, state.versionId || '');
+            if (curriculumMode === 'edit') {
+                ui.setFormSubmitting(form, false);
+                dialogs.curriculum.close();
+                ui.showToast(result.message, 'success');
+                if (state.versionId) await refreshContext(state.versionId);
                 return;
             }
         } catch (error) {

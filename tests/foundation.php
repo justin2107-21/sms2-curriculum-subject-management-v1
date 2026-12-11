@@ -254,7 +254,8 @@ try {
     }
     $c=$curricula[0];
     mutate('curriculum','create',['curriculum_code'=>$prefix.'-BAD','curriculum_name'=>'Bad parent','academic_program_id'=>2147483647],404);
-    mutate('curriculum','update',['id'=>$c['id'],'curriculum_code'=>$c['curriculum_code'],'curriculum_name'=>$prefix.' Edited Curriculum','academic_program_id'=>$p['id'],'status'=>'inactive'],200,'CURRICULUM_UPDATE');
+    // Details only (code and name); the form sends the token it was opened with.
+    mutate('curriculum','update',['id'=>$c['id'],'curriculum_code'=>$c['curriculum_code'],'curriculum_name'=>$prefix.' Edited Curriculum','edit_token'=>readApi('curriculum','get',['id'=>$c['id']])['curriculum']['edit_token']],200,'CURRICULUM_UPDATE');
     foreach([0,0,1] as $i=>$ci) {
         $data=['curriculum_id'=>$curricula[$ci]['id'],'version_label'=>'DEV-V'.$i,'status'=>['draft','active','archived'][$i],'effective_academic_year'=>'DEV-YEAR'];
         $versions[]=own('curriculum_versions',mutate('version','create',$data,201,'CURRICULUM_VERSION_CREATE')['version']);

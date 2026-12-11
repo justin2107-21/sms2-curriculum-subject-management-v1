@@ -68,7 +68,7 @@ try {
         $check(!str_contains($body, 'id="builderClassifyModal"') && !str_contains($body, 'id="builderCloneModal"') && !str_contains($body, 'id="builderPath"') && !str_contains($body, 'data-can-classify') && !str_contains($body, 'data-can-clone'), "$key gets no classify / revision UI");
         $check(str_contains($body, 'id="builderAttachModal"') === (bool)$flags[$key]['attach'], "$key gets the optional Attach dialog only with the permission");
     }
-    foreach ($who as $key => $c) $check(str_contains($c->req($page)[1], 'id="builderCurriculumForm"') === (bool)$flags[$key]['edit-plan'], "$key gets the curriculum dialog only when it may create or rename");
+    foreach ($who as $key => $c) $check(str_contains($c->req($page)[1], 'id="builderCurriculumForm"') === (bool)$flags[$key]['edit-plan'], "$key gets the curriculum dialog only when it may create or edit its details");
     $builderJs = (string)file_get_contents(__DIR__ . '/../modules/curriculum/assets/builder-workspace.js');
     $check(str_contains($builderJs, "footer: can.createCurriculum ? { label: '+ New curriculum'") && str_contains($builderJs, "'No curriculum for ' + program.program_code + ' yet.'") && str_contains($builderJs, 'cascade.setContext([program, record, record.first_version]);'), 'JS: + New curriculum at the foot of the Curriculum list, the empty state, and the switch without a reload');
     $check(str_contains($builderJs, "Math.max.apply(null, years) + 1 : new Date().getFullYear()") && str_contains($builderJs, "{ code: code + '-' + year, name: code + ' ' + year }"), 'JS: New curriculum suggests program code + next start year');
@@ -291,7 +291,8 @@ try {
     try {
         $check($who['admin']->post($capi, $newCurr)[0] === 409, 'a duplicate curriculum code is refused');
         $check($who['admin']->post($capi, ['action' => 'create', 'curriculum_code' => '', 'curriculum_name' => 'x', 'academic_program_id' => $program])[0] === 422, 'an empty curriculum code is refused');
-        $renamed = $who['admin']->post($capi, ['action' => 'update', 'id' => $newCurrId, 'curriculum_code' => $code, 'curriculum_name' => 'Slice four renamed', 'academic_program_id' => $program, 'status' => 'active']);
+        $token = static fn(BuilderClient $c, string $api, int $id, string $key): string => (string)($c->req("$api?action=get&id=$id")[2][$key]['edit_token'] ?? '');
+        $renamed = $who['admin']->post($capi, ['action' => 'update', 'id' => $newCurrId, 'curriculum_code' => $code, 'curriculum_name' => 'Slice four renamed', 'edit_token' => $token($who['admin'], $capi, $newCurrId, 'curriculum')]);
         $check($renamed[0] === 200 && $one("SELECT curriculum_name FROM curricula WHERE id=$newCurrId") === 'Slice four renamed', 'Admin renames the curriculum');
         $check($who['acadoffice']->post($capi, ['action' => 'update', 'id' => $newCurrId, 'curriculum_code' => $code, 'curriculum_name' => 'No', 'academic_program_id' => $program, 'status' => 'active'])[0] === 403, 'Acad Office cannot rename a curriculum');
         foreach (['acadoffice', 'acadfaculty'] as $role) {
@@ -301,13 +302,15 @@ try {
         $verId = (int)($ver[2]['version']['id'] ?? 0);
         $check($ver[0] === 201 && $verId > 0 && ($ver[2]['version']['version_role'] ?? '') === 'unclassified', 'Staff creates a version, unclassified and editable');
         $check($who['staff']->post($vapi, ['action' => 'create', 'curriculum_id' => $newCurrId, 'version_label' => 'V1'])[0] === 409, 'a duplicate version label is refused');
-        $check($who['staff']->post($vapi, ['action' => 'rename', 'id' => $verId, 'version_label' => 'V1-renamed'])[0] === 200 && $one("SELECT version_label FROM curriculum_versions WHERE id=$verId") === 'V1-renamed', 'Staff renames an editable version');
+        $check($who['staff']->post($vapi, ['action' => 'update', 'id' => $verId, 'version_label' => 'V1-renamed', 'edit_token' => $token($who['staff'], $vapi, $verId, 'version')])[0] === 200 && $one("SELECT version_label FROM curriculum_versions WHERE id=$verId") === 'V1-renamed', 'Staff renames an editable version');
+        $check($one("SELECT effective_academic_year FROM curriculum_versions WHERE id=$verId") === null, 'a details save stores the fields the form sends (no year sent: cleared)');
         $check($who['staff']->post($vapi, ['action' => 'rename', 'id' => $verId, 'version_label' => ''])[0] === 422, 'renaming to an empty label is refused');
         $check($who['acadoffice']->post($vapi, ['action' => 'rename', 'id' => $verId, 'version_label' => 'No'])[0] === 403, 'Acad Office cannot rename a version');
         $check($who['staff']->post($vapi, ['action' => 'rename', 'id' => $ref, 'version_label' => 'Renamed reference'])[0] === 409, 'a protected reference cannot be renamed');
         $check($who['staff']->post($vapi, ['action' => 'rename', 'id' => $review, 'version_label' => 'Renamed in review'])[0] === 409, 'a version under review cannot be renamed');
         $check($who['staff']->post($vapi, ['action' => 'archive', 'id' => $verId])[0] === 400, 'there is still no version archive');
     } finally {
+        $db->query("DELETE FROM curriculum_version_review_events WHERE curriculum_version_id IN (SELECT id FROM curriculum_versions WHERE curriculum_id=$newCurrId)");
         $db->query("DELETE FROM curriculum_versions WHERE curriculum_id=$newCurrId");
         $db->query("DELETE FROM curricula WHERE id=$newCurrId");
     }

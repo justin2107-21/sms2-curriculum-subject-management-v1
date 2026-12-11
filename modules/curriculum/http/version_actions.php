@@ -29,7 +29,7 @@ try {
             curriculum_require_read('curriculum.view');
             $id = DomainValidator::positiveId($_GET['id'] ?? null, 'Curriculum version');
             CurriculumReadScope::enforceVersion($conn, $id);
-            json_response(true, 'Curriculum version loaded.', ['version' => $service->get($id)]);
+            json_response(true, 'Curriculum version loaded.', ['version' => $service->getForEdit($id)]);
 
         case 'builder_summary':
             curriculum_require_read('curriculum.view');
@@ -42,11 +42,12 @@ try {
             $version = $service->create($_POST, curriculum_actor_id());
             json_response(true, 'Curriculum version created.', ['version' => $version], 201);
 
-        case 'rename':
+        case 'update':
+        case 'rename':   // the earlier name of this action
             curriculum_require_mutation('curriculum.update');
             $id = DomainValidator::positiveId($_POST['id'] ?? null, 'Curriculum version');
-            $version = $service->rename($id, $_POST, curriculum_actor_id());
-            json_response(true, 'Curriculum version renamed.', ['version' => $version]);
+            $version = $service->updateDetails($id, $_POST, curriculum_actor_id());
+            json_response(true, 'Version details saved.', ['version' => $version]);
 
         default:
             json_response(false, 'Unknown action.', [], 400);

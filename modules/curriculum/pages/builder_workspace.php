@@ -143,18 +143,18 @@ require __DIR__ . '/../../../shared/sidebar.php';
 </div>
 
 <?php if ($can('curriculum.create') || $can('curriculum.update')): ?>
-<!-- New or renamed curriculum -->
+<!-- New curriculum, or Edit curriculum details -->
 <?php require __DIR__ . '/partials/curriculum_create_dialog.php'; ?>
 <?php endif; ?>
 
 <?php if ($can('curriculum.version.create') || $can('curriculum.update')): ?>
-<!-- New or renamed version -->
+<!-- New version, or Edit version details -->
 <div class="curriculum-modal" id="builderVersionModal" hidden aria-hidden="true">
   <div class="modal-backdrop" data-modal-close></div>
   <section class="modal-dialog modal-dialog-medium" role="dialog" aria-modal="true" aria-labelledby="builderVersionFormTitle">
     <div class="modal-header"><div><h2 id="builderVersionFormTitle">New version</h2><p class="modal-context" id="builderVersionFormContext"></p></div><button type="button" class="modal-close-button" data-modal-close aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
     <form id="builderVersionForm" class="domain-form" novalidate>
-      <input type="hidden" name="id"/><input type="hidden" name="curriculum_id"/>
+      <input type="hidden" name="id"/><input type="hidden" name="curriculum_id"/><input type="hidden" name="edit_token"/>
       <div class="form-error" role="alert" hidden></div>
       <div class="form-grid">
         <label class="form-field"><span>Version label <strong>*</strong></span><input name="version_label" maxlength="100" required/></label>

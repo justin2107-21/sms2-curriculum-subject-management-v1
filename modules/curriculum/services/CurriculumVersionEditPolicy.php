@@ -60,6 +60,69 @@ final class CurriculumVersionEditPolicy
             && in_array($review, ['not_started', 'draft', 'returned'], true);
     }
 
+    // ---- Details (names and other header fields) of a version or a curriculum ---------------------------------------
+    public const VERSION_DETAILS_LOCKED = "This version is in review, approved or archived and can't be changed.";
+    public const CURRICULUM_DETAILS_LOCKED = 'This curriculum has a version in review, approved or in use. Create a new curriculum to make changes.';
+    public const REFERENCE_DETAILS_LOCKED = "The CHED reference sample can't be changed.";
+    public const STALE_FORM = 'This was changed by someone else. Reload and try again.';
+
+    /** Version details: Draft or Returned only (the same states as editing its plan); never the CHED sample. Null when editable. */
+    public static function versionDetailsBlocker(array $version): ?string
+    {
+        if (($version['record_source'] ?? null) !== null) return self::REFERENCE_DETAILS_LOCKED;
+        return self::isEditable($version) ? null : self::VERSION_DETAILS_LOCKED;
+    }
+
+    /**
+     * Curriculum details: blocked once any version is In review, Approved (also when that version is archived now) or Active,
+     * and always for a curriculum holding the CHED sample. Every role gets the same answer. Null when editable.
+     */
+    public static function curriculumDetailsBlocker(array $versions): ?string
+    {
+        foreach ($versions as $version) if (($version['record_source'] ?? null) !== null) return self::REFERENCE_DETAILS_LOCKED;
+        foreach ($versions as $version) {
+            // A protected BCP reference (version_role reference) counts as approved.
+            if (in_array($version['review_status'] ?? null, ['under_review', 'approved'], true) || ($version['status'] ?? null) === 'active'
+                || ($version['version_role'] ?? null) === 'reference') {
+                return self::CURRICULUM_DETAILS_LOCKED;
+            }
+        }
+        return null;
+    }
+
+    /** Stale-form check: a form carries the token of the row it was opened with; any later change to that row changes it. */
+    public static function editToken(array $row): string
+    {
+        return sha1(json_encode($row, JSON_THROW_ON_ERROR));
+    }
+
+    private static function assertFresh(array $row, mixed $token): void
+    {
+        if (!is_string($token) || !hash_equals(self::editToken($row), $token)) throw new DomainConflictException(self::STALE_FORM);
+    }
+
+    /** Locks the curriculum's versions, then checks the rule and the form token. Returns the locked version row. */
+    public function assertVersionDetailsEditable(int $id, mixed $token): array
+    {
+        $version = $this->loadVersion($id);
+        $blocker = self::versionDetailsBlocker($version);
+        if ($blocker !== null) throw new DomainConflictException($blocker);
+        self::assertFresh($version, $token);
+        return $version;
+    }
+
+    /** Locks the program, the curriculum and its versions, then checks the rule and the form token. Returns [curriculum, versions]. */
+    public function assertCurriculumDetailsEditable(int $id, mixed $token): array
+    {
+        $versions = $this->curriculumVersions($id);
+        $curriculum = $this->one('SELECT * FROM curricula WHERE id=? FOR UPDATE', $id);
+        $blocker = self::curriculumDetailsBlocker($versions);
+        if ($blocker !== null) throw new DomainConflictException($blocker);
+        if ($curriculum['archived_at'] !== null) throw new DomainConflictException('Restore this curriculum from Settings > Archives before editing.');
+        self::assertFresh($curriculum, $token);
+        return [$curriculum, $versions];
+    }
+
     /** Same rule as editing: Draft or Returned. A submitted (In review) or Approved version gets this one plain refusal. */
     public const ATTACH_LOCKED_MESSAGE = 'Supporting documents can only be attached while the version is a draft or returned for changes.';
 

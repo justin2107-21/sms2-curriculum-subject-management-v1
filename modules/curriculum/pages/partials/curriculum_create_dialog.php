@@ -1,6 +1,6 @@
 <?php
 // The one New curriculum dialog (with its first version), on the Curriculum Builder only; builder-workspace.js drives it.
-// Rename mode hides the program and first-version fields.
+// Edit-details mode hides the program and first-version fields.
 ?>
 <div class="curriculum-modal" id="builderCurriculumModal" hidden aria-hidden="true">
   <div class="modal-backdrop" data-modal-close></div>

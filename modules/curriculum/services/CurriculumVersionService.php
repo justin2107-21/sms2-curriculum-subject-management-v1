@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/CurriculumVersionEditPolicy.php';
 require_once __DIR__ . '/WorkingContextService.php';
+require_once __DIR__ . '/CurriculumReviewService.php';
 
 require_once __DIR__ . '/../validators/DomainValidator.php';
 require_once __DIR__ . '/../repositories/CurriculumRepository.php';
@@ -59,7 +60,16 @@ class CurriculumVersionService
             $library = $this->libraryTarget($programId);
             if ($library) $rule = ['rule_name' => $library['rule_name'], 'numeric_value' => $library['value']];
         }
-        return ['version_id' => $versionId, 'last_edit' => $this->lastContentEdit($versionId), 'placements' => (int)$placed['placements'], 'placed_units' => round((float)$placed['units'], 2),
+        // What the ⋮ menu shows: the server's own refusal text for Edit version details / Edit curriculum details, or null.
+        $stmt = $this->db->prepare('SELECT * FROM curriculum_versions WHERE curriculum_id = ? ORDER BY id');
+        $stmt->bind_param('i', $curriculumId);
+        $stmt->execute();
+        $siblings = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        $own = current(array_filter($siblings, static fn(array $row): bool => (int)$row['id'] === $versionId));
+        $details = ['version_blocker' => CurriculumVersionEditPolicy::versionDetailsBlocker($own),
+            'curriculum_blocker' => CurriculumVersionEditPolicy::curriculumDetailsBlocker($siblings)];
+        return ['version_id' => $versionId, 'details' => $details, 'last_edit' => $this->lastContentEdit($versionId), 'placements' => (int)$placed['placements'], 'placed_units' => round((float)$placed['units'], 2),
             'target' => $rule ? ['value' => (float)$rule['numeric_value'], 'rule_name' => (string)$rule['rule_name']] : null];
     }
 
@@ -171,37 +181,78 @@ class CurriculumVersionService
         return $id;
     }
 
-    public function rename(int $id, array $input, int $actorId): array
+    /** The version with the token its details form sends back (CurriculumVersionEditPolicy::assertVersionDetailsEditable()). */
+    public function getForEdit(int $id): array
     {
-        $label = DomainValidator::requiredString($input, 'version_label', 'Version label', 100);
+        $version = $this->get($id);
+        return $version + ['edit_token' => CurriculumVersionEditPolicy::editToken($version)];
+    }
+
+    /** Version details: label, effective academic year and description. Draft or Returned only; see CurriculumVersionEditPolicy. */
+    public function updateDetails(int $id, array $input, int $actorId): array
+    {
+        $data = [
+            'version_label' => DomainValidator::requiredString($input, 'version_label', 'Version label', 100),
+            'effective_academic_year' => DomainValidator::optionalString($input, 'effective_academic_year', 'Effective academic year', 50),
+            'description' => DomainValidator::optionalString($input, 'description', 'Description', 60000),
+        ];
         $this->db->begin_transaction();
         try {
-            (new CurriculumVersionEditPolicy($this->db))->assertEditable($id);
-            $existing = $this->versions->findById($id);
-            if (!$existing) {
-                throw new DomainNotFoundException('Curriculum version not found.');
+            $existing = (new CurriculumVersionEditPolicy($this->db))->assertVersionDetailsEditable($id, $input['edit_token'] ?? null);
+            $changes = self::changes($existing, $data);
+            if ($changes) {
+                if (isset($changes['version_label']) && $this->versions->labelExists((int)$existing['curriculum_id'], $data['version_label'], $id)) {
+                    throw new DomainValidationException('Another version of this curriculum already uses this name.');
+                }
+                $this->versions->updateDetails($id, $data);
+                audit_log_required('CURRICULUM_VERSION_RENAME', 'curriculum_version', $id, 'Curriculum version details updated.',
+                    ['curriculum_id' => (int)$existing['curriculum_id'], 'changes' => $changes, 'actor_id' => $actorId]);
+                $review = new CurriculumReviewService($this->db);
+                $review->recordDetailsChange([$existing], $actorId, self::historyText('Version', $changes, $review->actorLabel($actorId),
+                    ['version_label' => 'Name', 'effective_academic_year' => 'Effective year', 'description' => 'Description']));
             }
-            if ($this->versions->labelExists((int)$existing['curriculum_id'], $label, $id)) {
-                throw new DomainConflictException('Version label already exists for this curriculum.');
-            }
-            $this->versions->rename($id, $label);
-            audit_log_required(
-                'CURRICULUM_VERSION_RENAME',
-                'curriculum_version',
-                $id,
-                'Curriculum version label updated.',
-                [
-                    'curriculum_id' => (int)$existing['curriculum_id'],
-                    'old_version_label' => $existing['version_label'],
-                    'version_label' => $label,
-                    'actor_id' => $actorId,
-                ]
-            );
             $this->db->commit();
         } catch (Throwable $error) {
             $this->db->rollback();
             throw $error;
         }
-        return $this->get($id);
+        return $this->getForEdit($id);
+    }
+
+    /** Label only, keeping the other details (scripts and CLI tests). The HTTP form sends its own token to updateDetails(). */
+    public function rename(int $id, array $input, int $actorId): array
+    {
+        $current = $this->getForEdit($id);
+        return $this->updateDetails($id, ['version_label' => $input['version_label'] ?? null, 'effective_academic_year' => $current['effective_academic_year'],
+            'description' => $current['description'], 'edit_token' => $current['edit_token']], $actorId);
+    }
+
+    /** Changed fields as [field => ['old' => ..., 'new' => ...]]; empty and null count as the same. */
+    public static function changes(array $old, array $new): array
+    {
+        $changes = [];
+        foreach ($new as $field => $value) {
+            $before = $old[$field] ?? null;
+            if ((string)($before ?? '') !== (string)($value ?? '')) $changes[$field] = ['old' => $before, 'new' => $value];
+        }
+        return $changes;
+    }
+
+    /**
+     * "Version renamed by Ana Cruz (Staff): v1 → v1 Revised" when only the name changed (the name is the field labelled Name),
+     * otherwise "... details changed by ...: Code: a → b; Description changed".
+     */
+    public static function historyText(string $what, array $changes, string $actor, array $labels): string
+    {
+        $nameField = array_search('Name', $labels, true);
+        if (array_keys($changes) === [$nameField]) {
+            return $what . ' renamed by ' . $actor . ': ' . $changes[$nameField]['old'] . ' → ' . $changes[$nameField]['new'];
+        }
+        $parts = [];
+        foreach ($changes as $field => $change) {
+            $parts[] = $field === 'description' ? 'Description changed'
+                : $labels[$field] . ': ' . (($change['old'] ?? '') === '' ? '(none)' : $change['old']) . ' → ' . (($change['new'] ?? '') === '' ? '(none)' : $change['new']);
+        }
+        return $what . ' details changed by ' . $actor . ': ' . implode('; ', $parts);
     }
 }

@@ -20,14 +20,26 @@ final class CurriculumReviewService
         $version = $this->version($versionId, false);
         $blocker = self::submitBlocker($version, $this->placementCount($versionId));
         $stmt = $this->db->prepare(
-            "SELECT e.action, e.previous_status, e.new_status, e.comments, e.created_at,
-                    TRIM(CONCAT(u.first_name, ' ', u.last_name)) AS actor_name, e.actor_user_id
+            "SELECT e.id, e.action, e.previous_status, e.new_status, e.comments, e.created_at,
+                    TRIM(CONCAT(u.first_name, ' ', u.last_name)) AS actor_name, e.actor_user_id,
+                    (SELECT GROUP_CONCAT(r.display_name ORDER BY r.name SEPARATOR ', ') FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+                     WHERE ur.user_id = e.actor_user_id) AS actor_role_label
              FROM curriculum_version_review_events e JOIN users u ON u.id = e.actor_user_id
              WHERE e.curriculum_version_id = ? ORDER BY e.id DESC");
         $stmt->bind_param('i', $versionId);
         $stmt->execute();
         $events = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
+        // A details change (see recordDetailsChange()) made after the last Returned decision is flagged, so the re-review shows
+        // what changed since the return.
+        $lastReturn = 0;
+        foreach ($events as $event) if ($event['action'] === 'return') { $lastReturn = (int)$event['id']; break; }
+        foreach ($events as &$event) {
+            $event['details_change'] = $event['action'] === self::DETAILS_ACTION;
+            $event['changed_since_return'] = $event['details_change'] && $lastReturn > 0 && (int)$event['id'] > $lastReturn;
+            unset($event['id']);
+        }
+        unset($event);
         return ['version_id' => $versionId, 'review_status' => $version['review_status'], 'version_role' => $version['version_role'],
             'can_submit' => $blocker === null, 'submit_blocker' => $blocker,
             'can_decide' => $version['review_status'] === 'under_review', 'events' => $events];
@@ -118,6 +130,37 @@ final class CurriculumReviewService
             $this->db->rollback();
             throw $error;
         }
+    }
+
+    /** Review-history action of a details change (name, code, year, description). Migration 021 allows it; no review step writes it. */
+    public const DETAILS_ACTION = 'comment';
+
+    /** One Review history line per affected version, inside the caller's transaction; the review status itself is unchanged. */
+    public function recordDetailsChange(array $versions, int $actor, string $text): void
+    {
+        $stmt = $this->db->prepare('INSERT INTO curriculum_version_review_events (curriculum_version_id, actor_user_id, action, previous_status, new_status, comments) VALUES (?, ?, ?, ?, ?, ?)');
+        $action = self::DETAILS_ACTION;
+        foreach ($versions as $version) {
+            $id = (int)$version['id'];
+            $status = (string)$version['review_status'];
+            $stmt->bind_param('iissss', $id, $actor, $action, $status, $status, $text);
+            $stmt->execute();
+        }
+        $stmt->close();
+    }
+
+    /** "<Name> (<Role>)" for history lines. */
+    public function actorLabel(int $actor): string
+    {
+        $stmt = $this->db->prepare("SELECT TRIM(CONCAT(COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, ''))) AS name, u.username,
+                (SELECT GROUP_CONCAT(r.display_name ORDER BY r.name SEPARATOR ', ') FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id) AS roles
+            FROM users u WHERE u.id = ?");
+        $stmt->bind_param('i', $actor);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc() ?: [];
+        $stmt->close();
+        $name = trim((string)($row['name'] ?? '')) !== '' ? trim((string)$row['name']) : (string)($row['username'] ?? 'Unknown user');
+        return $name . (($row['roles'] ?? '') !== '' ? ' (' . $row['roles'] . ')' : '');
     }
 
     private function version(int $versionId, bool $lock): array

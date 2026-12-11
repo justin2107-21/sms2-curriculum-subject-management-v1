@@ -41,7 +41,7 @@ foreach(['reference','under_review','approved'] as $state){
         'configuration forged version'=>fn()=>$w->saveConfiguration($f['placements'][0],$fixtures['versions']['legacy']['version'],$i['configuration'],$actor),
         'shared subject'=>fn()=>(new SubjectService($db))->update($f['subjects'][0],$i['subject']),
         'shared program'=>fn()=>(new AcademicProgramService($db))->update($f['program'],$i['program']),
-        'shared curriculum'=>fn()=>(new CurriculumService($db))->update($f['curriculum'],$i['curriculum']),
+        'shared curriculum'=>fn()=>(new CurriculumService($db))->update($f['curriculum'],$i['curriculum']+['edit_token'=>(new CurriculumService($db))->getForEdit($f['curriculum'])['edit_token']],$actor),
         'linked source'=>fn()=>(new ComplianceReferenceService($db))->update($f['reference'],$i['reference']),
         'scoped rule create'=>fn()=>(new ComplianceRuleService($db))->create($i['rule'],$actor),
         'scoped rule update'=>fn()=>(new ComplianceRuleService($db))->update($f['rule'],$i['rule']),
@@ -168,7 +168,7 @@ $weighting->updateComponent((int)$component['id'],['component_name'=>'Updated','
 $weighting->removeComponent((int)$component['id']);$weighting->removeScheme((int)$scheme['id']);
 (new SubjectService($db))->update($f['subjects'][0],$i['subject']);
 (new AcademicProgramService($db))->update($f['program'],$i['program']);
-(new CurriculumService($db))->update($f['curriculum'],$i['curriculum']);
+(new CurriculumService($db))->update($f['curriculum'],$i['curriculum']+['edit_token'=>(new CurriculumService($db))->getForEdit($f['curriculum'])['edit_token']],$actor);
 (new ComplianceReferenceService($db))->update($f['reference'],$i['reference']);
 (new ComplianceRuleService($db))->update($f['rule'],$i['rule']);
 $rule=(new ComplianceRuleService($db))->create(array_replace($i['rule'],['rule_name'=>'Independent legacy scope']),$actor);

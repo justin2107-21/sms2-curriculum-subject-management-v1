@@ -142,6 +142,8 @@
 .builder-more__menu[hidden] { display: none; }
 .builder-more__menu :is(a, button) { display: flex; align-items: center; width: 100%; min-height: 40px; padding: 8px 10px; font: inherit; font-size: 14px; color: inherit; text-align: left; text-decoration: none; background: transparent; border: 0; border-radius: 8px; cursor: pointer; }
 .builder-more__menu :is(a, button):hover, .builder-more__menu :is(a, button):focus { background: var(--csms-surface-muted, #f4f6fb); }
+.builder-more__menu button[aria-disabled="true"] { color: var(--csms-text-muted, #5b6478); opacity: .6; cursor: not-allowed; }
+.builder-more__menu button[aria-disabled="true"]:hover { background: transparent; }
 @media (max-width: 600px) { .builder-more__btn { width: 44px; height: 44px; } .builder-more__menu :is(a, button) { min-height: 44px; } }
 .builder-more__menu { left: auto; right: 0; max-width: calc(100vw - 32px); }
 /* Code column text uses the blue of the Subject Mapping Code column (--csms-code-blue). */

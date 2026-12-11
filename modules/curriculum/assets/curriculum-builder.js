@@ -75,7 +75,6 @@
     const programForm = document.getElementById('programForm');
     const curriculumForm = document.getElementById('curriculumForm');
     const versionForm = document.getElementById('versionForm');
-    const versionRenameForm = document.getElementById('versionRenameForm');
     const assignmentForm = document.getElementById('assignmentForm');
     const programModal = ui.createModal(document.getElementById('programModal'));
     const programDetailsModal = ui.createModal(document.getElementById('programDetailsModal'), {
@@ -87,7 +86,6 @@
     const curriculumArchiveModal = ui.createModal(document.getElementById('curriculumArchiveModal'));
     const versionWorkspace = document.getElementById('versionWorkspace');
     const versionModal = ui.createModal(document.getElementById('versionModal'));
-    const versionRenameModal = ui.createModal(document.getElementById('versionRenameModal'));
     const assignmentModal = ui.createModal(document.getElementById('assignmentModal'));
     const removalElement = document.getElementById('removeAssignmentModal');
     const removalModal = ui.createModal(removalElement);
@@ -687,10 +685,6 @@
 
     function curriculumRow(curriculum) {
         const selected = Number(curriculum.id) === state.selectedCurriculumId;
-        const edit = permissions.updateCurricula
-            ? '<button type="button" class="row-action-button" data-edit-curriculum="' + Number(curriculum.id) +
-                '"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</button>'
-            : '';
         return '<tr data-record-view="' + Number(curriculum.id) + '" tabindex="0" aria-label="View ' +
             ui.escapeHtml(curriculum.curriculum_code + ' ' + curriculum.curriculum_name) + '">' +
             '<td><span class="record-code">' + ui.escapeHtml(curriculum.curriculum_code) + '</span></td>' +
@@ -701,8 +695,7 @@
             '<td>' + (Number(curriculum.subject_count) || 0) + '</td>' +
             '<td>' + ui.statusBadge(curriculum.status) + '</td>' +
             '<td class="row-actions"><button type="button" class="view-button' + (selected ? ' selected' : '') +
-                '" data-view-curriculum="' + Number(curriculum.id) + '"><i class="fa-solid fa-eye" aria-hidden="true"></i> View</button>' +
-                edit + '</td></tr>';
+                '" data-view-curriculum="' + Number(curriculum.id) + '"><i class="fa-solid fa-eye" aria-hidden="true"></i> View</button></td></tr>';
     }
 
     async function loadCurricula(page) {
@@ -869,10 +862,7 @@
                         : 'Summary unavailable';
                     return '<article class="version-card"><div><strong class="record-code">' + ui.escapeHtml(version.version_label) +
                         '</strong><p class="version-card-summary">' + ui.escapeHtml(summaryText) + '</p>' + (version.record_source ? '<p class="version-card-summary"><strong>CHED CMO 25 s.2015 sample - reference, not BCP data</strong></p>' : '') + '</div><div class="version-card-actions">' +
-                        ui.statusBadge(version.status) + (permissions.updateCurricula
-                            ? '<button type="button" class="view-button" data-rename-version-id="' + Number(version.id) +
-                                '" data-version-label="' + ui.escapeHtml(version.version_label) + '"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</button>'
-                            : '') + '<a class="view-button" data-version-id="' +
+                        ui.statusBadge(version.status) + '<a class="view-button" data-version-id="' +
                         Number(version.id) + '" data-version-label="' + ui.escapeHtml(version.version_label) +
                         '" data-version-status="' + ui.escapeHtml(version.status) + '" href="curriculum_builder.php?program_id=' +
                         Number(state.selectedCurriculum.academic_program_id) + '&amp;curriculum_id=' + Number(curriculumId) +
@@ -1277,35 +1267,6 @@
         document.getElementById('curriculumCode').focus();
     }
 
-    async function openEditCurriculum(id) {
-        if (!permissions.updateCurricula || !curriculumForm || !curriculumModal) return;
-        curriculumFormMode = 'update';
-        resetCurriculumForm();
-        document.getElementById('curriculumModalTitle').textContent = 'Edit Curriculum';
-        document.getElementById('curriculumSubmitButton').textContent = 'Save Changes';
-        curriculumModal.open();
-        ui.setFormSubmitting(curriculumForm, true, 'Loading…');
-        try {
-            const payload = await ui.fetchJson(endpoints.curricula, { action: 'get', id: id });
-            const curriculum = payload.curriculum;
-            document.getElementById('curriculumId').value = curriculum.id;
-            document.getElementById('curriculumCode').value = curriculum.curriculum_code || '';
-            document.getElementById('curriculumName').value = curriculum.curriculum_name || '';
-            document.getElementById('curriculumFormStatus').value = curriculum.status || 'active';
-            selectProgram({
-                id: curriculum.academic_program_id,
-                program_code: curriculum.program_code,
-                program_name: curriculum.program_name,
-                program_type: curriculum.program_type
-            });
-            document.getElementById('curriculumCode').focus();
-        } catch (error) {
-            ui.showFormError(curriculumForm, error.message || 'The curriculum could not be loaded.');
-        } finally {
-            ui.setFormSubmitting(curriculumForm, false);
-        }
-    }
-
     function openCreateVersion() {
         if (!permissions.createVersions || !state.selectedCurriculum || !versionForm || !versionModal) return;
         versionForm.reset();
@@ -1424,27 +1385,6 @@
         });
     }
 
-    if (versionRenameForm) {
-        versionRenameForm.addEventListener('submit', async function (event) {
-            event.preventDefault();
-            if (!versionRenameForm.reportValidity()) return;
-            ui.clearFormError(versionRenameForm);
-            const formData = new FormData(versionRenameForm);
-            formData.set('action', 'rename');
-            ui.setFormSubmitting(versionRenameForm, true, 'Saving…');
-            try {
-                const payload = await ui.postForm(endpoints.versions, formData);
-                versionRenameModal.close();
-                ui.showToast(payload.message, 'updated');
-                await loadVersions(state.versionPage);
-            } catch (error) {
-                ui.showFormError(versionRenameForm, error.message || 'The curriculum version could not be renamed.');
-            } finally {
-                ui.setFormSubmitting(versionRenameForm, false);
-            }
-        });
-    }
-
     if (assignmentForm) {
         assignmentForm.addEventListener('submit', async function (event) {
             event.preventDefault();
@@ -1509,14 +1449,6 @@
     document.getElementById('programTypeOther')?.addEventListener('input', syncProgramDegreeLevel);
     document.getElementById('newCurriculumButton')?.addEventListener('click', openCreateCurriculum);
     document.getElementById('newVersionButton')?.addEventListener('click', openCreateVersion);
-    versionRows?.addEventListener('click', async function (event) {
-        const button = event.target.closest?.('[data-rename-version-id]');
-        if (!button || !permissions.updateCurricula) return;
-        versionRenameForm.elements.id.value = button.dataset.renameVersionId;
-        versionRenameForm.elements.version_label.value = button.dataset.versionLabel || '';
-        ui.clearFormError(versionRenameForm);
-        versionRenameModal.open();
-    });
     document.getElementById('assignSubjectButton')?.addEventListener('click', function () {
         if (!state.selectedVersionId || !state.selectedCurriculum) return;
         window.location.href = 'subject_mapping.php?' + new URLSearchParams({
@@ -1524,11 +1456,6 @@
             curriculum_id: String(state.selectedCurriculum.id),
             version_id: String(state.selectedVersionId)
         });
-    });
-    document.getElementById('detailEditCurriculumButton')?.addEventListener('click', function () {
-        if (!permissions.updateCurricula || !state.selectedCurriculumId) return;
-        curriculumDetailModal?.close();
-        openEditCurriculum(state.selectedCurriculumId);
     });
 
     curriculumProgramInput?.addEventListener('input', function () { ui.clearFormError(curriculumForm); });
@@ -1621,9 +1548,6 @@
         if (!tab || !document.getElementById('yearTabs').contains(tab)) return;
         state.selectedYear = tab.dataset.yearValue;
         renderWorkspaceYear();
-    });
-    document.getElementById('editCurriculumButton')?.addEventListener('click', function () {
-        if (permissions.updateCurricula && state.selectedCurriculumId) openEditCurriculum(state.selectedCurriculumId);
     });
     document.getElementById('archiveCurriculumButton')?.addEventListener('click', function () {
         if (!permissions.updateCurricula || state.selectedCurriculum?.status !== 'active') return;

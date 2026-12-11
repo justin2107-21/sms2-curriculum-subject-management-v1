@@ -16,7 +16,7 @@ try {
         case 'get':
             curriculum_require_read('curriculum.view');
             $id = DomainValidator::positiveId($_GET['id'] ?? null, 'Curriculum');
-            json_response(true, 'Curriculum loaded.', ['curriculum' => $service->get($id)]);
+            json_response(true, 'Curriculum loaded.', ['curriculum' => $service->getForEdit($id)]);
 
         case 'create':
             curriculum_require_mutation('curriculum.create');
@@ -27,8 +27,8 @@ try {
         case 'update':
             curriculum_require_mutation('curriculum.update');
             $id = DomainValidator::positiveId($_POST['id'] ?? null, 'Curriculum');
-            $curriculum = $service->update($id, $_POST);
-            json_response(true, 'Curriculum updated.', ['curriculum' => $curriculum]);
+            $curriculum = $service->update($id, $_POST, curriculum_actor_id());
+            json_response(true, 'Curriculum details saved.', ['curriculum' => $curriculum]);
 
         case 'archive':
             curriculum_require_mutation('curriculum.update');

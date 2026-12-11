@@ -32,7 +32,7 @@
         const actions = panel.querySelector('.modal-actions');
         if (actions) actions.hidden = !hasAction;
         rows.innerHTML = data.events.length ? data.events.map(e => '<tr><td>' + ui.escapeHtml(e.created_at) + '</td><td>' + ui.escapeHtml(e.actor_name) + '</td><td>'
-            + ui.escapeHtml(ui.statusLabel(e.action)) + '</td><td>' + ui.escapeHtml(ui.statusLabel(e.new_status)) + '</td><td>' + ui.escapeHtml(e.comments || '') + '</td></tr>').join('')
+            + ui.escapeHtml(e.details_change ? 'Details changed' + (e.changed_since_return ? ' · Changed since return' : '') : ui.statusLabel(e.action)) + '</td><td>' + ui.escapeHtml(ui.statusLabel(e.new_status)) + '</td><td>' + ui.escapeHtml(e.comments || '') + '</td></tr>').join('')
             : '<tr><td colspan="5" class="empty-cell">No review activity yet.</td></tr>';
     }
 
