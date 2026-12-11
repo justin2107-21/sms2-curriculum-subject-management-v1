@@ -14,7 +14,7 @@ final class GroqProvider implements CIMFAIProviderInterface
         $payload = ['model' => $config['model'], 'temperature' => 0.1, 'reasoning_effort' => 'low', 'messages' => [
             ['role' => 'system', 'content' => $instructions],
             ['role' => 'user', 'content' => (string)($prompt['input'] ?? '')],
-        ], 'response_format' => ['type' => 'json_object'], 'max_completion_tokens' => 3000];
+        ], 'response_format' => ['type' => 'json_object'], 'max_completion_tokens' => (int)($prompt['max_output_tokens'] ?? 3000)];
         return $this->send('https://api.groq.com/openai/v1/chat/completions', $config, $payload);
     }
 
@@ -28,10 +28,13 @@ final class GroqProvider implements CIMFAIProviderInterface
             $curl = curl_init($url);
             curl_setopt_array($curl, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $json, CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $config['api_key'], 'Content-Type: application/json'],
-                CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 30, CURLOPT_FOLLOWLOCATION => false]);
+                CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 15, CURLOPT_FOLLOWLOCATION => false,
+                // Retry-After of a limit response (seconds), so CIMF waits that long before asking again.
+                CURLOPT_HEADERFUNCTION => static function ($c, string $line) use (&$retryAfter): int { if (preg_match('/^retry-after:\s*(\d+)/i', $line, $m)) $retryAfter = (int)$m[1]; return strlen($line); }]);
+            $retryAfter = null;
             $body = curl_exec($curl); $errno = curl_errno($curl); $http = (int)curl_getinfo($curl, CURLINFO_HTTP_CODE); curl_close($curl);
             if ($body === false) return ['status' => $errno === CURLE_OPERATION_TIMEDOUT ? 'TIMEOUT' : 'NETWORK_ERROR'];
-            $response = ['body' => $body, 'http_status' => $http];
+            $response = ['body' => $body, 'http_status' => $http, 'retry_after' => $retryAfter];
         }
         if (!is_array($response)) return ['status' => 'NETWORK_ERROR'];
         $body = $response['body'] ?? false; $http = (int)($response['http_status'] ?? 0);
@@ -40,9 +43,9 @@ final class GroqProvider implements CIMFAIProviderInterface
         if ($http < 200 || $http >= 300) {
             $providerError = is_array($data) && is_array($data['error'] ?? null) ? $data['error'] : [];
             return ['status' => match (true) {
-                $http === 401 || $http === 403 => 'AUTH_FAILED', $http === 429 => 'RATE_LIMITED',
+                $http === 401 || $http === 403 => 'AUTH_FAILED', $http === 429 => 'RATE_LIMITED', $http === 413 => 'REQUEST_TOO_LARGE',
                 $http >= 500 => 'PROVIDER_ERROR', default => 'PROVIDER_ERROR',
-            }, 'http_status' => $http, 'diagnostic' => ['category' => 'PROVIDER_HTTP_ERROR',
+            }, 'http_status' => $http, 'retry_after' => isset($response['retry_after']) ? (int)$response['retry_after'] : null, 'diagnostic' => ['category' => 'PROVIDER_HTTP_ERROR',
                 'provider_code' => substr((string)($providerError['code'] ?? ''), 0, 80)]];
         }
         $text = $data['choices'][0]['message']['content'] ?? null;

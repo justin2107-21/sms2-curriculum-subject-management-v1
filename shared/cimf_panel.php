@@ -21,25 +21,36 @@ $cimfVersion = (string)filemtime(__DIR__ . '/../js/cimf-panel.js');
     data-profile="<?= $cimfEscape($cimfProfile['id']) ?>" data-route="<?= $cimfEscape($cimfRoute) ?>"
     data-page-token="<?= $cimfEscape(CIMFProfileRegistry::issueToken($cimfRoute)) ?>"
     data-title="<?= $cimfEscape($cimfProfile['title']) ?>"
-    data-actions="<?= $cimfEscape(json_encode($cimfProfile['actions'])) ?>"
     data-fields="<?= $cimfEscape(json_encode($cimfProfile['fields'])) ?>"
+    data-root="<?= $cimfEscape($cimfRoot) ?>"
     data-api="<?= $cimfEscape($cimfRoot) ?>modules/curriculum/http/global_cimf_actions.php"
     data-csrf="<?= $cimfEscape(csrf_token()) ?>" data-signin="<?= $cimfEscape($cimfRoot) ?>auth/signin.php?reason=session_timeout">
-  <div id="csmsCimfResize" role="separator" aria-label="Resize CIMF Assistant" aria-orientation="vertical" tabindex="0" aria-valuemin="32" aria-valuemax="800" aria-valuenow="420"></div>
-  <button type="button" id="csmsCimfPeek" class="button-muted" aria-label="Expand CIMF Assistant" hidden><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i></button>
+  <div id="csmsCimfResize" role="separator" aria-label="Resize CIMF Assistant" aria-orientation="vertical" tabindex="0" aria-valuemin="320" aria-valuemax="800" aria-valuenow="420"></div>
+  <!-- Right drawer: header with the context chips, the page's actions (or one result card), the ask box and the fixed footer.
+       Facts come from server queries (CIMFAssistantService); AI advice is labelled as such. Nothing here changes a record. -->
   <div class="cimf-panel-surface">
-    <header class="cimf-panel-header"><div><h2 id="csmsCimfTitle"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> CIMF Assistant</h2><p><?= $cimfEscape($cimfProfile['title']) ?></p></div><div class="card-header-actions"><button type="button" id="csmsCimfCollapse" class="button-muted" aria-label="Collapse CIMF to a narrow strip"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button><button type="button" id="csmsCimfClose" class="button-muted" aria-label="Close CIMF Assistant"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div></header>
+    <header class="cimf-panel-header">
+      <h2 id="csmsCimfTitle"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> CIMF Assistant</h2>
+      <button type="button" id="csmsCimfClose" class="button-muted" aria-label="Close CIMF Assistant"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    </header>
+    <div id="csmsCimfChips" class="cimf-chips" aria-label="Current context"></div>
     <div class="cimf-panel-body">
-      <section class="domain-card cimf-context-card"><p class="eyebrow">Current Context</p><strong id="csmsCimfContext"></strong><p class="subtle-text">Current module: <?= $cimfEscape($cimfProfile['title']) ?></p></section>
-      <section id="csmsCimfStoredDecision" class="domain-card cimf-context-card" hidden><p class="eyebrow">Stored Human Decision</p><strong id="csmsCimfStoredDecisionText"></strong></section>
-      <p id="csmsCimfStatus" class="subtle-text" role="status" aria-live="polite"></p>
-      <button type="button" id="csmsCimfBack" class="button-muted" hidden><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back</button>
-      <section id="csmsCimfHome"><p class="subtle-text">Choose a review action. CIMF explains available stored records and does not change academic data.</p><div id="csmsCimfActions"></div></section>
-      <form id="csmsCimfAsk" hidden><label class="form-field"><span>Ask CIMF about this page</span><textarea id="csmsCimfQuestion" rows="4" maxlength="600" required placeholder="Ask about the current module and selected stored records"></textarea></label><button type="submit" class="button-primary">Ask CIMF</button></form>
-      <form id="csmsCimfCompare" hidden><div id="csmsCimfSubjectPickers"></div><button type="submit" class="button-primary" id="csmsCimfCompareSubmit" disabled>Compare Subjects</button></form>
-      <section id="csmsCimfResult" hidden aria-live="polite"></section>
+      <p id="csmsCimfStatus" class="cimf-status" role="status" aria-live="polite"></p>
+      <section id="csmsCimfHome" aria-label="Actions for this page">
+        <p id="csmsCimfEmpty" class="cimf-empty" hidden>Pick a version to analyse</p>
+        <div id="csmsCimfActions" class="cimf-actions"></div>
+      </section>
+      <section id="csmsCimfResult" hidden aria-live="polite">
+        <button type="button" id="csmsCimfBack" class="cimf-back"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back</button>
+        <div id="csmsCimfCard"></div>
+      </section>
+      <form id="csmsCimfAsk" class="cimf-ask">
+        <label for="csmsCimfQuestion">Ask about this page or CSMS</label>
+        <div id="csmsCimfSuggestions" class="cimf-suggestions"></div>
+        <div class="cimf-ask-row"><textarea id="csmsCimfQuestion" rows="2" maxlength="600" required placeholder="Ask about this page's records or how CSMS works"></textarea><button type="submit" class="button-primary">Ask</button></div>
+      </form>
     </div>
-    <footer class="cimf-panel-footer subtle-text">AI suggestion · Human review required · No records are changed automatically<br>CIMF is limited to the current module.</footer>
+    <footer class="cimf-panel-footer">AI suggestion · Human review required · No records are changed</footer>
   </div>
 </aside>
 <script src="<?= $cimfEscape($cimfRoot) ?>js/cimf-panel.js?v=<?= $cimfVersion ?>" defer></script>

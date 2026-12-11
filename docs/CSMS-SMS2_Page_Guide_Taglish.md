@@ -37,16 +37,16 @@ Paalala: ang data sa system ay draft na galing sa team (BSIT 2026, base sa CHED 
 
 ### Paano gumagana ang isang page
 
-Halimbawa: ang Subjects page.
+Halimbawa: ang Academic Strand/Course Assignment page.
 
-1. Binubuksan mo ang `modules/curriculum/pages/subjects.php` sa browser.
+1. Binubuksan mo ang `modules/curriculum/pages/academic_program_assignment.php` sa browser.
 2. Chine-check ng PHP kung naka-sign in ka at kung may permission ka. Kung wala, ibabalik ka sa sign-in o Access denied.
-3. Nag-load ang `assets/subject-master.js` at humihingi ng data sa API: `modules/curriculum/http/subject_actions.php`.
-4. Chine-check ulit ng API ang permission, tapos tinatawag ang `SubjectService` (ang business rules).
-5. Ang `SubjectRepository` ang gumagawa ng SQL query sa table na `subjects` sa database.
+3. Nag-load ang `assets/program-assignment.js` at humihingi ng data sa API: `modules/curriculum/http/program_assignment_actions.php` at `subject_actions.php`.
+4. Chine-check ulit ng API ang permission, tapos tinatawag ang `ProgramSubjectAssignmentService` at `SubjectService` (ang business rules).
+5. Ang mga repository ang gumagawa ng SQL query sa table na `program_subject_assignments` at `subjects` sa database.
 6. Bumabalik ang sagot bilang JSON (data format), at dini-draw ng JavaScript ang table sa screen.
 
-Kapag may binago (halimbawa Add subject), may CSRF token (proteksyon laban sa pekeng request) at may audit log entry.
+Kapag may binago (halimbawa New subject), may CSRF token (proteksyon laban sa pekeng request) at may audit log entry.
 
 ### Ang 5 roles
 
@@ -56,11 +56,11 @@ Base ito sa `database/ProvisionalRoles.php` at migration 027. Hindi ko tiningnan
 |---|---|---|
 | Super Admin | Lahat: Users, Permissions, Audit Logs, lahat ng modules | Wala (pero ang review at official export ay may sariling rules) |
 | Admin | Users (Staff at Acad accounts), Audit Logs, programs, curricula, subjects, assignment, official export, Archives | Permissions, mag-approve ng curriculum, mag-manage ng prerequisites at electives |
-| Staff | Mag-edit ng draft curriculum, mag-submit for review, prerequisites, electives, outcome mapping, grade weighting, mag-run ng compliance, draft export | Users, Permissions, Audit Logs, mag-approve, official export |
+| Staff | Gumawa ng curriculum at version sa Curriculum Builder, mag-edit ng draft o returned na version, mag-submit for review, gumawa at mag-assign o mag-unassign ng subject, prerequisites, electives, outcome mapping, grade weighting, mag-run ng compliance, draft export | Users, Permissions, Audit Logs, mag-approve, official export |
 | Acad - Office | Mag-approve o mag-return ng curriculum, equivalency decisions, mag-verify ng sources, mag-run ng compliance, official export | Mag-edit ng curriculum, mag-create ng subject, Users, Audit Logs |
-| Acad - Faculty | Tumingin lang: programs, curriculum, subjects, prerequisites, electives | Lahat ng pag-edit; walang access sa compliance, export, grade weighting, equivalency |
+| Acad - Faculty | Tumingin lang: programs, approved curriculum, subjects at assignments, prerequisites, electives | Lahat ng pag-edit; walang access sa compliance, export, grade weighting, equivalency |
 
-Kapag Acad - Faculty ang user, ang nakikita lang na curriculum versions ay ang active o approved (ayon sa setting na CSMS_FACULTY_READ_SCOPE).
+Kapag Acad - Faculty ang user, approved na curriculum versions lang ang nakikita niya, at hindi niya kailanman nakikita ang CHED reference sample (CMO 25).
 
 ### Ang 10 modules
 
@@ -70,7 +70,7 @@ Kapag Acad - Faculty ang user, ang nakikita lang na curriculum versions ay ang a
 | Subject Mapping | I-link ang subjects sa graduate outcomes (IT01 hanggang IT13) at sa course outcomes |
 | Pre-requisite Configuration | Mag-set ng prerequisite rules at tingnan ang chain |
 | Electives Manager | Gumawa ng elective groups (pumili ng N subjects sa isang pool) |
-| Academic Strand/Course Assignment | I-assign ang subjects sa isang program o strand |
+| Academic Strand/Course Assignment | Ang listahan ng subjects (dati ay hiwalay na Subjects page): gumawa ng subject at i-assign ito sa isang program o strand |
 | Subject Offering History | Tingnan kung saan lumalabas ang isang subject sa mga curriculum versions |
 | Subject Equivalency Tool | I-record kung equivalent ang dalawang subjects |
 | Grade Weighting Setup | Mag-set ng weights (dapat 100%) ng assessment components ng subject |
@@ -82,7 +82,9 @@ Kapag Acad - Faculty ang user, ang nakikita lang na curriculum versions ay ang a
 - **Curriculum:** ang buong plano ng subjects ng isang program, halimbawa "BSIT 2026".
 - **Curriculum version:** isang kopya o bersyon ng curriculum. May status na draft, active, o archived, at may review status (halimbawa under review, approved).
 - **Placement:** ang paglalagay ng subject sa isang version, sa isang year at semester. May type na Required o Optional.
-- **Subject Master:** ang main na listahan ng lahat ng subjects (table na `subjects`).
+- **Subject Master:** ang main na listahan ng lahat ng subjects (table na `subjects`). Wala na itong sariling page: nasa Academic Strand/Course Assignment na ito.
+- **Assigned subject:** subject na naka-assign sa isang program o strand. Ang Curriculum Builder ay nagpapakita at naglalagay lang ng subjects na assigned sa program ng curriculum.
+- **Reset:** ang Reset button sa context bar ay nililinis ang napiling Program, Curriculum at Version sa lahat ng page, hindi lang sa kasalukuyang page.
 - **Prerequisite:** subject na dapat mong ma-take muna bago ang isa pang subject.
 - **Elective group:** grupo ng mga subject na pwedeng piliin, halimbawa "pumili ng 1 sa 3". Sa system, "Choose N" ito.
 - **Graduate outcome:** ang inaasahang kaya ng graduate. Sa BSIT, may IT01 hanggang IT13 galing sa CMO 25.
@@ -165,10 +167,10 @@ Bawat page ay may parehong template. Ang "Hindi ko ma-verify sa code" ay ginagam
   - **New Program:** gumawa ng program (Super Admin at Admin).
   - **Edit:** baguhin ang program (Super Admin at Admin).
   - **Archive:** itago ang program (hindi dine-delete; may Restore sa Account Settings, Archives).
-  - Sa Program Details: tingnan ang mga curricula at versions, at **Open in Builder**.
+  - Sa Program Details: tingnan ang mga curricula at versions (basa lang), at **Open in Builder**. Hindi dito gumagawa o nag-e-edit ng curriculum: sa Curriculum Builder iyon.
 - **Saan galing ang data:** Table na `academic_programs`, `curricula`, `curriculum_versions`. API: `modules/curriculum/http/program_actions.php` at `curriculum_actions.php`.
 - **Mga files:** `modules/curriculum/pages/academic_programs.php` (ginagamit ang `curriculum_builder.php`), `modules/curriculum/assets/curriculum-builder.js`, `curriculum.css`, `curriculum-common.js`.
-- **Konektado sa:** Curriculum Builder (Open in Builder), Subjects (cards ng programs), Assignment, Dashboard.
+- **Konektado sa:** Curriculum Builder (Open in Builder, at doon gumagawa ng curriculum), Academic Strand/Course Assignment (subjects ng bawat program), Dashboard.
 - **Posibleng itanong ng panel:**
   - *Bakit walang Delete?* Archive lang, para hindi mawala ang history at may audit.
   - *Saan galing ang listahan ng programs?* Team-provided ito, hindi pa client-confirmed.
@@ -176,31 +178,6 @@ Bawat page ay may parehong template. Ang "Hindi ko ma-verify sa code" ay ginagam
 - **Limitations / Hindi pa tapos:**
   - Ang listahan ng programs ay galing sa team, hindi pa kumpirmado ng BCP.
   - Hindi ko ma-verify sa code kung may limit sa dami ng programs na ipinapakita.
-
-### Subjects
-
-- **Ano ito:** Ang Subject Master: ang listahan ng lahat ng subjects at kung saan sila ginagamit.
-- **Sino ang pwedeng pumasok:** May `subject.view` (lahat ng roles). Ang pag-browse ng programs ay nangangailangan din ng `program.view` at `curriculum.view`.
-- **Ano ang makikita mo:**
-  - Search na "Find a subject by code or title" (hanggang 20 resulta).
-  - Tabs: **All**, **College programs**, **SHS strands**: cards ng bawat program na may bilang ng subjects.
-  - Card na "Subjects not placed in any curriculum" (may paging: 10, 20, 50, 100 rows).
-  - Kapag pumili ka ng program at version (By program): table na may Semester, Code, Title, Units, Type in curriculum (Required o Optional), at Status. May filter ng year, semester, status.
-  - Subject details dialog: Code, Title, Units, Status, at table na "Used in" (Program, Curriculum, Version, Year, Semester, Type, Version status, **Open in Builder**).
-- **Ano ang pwede mong gawin:**
-  - **New subject:** Code, Title, Units, Lecture units, Laboratory units, Description, Status.
-  - **Edit** at **Archive** (pulang button) sa details dialog.
-  - **Export** link papunta sa Curriculum Export.
-- **Saan galing ang data:** Table na `subjects`, `curriculum_version_subjects`, `curriculum_versions`, `curricula`, `academic_programs`. API: `modules/curriculum/http/subject_actions.php` (list, program_cards, version_placements, get, create, update, archive).
-- **Mga files:** `modules/curriculum/pages/subjects.php`, `modules/curriculum/assets/subject-master.js`, `subject-master.css`, `SubjectService.php`, `SubjectRepository.php`.
-- **Konektado sa:** Curriculum Builder (placements), Subject Mapping, Prerequisites, Electives, Equivalency, Grade Weighting at Assignment: lahat sila ay gumagamit ng subjects dito.
-- **Posibleng itanong ng panel:**
-  - *Bakit hindi ma-edit ang ibang subject?* Kapag nakalagay ito sa version na protektado (approved o reference), naka-lock ang details. May nakasulat na dahilan sa dialog.
-  - *Saan ako magpapalit ng Required o Optional?* Hindi dito: read-only dito. Sa Curriculum Builder ito (Edit placement).
-  - *Ano ang subject na "not placed"?* Subject na nasa Master pero wala sa kahit anong curriculum version.
-- **Limitations / Hindi pa tapos:**
-  - Ang Type sa By program ay basa lang; ang pagbabago ay sa Curriculum Builder.
-  - Ang mga subject ay galing sa team dataset (BSIT 2026), draft pa at hindi BCP-approved.
 
 ### Curriculum Builder
 
@@ -213,20 +190,26 @@ Bawat page ay may parehong template. Ang "Hindi ko ma-verify sa code" ay ginagam
   - Tab na **Details and references**: Version details at mga Attached sources.
   - Tab na **Review history**: Date, By, Action, Status, Reason.
 - **Ano ang pwede mong gawin:**
-  - **Add subject** (o ang "+" sa bawat term): maglagay ng subject sa year at semester.
+  - **Add subject** (o ang "+" sa bawat term): maglagay ng subject sa year at semester. Ang listahan ay subjects lang na assigned sa program ng curriculum (sa Academic Strand/Course Assignment); ang hindi assigned ay tinatanggihan ng server.
   - **Pencil (Edit placement):** palitan ang Type (Required o Optional), Year at Semester.
   - **X:** tanggalin ang subject sa version.
-  - **+ New curriculum** at **+ New version**; sa "More" menu: Rename version, Rename curriculum, Compare versions.
-  - Direct approval: **Submit for review** (Staff, sa Draft o Returned na may kahit isang subject), tapos **Approve** o **Return for changes** (Acad - Office, may reason, hindi pwede sa sarili mong submission). Walang classify o revision na kailangan.
+  - **+ New curriculum** (sa dulo ng Curriculum list ng context bar, o sa empty state kapag wala pang curriculum ang program): dito ginagawa ang bagong curriculum, kasama ang unang version nito. Walang laman ang bagong version hanggang maglagay ka ng subjects. **+ New version** ay nasa dulo ng Version list.
+  - Sa ⋮ menu: **Edit version details**, **Edit curriculum details**, Compare versions, Graduate outcomes (link papunta sa Subject Mapping).
+  - **Edit version details:** pangalan, effective academic year at description. Pwede lang kapag Draft o Returned ang version.
+  - **Edit curriculum details:** code at name. Pwede lang habang walang version na under review, approved (kahit archived na) o active. Kapag mayroon, naka-freeze na ang curriculum: gumawa ng bagong curriculum para magbago. Ang CHED reference sample ay hindi kailanman pwedeng i-edit.
+  - Kapag naka-block, nakikita pa rin ang menu item pero disabled, at nasa tooltip ang dahilan. Ang bawat pagbabago ay may audit log at may linya sa Review history ng bawat version; ang binago pagkatapos ng huling Return ay may chip na "Changed since return".
+  - Direct approval: **Submit for review** (Staff, sa Draft o Returned na may kahit isang subject), tapos **Approve** o **Return for changes** (Acad - Office, may reason). Walang nakakapag-approve ng sarili niyang submission. Walang classify o revision na kailangan.
   - Kapag Approved: naka-lock na; walang button at walang note sa version card, ang green na **Approved** chip lang sa context bar. Para magbago, gumawa ng bagong curriculum (hal. BSIT 2027).
   - Sa tab na Details and references: **Attach supporting document (optional)**; hindi ito kailangan para mag-submit o ma-approve.
-  - **Export** at **Graduate outcomes** (link papunta sa ibang modules).
+  - **Export** (link papunta sa Export Tool).
   - Ang warning icon sa isang subject ay nagbubukas ng "Prerequisite conflict" dialog.
 - **Saan galing ang data:** Table na `curricula`, `curriculum_versions`, `curriculum_version_subjects`, `curriculum_version_review_events`, `curriculum_version_references`, `curriculum_subject_requirements`. API: `program_actions.php`, `curriculum_actions.php`, `version_actions.php`, `assignment_actions.php`, `requirement_actions.php`, `review_actions.php`, `version_reference_actions.php`. May audit log ang bawat pagbabago.
 - **Mga files:** `modules/curriculum/pages/curriculum_builder.php`, `builder_workspace.php`, `assets/builder-workspace.js`, `builder-workspace.css`, `placement-groups.js`, `CurriculumVersionSubjectService.php`.
-- **Konektado sa:** Subjects (placements), Prerequisites (conflicts), Subject Mapping, Compliance Validator (target units), Export, Compare Curriculum Versions.
+- **Konektado sa:** Academic Strand/Course Assignment (aling subjects ang pwedeng ilagay), Prerequisites (conflicts), Subject Mapping, Compliance Validator (target units), Export, Compare Curriculum Versions.
 - **Posibleng itanong ng panel:**
   - *Bakit hindi ko ma-edit ang version?* Draft at Returned lang ang pwedeng i-edit. Ang under review, approved, o reference ay protektado. Ang server ang nagde-decide, hindi lang ang button.
+  - *Bakit hindi ko mahanap ang isang subject sa Add subject?* Hindi pa ito assigned sa program. I-assign muna ito sa Academic Strand/Course Assignment.
+  - *Bakit hindi ko ma-rename ang curriculum?* May version na itong under review, approved o ginagamit, kaya naka-freeze. Gumawa ng bagong curriculum.
   - *Ano ang mangyayari kung ilipat ko ang prerequisite sa mas huling term?* Tatanggihan ng server at ipapakita ang conflict.
   - *Bakit hindi pwedeng i-approve ang sarili kong submission?* Rule ito: ibang tao ang magde-decide.
 - **Limitations / Hindi pa tapos:**
@@ -253,7 +236,7 @@ Bawat page ay may parehong template. Ang "Hindi ko ma-verify sa code" ay ginagam
 - **Posibleng itanong ng panel:**
   - *Saan galing ang IT01 hanggang IT13?* Sa CHED CMO No. 25, s. 2015, Sec. 6.3. Para sa BSIT lang ang catalog.
   - *Ibig sabihin ba ng link ay natupad na ang outcome?* Hindi. Ipinapakita lang nito ang disenyo ng curriculum, hindi ang attainment o compliance.
-  - *Bakit walang Subject Trace tab?* Tinanggal ito dahil placement lang ang ipinapakita; nasa Subjects at Builder na iyon.
+  - *Bakit walang Subject Trace tab?* Tinanggal ito dahil placement lang ang ipinapakita; nasa Academic Strand/Course Assignment at Builder na iyon.
 - **Limitations / Hindi pa tapos:**
   - Walang catalog ng outcomes para sa ibang programs; "No outcome catalog for this program yet" ang lalabas.
   - Wala pang per-subject mapping dialog (13 checkboxes sa isang subject). Ito ang planong susunod.
@@ -273,7 +256,7 @@ Bawat page ay may parehong template. Ang "Hindi ko ma-verify sa code" ay ginagam
   - Buksan ang Prerequisite Details at ang CIMF para sa paliwanag.
 - **Saan galing ang data:** Table na `curriculum_subject_requirements`, `curriculum_version_subjects`, `subjects`, `curriculum_versions`. API: `requirement_actions.php` at `cimf_actions.php`.
 - **Mga files:** `modules/curriculum/pages/prerequisite_configuration.php`, `assets/prerequisite-configuration.js`, `prerequisite-configuration.css`, `cimf-prerequisite.js`, `CurriculumSubjectRequirementRepository.php`.
-- **Konektado sa:** Curriculum Builder (nagpapakita ng conflicts), Subjects, Dashboard (Prerequisite health), Compliance Validator (may rule na nakadepende sa prerequisite ng NSTP 1 at NSTP 2).
+- **Konektado sa:** Curriculum Builder (nagpapakita ng conflicts), Academic Strand/Course Assignment, Dashboard (Prerequisite health), Compliance Validator (may rule na nakadepende sa prerequisite ng NSTP 1 at NSTP 2).
 - **Posibleng itanong ng panel:**
   - *Ano ang sequencing conflict?* Kapag ang prerequisite ay nasa parehong term o mas huli kaysa sa subject.
   - *Pwede bang mag-loop ang prerequisites?* Hindi; ang "Circular Dependencies" check ay naghahanap nito.
@@ -296,7 +279,7 @@ Bawat page ay may parehong template. Ang "Hindi ko ma-verify sa code" ay ginagam
   - I-click ang warning icon para makita ang issues ng group.
 - **Saan galing ang data:** Table na `curriculum_elective_groups`, `curriculum_elective_group_subjects`, `curriculum_version_subjects`. API: `modules/curriculum/http/elective_group_actions.php`.
 - **Mga files:** `modules/curriculum/pages/electives_manager.php`, `assets/electives-manager.js`, `electives-manager.css`, `ElectivesWorkspaceService.php`, `ElectivesWorkspaceRepository.php`.
-- **Konektado sa:** Curriculum Builder (placements ng subjects), Subjects, Dashboard (bilang ng elective groups), Compliance Validator (rule na 12 units ng professional electives).
+- **Konektado sa:** Curriculum Builder (placements ng subjects), Academic Strand/Course Assignment, Dashboard (bilang ng elective groups), Compliance Validator (rule na 12 units ng professional electives).
 - **Posibleng itanong ng panel:**
   - *Bakit walang elective group sa BSIT 2026?* Ang service ay humihingi ng kahit 2 subjects sa pool. Ang IT ELECTIVE 1 hanggang 4 ay tig-iisa ang term kaya hindi sila magkakasya sa isang group. Hindi ito ni-bypass.
   - *Ano ang sinasabi ng CMO 25 tungkol sa electives?* Apat na elective slots na tig-3 units (12 units), at may listahan ng "Recommended Electives". Wala itong rule na nag-uugnay ng slot sa listahan.
@@ -307,25 +290,27 @@ Bawat page ay may parehong template. Ang "Hindi ko ma-verify sa code" ay ginagam
 
 ### Academic Strand/Course Assignment
 
-- **Ano ito:** Dito mo sinasabi kung aling subjects ang "assigned" sa isang program o strand, hiwalay sa kung saan ito nakalagay na year at semester.
-- **Sino ang pwedeng pumasok:** May `program_assignment.view` (Super Admin, Admin, Staff, Acad - Office). Ang pag-assign at unassign ay `program_assignment.manage` (Super Admin at Admin). Wala ito sa Acad - Faculty.
-- **Ano ang makikita mo:**
-  - Context bar na Program (at Version).
-  - Apat na bilang: **Assigned**, **Placed in curriculum**, **Placed, not assigned**, **Assigned, not placed**.
-  - Table na Code, Title, Units, Placed in, Actions (may paging na 10, 20, 50 rows).
+- **Ano ito:** Ang listahan ng lahat ng subjects at kung aling program o strand ang naka-assign sa bawat isa. Dito na rin ang dating Subjects page (ang `subjects.php` ay nagre-redirect dito). Ang "assigned" ay hiwalay sa kung saan nakalagay na year at semester ang subject.
+- **Sino ang pwedeng pumasok:** May `program_assignment.view` (lahat ng 5 roles). Ang New subject ay `subject.create`; ang pag-assign at unassign ay `program_assignment.manage` (Super Admin, Admin at Staff). Basa lang ang Acad - Office at Acad - Faculty.
+- **Ano ang makikita mo:** Dalawang level.
+  - **Program list:** mga card ng College degree programs at SHS strands, isang search para sa programs, strands at assigned subjects, at sa dropdown nito ang "Unassigned subjects" (mga subject na walang program, may **Assign to program**).
+  - **Program view** (kapag nag-click ka ng isang program): ang assigned subjects ng program na iyon (Code, Title, Units, Curricula, Status), ilang curricula ang gumagamit ng bawat isa, "Not in a curriculum yet", at **Back to programs**.
+  - Subject dialog: details ng subject at kung saang curriculum versions ito ginagamit.
 - **Ano ang pwede mong gawin:**
-  - **Assign Subjects:** pumili ng subjects (may "Selected" na bilang) at i-assign sa program.
-  - **Assign placed subjects:** i-assign nang sabay ang mga subject na nakalagay na sa version.
-  - **Unassign:** tanggalin ang assignment ng subject.
-  - **Where used:** tingnan kung saang mga version at program ginagamit ang subject.
-  - **CIMF Assignment Review:** paliwanag mula sa CIMF.
-- **Saan galing ang data:** Table na `program_subject_assignments`, `curriculum_version_subjects`, `subjects`, `curriculum_versions`. API: `modules/curriculum/http/program_assignment_actions.php`.
-- **Mga files:** `modules/curriculum/pages/academic_program_assignment.php` (ang `program_centric_assignment.php` at `subject_centric_assignment.php` ay nagbubukas lang nito), `assets/program-assignment.js`, `program-assignment.css`, `ProgramSubjectAssignmentService.php`, `ProgramSubjectAssignmentRepository.php`.
-- **Konektado sa:** Subjects, Curriculum Builder (placements), Subject Equivalency (ginagamit ang assignment sa program filter).
+  - **New subject:** gumawa ng subject at i-assign ito agad sa isa o higit pang programs (isang transaction).
+  - **Assign existing subject:** i-assign sa program ang subject na nasa listahan na.
+  - **Unassign:** tanggalin ang assignment. Tinatanggihan ito ng server kapag nakalagay pa ang subject sa isang curriculum ng program: "This subject is placed in a curriculum of this program. Remove it from the curriculum first."
+  - Hindi pwedeng paghaluin ang College at SHS: ang subject na pang-SHS ay hindi ma-a-assign sa college program, at ang pang-college ay hindi ma-a-assign sa strand.
+  - **Edit** at **Archive** ng subject sa dialog (kapag may permission).
+  - **CIMF Assignment Review:** mga subject na hindi pa nasa curriculum at mga subject na walang program.
+- **Saan galing ang data:** Table na `subjects`, `program_subject_assignments`, `curriculum_version_subjects`, `curriculum_versions`. API: `modules/curriculum/http/program_assignment_actions.php` at `subject_actions.php`.
+- **Mga files:** `modules/curriculum/pages/academic_program_assignment.php` (ang `program_centric_assignment.php` at `subject_centric_assignment.php` ay nagbubukas lang nito, at ang `subjects.php` ay redirect), `assets/program-assignment.js`, `assignment-views.js`, `subject-catalog.js`, `subject-form.js`, `ProgramSubjectAssignmentService.php`, `SubjectService.php`.
+- **Konektado sa:** Curriculum Builder (subjects lang na assigned sa program ang pwedeng ilagay), Subject Mapping, Prerequisites, Electives, Equivalency at Grade Weighting (lahat sila ay gumagamit ng subjects dito).
 - **Posibleng itanong ng panel:**
+  - *Nasaan ang Subjects page?* Pinagsama na ito sa Academic Strand/Course Assignment.
   - *Ano ang pagkakaiba ng assigned at placed?* Assigned ay "pwedeng gamitin ng program." Placed ay "nakalagay sa isang year at semester ng isang version."
-  - *Bakit may "Placed, not assigned"?* Para makita ang mga subject na ginagamit pero hindi pa naka-assign. May button para ayusin ito.
-  - *Bakit hindi ma-assign ang ilang subject?* Ang mga inactive na subject ay nilalaktawan ng "Assign placed subjects". (Hindi ko ma-verify sa code ang lahat ng dahilan.)
+  - *Bakit hindi ko ma-unassign ang isang subject?* Nakalagay pa ito sa isang curriculum ng program. Tanggalin muna ito sa Curriculum Builder.
+  - *Bakit hindi ma-assign ang subject sa isang strand?* Pang-college ang subject; hindi pwedeng paghaluin ang College at SHS.
 - **Limitations / Hindi pa tapos:**
   - Ang kahulugan ng "Strand assignment" para sa SHS ay hindi pa napagpapasyahan ng team (ayon sa handoff doc).
   - Wala pang programs ng ibang strand na may kumpletong data.
@@ -389,7 +374,7 @@ Bawat page ay may parehong template. Ang "Hindi ko ma-verify sa code" ay ginagam
   - **Review with CIMF:** paliwanag lang ng pagkakatulad at pagkakaiba.
 - **Saan galing ang data:** Table na `subject_equivalencies`, `subjects`, `program_subject_assignments`, `curriculum_version_subjects`, `users`. API: `modules/curriculum/http/equivalency_actions.php`.
 - **Mga files:** `modules/curriculum/pages/subject_equivalency.php`, `assets/subject-equivalency.js`, `subject-equivalency.css`, `SubjectEquivalencyService.php`, `SubjectEquivalencyRepository.php`. Ang `equivalency_records.php` at `subject_comparison.php` ay old addresses na nagre-redirect dito.
-- **Konektado sa:** Subjects (Subject Master), Assignment (program filter), CIMF.
+- **Konektado sa:** Academic Strand/Course Assignment (Subject Master at program filter), CIMF.
 - **Posibleng itanong ng panel:**
   - *Awtomatiko ba ang decision?* Hindi. Tao ang nagde-decide; ang CIMF ay nagpapaliwanag lang.
   - *Bakit may "Needs review"?* Para sa mga pares na hindi pa napagpapasyahan.
@@ -432,7 +417,7 @@ Bawat page ay may parehong template. Ang "Hindi ko ma-verify sa code" ay ginagam
   - **Sources:** mga dokumento (CHED, DepEd, Institutional, Other) na may status na Draft, Source confirmed, o Inactive.
   - **History:** mga nakaraang run: Run date, Program, Curriculum, Version, Met, Not met, Cannot determine, Run by.
 - **Ano ang pwede mong gawin:**
-  - **Run validation:** i-check ang napiling version; nase-save ang run sa History.
+  - **Check now:** chine-check ang napiling version laban sa mga active na rules, at nase-save ang resulta sa Past checks (History). Nagre-record lang ito ng check; walang binabago sa curriculum. Kailangan ng `compliance.run`.
   - **Add rule** at **Add source** (Super Admin).
   - Buksan ang Details ng isang rule o source; magtanong sa CIMF (Explain Finding, Rule, Reference).
 - **Saan galing ang data:** Table na `compliance_rules`, `compliance_library_rules`, `compliance_library_results`, `compliance_references`, `compliance_reference_evidence_events`, `compliance_validation_runs`, `compliance_validation_results`. API: `modules/curriculum/http/compliance_actions.php`.
@@ -461,7 +446,7 @@ Bawat page ay may parehong template. Ang "Hindi ko ma-verify sa code" ay ginagam
   - Ang approved na version ay kailangan ng official export permission; ang hindi pa approved ay draft export.
 - **Saan galing ang data:** `curriculum_versions`, `curriculum_version_subjects`, at (sa print) ang outcome mapping at CLOs. API: `modules/curriculum/http/export_actions.php`.
 - **Mga files:** `modules/curriculum/pages/curriculum_export.php`, `curriculum_print.php`, `assets/curriculum-export.js`, `curriculum-export.css`, `CurriculumExportService.php`, `CurriculumExportRepository.php`, `shared/lib/fpdf/` (PDF).
-- **Konektado sa:** Curriculum Builder (Export link), Subjects (Export link), Subject Mapping (outcome data sa print).
+- **Konektado sa:** Curriculum Builder (Export link), Subject Mapping (outcome data sa print).
 - **Posibleng itanong ng panel:**
   - *Bakit may password ang download?* Para protektado ang file; ang password ay hindi sine-save.
   - *Official ba ang export?* Hindi. Nakasulat sa report na galing ito sa naka-save na data at hindi opisyal na dokumento ng CHED, DepEd, o accreditation.
@@ -557,7 +542,7 @@ Bawat page ay may parehong template. Ang "Hindi ko ma-verify sa code" ay ginagam
   - **Restore Record:** ibalik ang naka-archive na record (may `archive.restore`).
 - **Saan galing ang data:** Table na `users`; at para sa Archives, `academic_programs`, `curricula`, `curriculum_versions`, `subjects`, `curriculum_elective_groups`. API: `shared/auth_actions.php` (`update_profile`, `change_password`; walang self-service na pag-delete ng account, kaya ang `delete_account` ay palaging tumatanggi ng 403) at `dashboard/archive_actions.php` (`list`, `details`, `restore`).
 - **Mga files:** `dashboard/account.php`, `dashboard/archive_actions.php`, `shared/auth_actions.php`, `js/archives.js`, `css/account.css`, `css/archives.css`, `ArchiveCenterService.php`.
-- **Konektado sa:** Sign-in (forced password change ay dito ang punta), Academic Programs, Subjects, Electives (dito ibinabalik ang naka-archive), at lahat ng page (Profile sa menu ng profile avatar).
+- **Konektado sa:** Sign-in (forced password change ay dito ang punta), Academic Programs, Academic Strand/Course Assignment (subjects), Electives (dito ibinabalik ang naka-archive), at lahat ng page (Profile sa menu ng profile avatar).
 - **Posibleng itanong ng panel:**
   - *Saan ibinabalik ang naka-archive na program o subject?* Sa Account Settings, tab na Archives.
   - *Bakit hindi ko ma-delete ang account ko?* Walang self-service na pag-delete ng account, at walang account na permanenteng dine-delete. Ang admin ang nagde-deactivate ng account sa Users page.
@@ -568,26 +553,27 @@ Bawat page ay may parehong template. Ang "Hindi ko ma-verify sa code" ay ginagam
 
 ### CIMF Assistant
 
-- **Ano ito:** Ang floating assistant (button sa kanang ibaba) na nagbubukas ng panel sa kanan para magpaliwanag tungkol sa kasalukuyang page.
-- **Sino ang pwedeng pumasok:** Lumalabas lang ito kung may permission ka sa page at sa profile ng CIMF para doon. Nasa Dashboard, Users, Permissions, Audit Logs, Account Settings, at sa mga module pages.
+- **Ano ito:** Ang floating assistant (button sa kanang ibaba) na nagbubukas ng panel sa kanan para tumulong tungkol sa kasalukuyang page. Read-only ito.
+- **Sino ang pwedeng pumasok:** Lumalabas lang ito kung may permission ka sa page at sa profile ng CIMF para doon. Ang Acad - Faculty ay approved versions lang ang nababasa ng CIMF, at hindi nito binabasa ang CHED reference sample.
 - **Ano ang makikita mo:**
-  - Floating button na "Open CIMF Assistant".
-  - Panel na may title ng module, "Current Context", mga action button (halimbawa Explain Dashboard, Review Prerequisites), at "Ask CIMF about this page" (hanggang 600 characters).
-  - Pwedeng i-resize o i-collapse ang panel.
+  - Header na "CIMF Assistant" at mga chip: program, curriculum, version, status ng version, at role mo.
+  - 3 hanggang 4 na actions para sa page (halimbawa Check readiness, Explain results, Review brief).
+  - Result card: verdict, mga finding na may severity (Needs action, Review, OK), source (Rule-based, AI suggestion, From the system guide), at **Open** na link; may **Copy** at **Regenerate**.
+  - Text box na "Ask about this page or CSMS".
 - **Ano ang pwede mong gawin:**
-  - Pumili ng action o mag-type ng tanong, at basahin ang sagot.
-  - Sa ibang modules: Compare Subjects, Summarize History, Review Configuration at iba pa (depende sa page).
-  - Hindi ito makakagawa, makakabago, makakabura, makaka-approve o makaka-assign (nakalista bilang restricted sa code).
-- **Saan galing ang data:** Context na binubuo ng server mula sa naka-save na records. Ang sagot ay galing sa AI provider (Groq o OpenAI) kung naka-on. Nilolog ang mga request sa `cimf_ai_logs`. API: `modules/curriculum/http/global_cimf_actions.php` (at ang mga `*_cimf_actions.php` ng ilang modules).
-- **Mga files:** `shared/cimf_panel.php`, `js/cimf-panel.js`, `css/cimf-panel.css`, `modules/curriculum/services/CIMFProfileRegistry.php`, `CIMFConfig.php`, `CIMFService.php`, `GroqProvider.php`.
+  - Pumili ng action, o magtanong tungkol sa records ng page o kung paano gumagana ang CSMS. Ang tanong tungkol sa CSMS ay sinasagot mula sa Page Guide na ito.
+  - Kapag iba ang tanong, o utos na magbago, magbura, mag-approve o mag-submit, ang sagot ay "I can only answer about this page."
+  - Hindi ito makakagawa, makakabago, makakabura, makaka-approve o makaka-assign.
+- **Saan galing ang data:** Ang mga bilang, check results at blockers ay galing sa server queries. Ang AI (Groq o OpenAI, kung naka-on) ay nagbibigay lang ng payo. Nilolog ang AI requests sa `cimf_ai_logs`. API: `modules/curriculum/http/global_cimf_actions.php`.
+- **Mga files:** `shared/cimf_panel.php`, `js/cimf-panel.js`, `css/cimf-panel.css`, `CIMFAssistantService.php`, `CIMFScope.php`, `CIMFGuide.php`, `CIMFConfig.php`.
 - **Konektado sa:** Halos lahat ng pages: ang bawat page ay may sariling profile (halimbawa `prerequisite_configuration`, `compliance_validator`).
 - **Posibleng itanong ng panel:**
   - *Nagbabago ba ng data ang CIMF?* Hindi. Nagpapaliwanag lang ito ng mga naka-save na record.
-  - *Bakit walang sagot ang CIMF sa demo?* Naka-off ang AI bilang default (`CIMF_AI_ENABLED=false`); ang sinasabi ng system ay "CIMF is currently disabled."
+  - *Paano kung walang AI?* Lumalabas pa rin ang mga finding mula sa system, na may notice na "Rule-based only". Naka-off ang AI bilang default (`CIMF_AI_ENABLED=false`).
   - *Saan nanggagaling ang AI?* Sa external provider (Groq o OpenAI) gamit ang API key na nasa environment, hindi nasa code.
 - **Limitations / Hindi pa tapos:**
-  - Kailangan ng AI key at i-on ang flag para gumana ang AI na sagot.
-  - Hindi ko ma-verify sa code kung gaano katumpak ang sagot ng AI; may validator para sa format ng sagot lang.
+  - Ang typed na tanong ay simpleng keyword matching; hindi ito free chat.
+  - Taglish ang Page Guide, kaya Taglish ang mga quote nito.
 
 ### Iba pang page
 
@@ -601,7 +587,7 @@ Bawat page ay may parehong template. Ang "Hindi ko ma-verify sa code" ay ginagam
   - **Offering API** (`api/v1/offerings.php`): hindi page; API para sa ibang systems (Bearer key, HTTPS sa production).
   - **Analytics endpoint** (`dashboard/analytics.php`): JSON ng isang version (kailangan ng `dashboard.view` at `curriculum.view`).
   - **Reports** (`reports_tab/reports.php`): lumang template page na "Reports" na may "Quick Links" papuntang Dashboard at Account Settings. Wala ito sa sidebar.
-  - **Redirects:** `index.php` at `home_tab/overview.php`, `auth/register2.php`, `curricula.php`, `compliance_*.php`, `validate_curriculum.php`, `validation_history.php`, `equivalency_records.php`, `subject_comparison.php`, `subject_offering_history.php`, `program_centric_assignment.php` at `subject_centric_assignment.php`.
+  - **Redirects:** `index.php` at `home_tab/overview.php`, `auth/register2.php`, `curricula.php`, `compliance_*.php`, `validate_curriculum.php`, `validation_history.php`, `equivalency_records.php`, `subject_comparison.php`, `subject_offering_history.php`, `program_centric_assignment.php`, `subject_centric_assignment.php` at `subjects.php` (papunta sa Academic Strand/Course Assignment).
   - **Hindi nagagamit:** `auth/register.php` (404 na "Not found."), `shared/setup.php` (404 maliban sa development na naka-on ang setup flag).
 - **Ano ang pwede mong gawin:** Karamihan ay walang gagawin; redirect lang ito sa tamang page.
 - **Saan galing ang data:** Ang print view ay galing sa `curriculum_versions` at mga related table; ang health at redirects ay walang data.
@@ -637,7 +623,7 @@ Tip: gawin muna ang buong demo bago ang presentation, at siguraduhing may naka-s
 2. **Paano ang security?**
    - May sign-in na may password hash, session na nagtatapos sa 5 minutes na walang galaw, CSRF token sa mga form, at permissions na tine-check ng server sa bawat request. May audit log ang mahahalagang galaw.
 3. **Sino ang nag-a-approve ng curriculum?**
-   - Ang Acad - Office (at Super Admin) ang may permission na mag-approve o mag-return. Hindi mo pwedeng i-approve ang sarili mong submission.
+   - Direct approval: ang Staff ang nag-su-submit (Submit for review), at ang Acad - Office (at Super Admin) ang nag-a-approve o nagre-return (Return for changes, may reason). Walang nakakapag-approve ng sarili niyang submission.
 4. **Compliant o official ba ang resulta ng Compliance Validator?**
    - Hindi. Ang resulta ay Met, Not met, o Cannot determine para sa bawat rule lang. Walang label na "compliant", "approved" o "official" ang system.
 5. **Saan galing ang data ng BSIT 2026?**
@@ -651,7 +637,11 @@ Tip: gawin muna ang buong demo bago ang presentation, at siguraduhing may naka-s
 9. **Anong technology ang gamit at saan ito ide-deploy?**
    - PHP at MariaDB. Ang Docker image ay PHP 8.2 na may Apache. Handa ang mga Docker file para sa Hostforge, pero hindi pa ito na-deploy o na-test doon ayon sa deployment doc.
 10. **Paano gumagana ang CIMF at ligtas ba ito?**
-    - Nagpapaliwanag lang ito ng mga naka-save na record at hindi pwedeng gumawa, magbago, magbura, mag-approve o mag-assign. Naka-off ito bilang default at nangangailangan ng AI key sa environment.
+    - Ang mga bilang at resulta ay galing sa server queries; ang AI ay nagbibigay lang ng payo, at may "Rule-based only" na sagot kapag naka-off o hindi maabot ang AI. Hindi ito pwedeng gumawa, magbago, magbura, mag-approve o mag-assign. Naka-off ito bilang default at nangangailangan ng AI key sa environment.
+11. **Saan gumagawa ng bagong curriculum?**
+    - Sa Curriculum Builder: **+ New curriculum** sa Curriculum list ng context bar, o sa empty state kapag wala pang curriculum ang program. Hindi na ito ginagawa sa Academic Programs.
+12. **Ano ang nakikita ng Acad - Faculty?**
+    - Approved na curriculum versions lang, basa lang. Hindi niya nakikita ang CHED reference sample.
 
 ## 6. Listahan ng mga page na na-cover at mga hindi ma-verify
 
@@ -660,7 +650,6 @@ Tip: gawin muna ang buong demo bago ang presentation, at siguraduhing may naka-s
 - Sign-in page
 - Dashboard (kasama ang loading screen)
 - Academic Programs
-- Subjects
 - Curriculum Builder (tabs: Plan, Details and references, Review history)
 - Subject Mapping (tabs: Curriculum Map, Mapping Review, Graduate Outcomes, Course outcomes)
 - Pre-requisite Configuration (tabs: Prerequisite Rules, Chain Viewer, Validation Review)
@@ -681,7 +670,7 @@ Tip: gawin muna ang buong demo bago ang presentation, at siguraduhing may naka-s
 
 ### Mga page na wala sa sidebar
 
-- Nasa sidebar: Dashboard, Academic Programs, Subjects, ang 10 modules, at sa Setup ang Users, Permissions, Audit Logs, Account Settings.
+- Nasa sidebar: Dashboard, Academic Programs, ang 10 modules (ang Subjects ay nasa Academic Strand/Course Assignment na), at sa Setup ang Users, Permissions, Audit Logs, Account Settings.
 - Wala sa sidebar: Compare Curriculum Versions, Archives tab (nasa Account Settings), print view, loading screen, Access denied, health check, Offering API, analytics endpoint, Reports (`reports_tab/reports.php`), at ang mga redirect page.
 - Ang `academic_programs.php` ay nasa sidebar pero ang laman ay galing sa `curriculum_builder.php`. Ang Curriculum Builder mismo ay `curriculum_builder.php` na nagbubukas ng `builder_workspace.php`.
 

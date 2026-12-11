@@ -1,183 +1,166 @@
+// CIMF Assistant: the right drawer on every page that has a CIMF profile (shared/cimf_panel.php).
+// Header chips, the page's 3-4 actions and the ask box come from the server ("panel"); an action or a typed question returns one result
+// card ("card", "typed"). Every number, check and blocker in a card is from server queries; AI advice carries its own "AI suggestion"
+// chip, and the card is complete without it ("Rule-based only"). The panel never changes a record.
 (function () {
   'use strict';
   const panel = document.getElementById('csmsCimfPanel');
   if (!panel) return;
   const $ = id => document.getElementById(id);
   const launcher = $('csmsCimfLauncher'), resize = $('csmsCimfResize');
-  const profile = panel.dataset.profile, actions = JSON.parse(panel.dataset.actions), fields = JSON.parse(panel.dataset.fields);
+  const profile = panel.dataset.profile, fields = JSON.parse(panel.dataset.fields || '[]'), root = panel.dataset.root || '';
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let width = 420, mode = 'closed', fingerprint = '', controller = null, resultHtml = '', view = 'home', previousView = 'home', extra = {};
-  let compareOptions = [], comparePickers = [], pickerGeneration = 0, busy = false;
+  // Page buttons that open CIMF with their own action name, mapped to the card that answers them.
+  const ALIASES = {subject_equivalency: {review: 'second_opinion'}, academic_assignment: {review: 'assignment_review'}, prerequisite_configuration: {prerequisite_subject_review: 'chain'}};
+  const SEVERITY = {action: ['Needs action', 'returned'], review: ['Review', 'under_review'], ok: ['OK', 'approved']};
+  const SOURCE = {rule: ['Rule-based', 'type'], ai: ['AI suggestion', 'reference'], guide: ['From the system guide', 'draft']};
+  let width = 420, open = false, fingerprint = null, controller = null, extra = {}, last = null, card = null, panelTimer = 0;
+
   const maxWidth = () => Math.max(320, Math.floor(innerWidth * .65));
   const clamp = value => Math.min(Math.max(320, Number(value) || 420), maxWidth());
   function stored(key) { try { return localStorage.getItem(key); } catch (_) { return null; } }
-  function persist() {
-    try { localStorage.setItem('csms_cimf_width', String(width)); localStorage.setItem('csms_cimf_state', mode); } catch (_) { /* preferences optional */ }
-  }
+  function persist() { try { localStorage.setItem('csms_cimf_width', String(width)); localStorage.setItem('csms_cimf_state', open ? 'open' : 'closed'); } catch (_) { /* optional */ } }
   width = clamp(stored('csms_cimf_width'));
-  function size() { panel.style.width = width + 'px'; resize.setAttribute('aria-valuenow', mode === 'peek' ? '32' : String(width)); resize.setAttribute('aria-valuemax', String(maxWidth())); }
-  function state(next) {
-    mode = next; panel.hidden = next === 'closed'; panel.classList.toggle('cimf-peek', next === 'peek');
-    $('csmsCimfPeek').hidden = next !== 'peek'; launcher.hidden = next !== 'closed'; launcher.setAttribute('aria-expanded', String(next === 'open'));
-    size(); persist();
-  }
-  // One status line; a failure carries .is-error (css/cimf-panel.css) so it stands out, any later message clears it.
-  function setStatus(text, isError = false) { const status = $('csmsCimfStatus'); status.textContent = text; status.classList.toggle('is-error', isError); }
+  function size() { panel.style.width = width + 'px'; resize.setAttribute('aria-valuenow', String(width)); resize.setAttribute('aria-valuemax', String(maxWidth())); }
+  function setOpen(next) { open = next; panel.hidden = !next; launcher.hidden = next; launcher.setAttribute('aria-expanded', String(next)); size(); persist(); }
+  // One status line; a failure carries .is-error (css/cimf-panel.css), any later message clears it.
+  function setStatus(text, isError = false) { const s = $('csmsCimfStatus'); s.textContent = text; s.classList.toggle('is-error', isError); }
+
   function value(...ids) { for (const id of ids) { const element = $(id); if (element?.value) return element.value; } return ''; }
-  function labelValue(...ids) { for (const id of ids) { const element = $(id); if (element?.value) return element.tagName === 'SELECT' ? element.selectedOptions[0]?.textContent || '' : element.value; } return ''; }
   function context() {
-    let data = window.CSMSPageCIMFContext?.() || {};
-    if (!window.CSMSPageCIMFContext) {
+    let data = window.CSMSPageCIMFContext?.() || null;
+    if (!data) {
       data = {academic_program_id: value('programId', 'contextProgramId', 'weightingProgram', 'exportProgram', 'historyProgram', 'compareProgram', 'validationProgram'),
         curriculum_id: value('curriculumId', 'contextCurriculumId', 'weightingCurriculum', 'exportCurriculum', 'historyCurriculum', 'compareCurriculum', 'validationCurriculum'),
         curriculum_version_id: value('versionId', 'contextVersionId', 'weightingVersion', 'exportVersion', 'historyVersion', 'validationVersion'),
         subject_id: value('focusId', 'historySubjectId'), year_level: value('exportYear', 'historyYear', 'yearFilter'), semester: value('exportSemester', 'historySemester', 'semesterFilter'),
-        version_a_id: value('compareVersionA'), version_b_id: value('compareVersionB'),
-        subject_a_id: value('subjectASelect'), subject_b_id: value('subjectBSelect')};
+        version_a_id: value('compareVersionA'), version_b_id: value('compareVersionB')};
     }
     data = {...data, ...extra};
     return Object.fromEntries(Object.entries(data).filter(([key, item]) => fields.includes(key) && item !== '' && item !== null && item !== undefined));
   }
-  function refresh() {
-    const data = context(), next = JSON.stringify(data);
-    const labels = [labelValue('programSearch', 'mappingProgramInput', 'curriculumContextProgramInput', 'contextProgramSearch', 'weightingProgramSearch', 'exportProgramSearch', 'historyProgramSearch', 'historyProgram', 'compareProgramSearch', 'complianceProgram'),
-      labelValue('curriculumSearch', 'mappingCurriculumInput', 'curriculumContextCurriculumInput', 'contextCurriculumSearch', 'weightingCurriculumSearch', 'exportCurriculumSearch', 'historyCurriculumSearch', 'historyCurriculum', 'compareCurriculumSearch', 'complianceCurriculum'),
-      labelValue('versionSearch', 'mappingVersionInput', 'curriculumContextVersionInput', 'contextVersionSearch', 'weightingVersionSearch', 'exportVersionSearch', 'historyVersionSearch', 'complianceVersion', 'compareVersionASearch', 'compareVersionBSearch')].filter(Boolean);
-    const selected = [value('weightingPlacementSearch', 'historySubjectSearch', 'subjectASearch', 'focusSearch'), value('subjectBSearch')].filter(Boolean).join(' ↔ ');
-    $('csmsCimfContext').textContent = (labels.length ? labels.join(' · ') : panel.dataset.title) + (selected ? ' · ' + selected : '') + (data.year_level || data.semester ? ' · ' + [data.year_level, data.semester].filter(Boolean).join(' · ') : '');
-    const decision = window.CSMSPageCIMFStoredDecision?.();
-    $('csmsCimfStoredDecision').hidden = !decision;
-    if (decision) $('csmsCimfStoredDecisionText').textContent = ({equivalent:'Equivalent',not_equivalent:'Not Equivalent',needs_review:'Needs Further Review',needs_further_review:'Needs Further Review'}[decision.decision_status] || decision.decision_status) + (decision.archived_at ? ' (Archived)' : '');
-    if (next !== fingerprint) {
-      if (fingerprint) setStatus('Context updated. Choose an action to review the current records.');
-      fingerprint = next; controller?.abort(); controller = null; resultHtml = ''; show('home');
-      comparePickers.forEach(picker => picker.destroy?.()); comparePickers = []; pickerGeneration++;
-    }
-  }
-  function show(next) {
-    view = next;
-    for (const [key, id] of Object.entries({home:'csmsCimfHome', ask:'csmsCimfAsk', compare:'csmsCimfCompare', result:'csmsCimfResult'})) $(id).hidden = key !== next;
-    $('csmsCimfBack').hidden = next === 'home';
-    if (next === 'result') $('csmsCimfResult').innerHTML = resultHtml;
-  }
-  function open(action, input) {
-    if (input) extra = input;
-    state('open'); refresh();
-    if (action && Object.hasOwn(actions, action)) choose(action);
-    else $('csmsCimfCollapse').focus();
-  }
-  function close() { controller?.abort(); controller = null; resultHtml = ''; extra = {}; show('home'); state('closed'); launcher.focus(); }
-  async function request(action, operation, data = context(), question = '') {
+  async function request(operation, body) {
     controller?.abort(); const active = new AbortController(); controller = active;
     const form = new FormData();
-    for (const [key, item] of Object.entries({operation, action, profile, route:panel.dataset.route, page_token:panel.dataset.pageToken, context:JSON.stringify(data), question, _csrf_token:panel.dataset.csrf})) form.set(key, item);
-    const response = await fetch(panel.dataset.api, {method:'POST', body:form, credentials:'same-origin', headers:{Accept:'application/json'}, signal:active.signal});
+    for (const [key, item] of Object.entries({operation, profile, route: panel.dataset.route, page_token: panel.dataset.pageToken, context: JSON.stringify(context()), _csrf_token: panel.dataset.csrf, ...body})) form.set(key, item);
+    const response = await fetch(panel.dataset.api, {method: 'POST', body: form, credentials: 'same-origin', headers: {Accept: 'application/json'}, signal: active.signal});
     if (response.status === 401) { location.replace(panel.dataset.signin); throw new Error('Session expired.'); }
     let payload;
-    try { payload = await response.json(); } catch (_) { throw new Error('CIMF returned an unreadable response.'); }
+    try { payload = await response.json(); } catch (_) { throw new Error('CIMF could not read the stored records right now. Existing CSMS functions remain available.'); }
     if (!response.ok || !payload.success) throw new Error(payload.message || 'CIMF could not complete this request.');
     return payload;
   }
-  const section = (title, text) => text ? '<section class="cimf-result-section"><h3>' + esc(title) + '</h3><p>' + esc(text) + '</p></section>' : '';
-  const list = (title, items) => items?.length ? '<section class="cimf-result-section"><h3>' + esc(title) + '</h3><ul>' + items.map(item => '<li>' + esc(item) + '</li>').join('') + '</ul></section>' : '';
-  // Findings the server calculated from stored records (shown with or without the AI explanation).
-  const findingsBlock = d => !d ? '' : '<section class="cimf-result-section"><h3>Findings from CSMS data</h3>' + (d.notice ? '<p>' + esc(d.notice) + '</p>' : '')
-    + d.findings.map(f => '<p><strong>' + esc(f.label) + '</strong> <span class="read-only-pill">' + Number(f.count) + '</span>'
-      + (f.count ? '<br>' + esc(f.subjects.slice(0, 20).map(s => s.code).join(', ')) + (f.count > 20 ? ' +' + (f.count - 20) + ' more' : '') + '<br><em>' + esc(f.hint) + '</em>' : '') + '</p>').join('') + '</section>';
-  async function analyze(action, data = context(), question = '') {
-    if (busy) return;
-    busy = true;
-    const original = fingerprint; const restore = view;
-    setStatus('Preparing CIMF advisory…');
-    $('csmsCimfActions').querySelectorAll('button').forEach(button => button.disabled = true);
-    $('csmsCimfAsk').querySelector('button[type="submit"]').disabled = true;
+  const href = link => /^(?:https?:|\/|\.\.?\/)/.test(link) ? link : root + link;
+  const chip = (label, kind) => '<span class="csms-chip csms-chip--' + esc(kind) + '">' + esc(label) + '</span>';
+
+  /* ---------- home: chips, actions, suggestions ---------- */
+  function show(view) { $('csmsCimfHome').hidden = view !== 'home'; $('csmsCimfResult').hidden = view !== 'result'; }
+  async function loadPanel() {
+    fingerprint = JSON.stringify(context());
+    card = null; last = null; show('home'); setStatus('');
+    $('csmsCimfActions').innerHTML = '<p class="cimf-loading">Reading stored records...</p>';
     try {
-      const payload = await request(action, 'analyze', data, question);
-      if (fingerprint !== original) return;
-      if (payload.guidance) resultHtml = section('Interface guidance', payload.guidance);
-      else if (!payload.analysis && payload.deterministic) resultHtml = '<p class="eyebrow">CSMS findings · ' + esc(actions[action]) + '</p>' + section('AI explanation unavailable', payload.notice) + findingsBlock(payload.deterministic);
-      else {
-        const a = payload.analysis;
-        resultHtml = '<p class="eyebrow">AI advisory · ' + esc(actions[action]) + '</p><span class="read-only-pill">' + esc(a.status) + '</span>' + section('Summary', a.summary)
-          + (a.findings?.length ? '<section class="cimf-result-section"><h3>Findings</h3><ul>' + a.findings.map(item => '<li>' + (item.subject ? '<strong>' + esc(item.subject.code) + '</strong> — ' : '') + esc(item.observation) + '</li>').join('') + '</ul></section>' : '')
-          + list('Similarities', a.similarities) + list('Differences', a.differences) + section('Why It Matters', a.why_it_matters)
-          + list('Suggested Review', a.suggested_review) + section('Limitations', a.limitations);
-        resultHtml += findingsBlock(payload.deterministic);
-      }
-      previousView = restore === 'result' ? 'home' : restore; show('result'); setStatus(payload.analysis ? 'Advisory ready. Human review required.' : 'AI explanation unavailable. Showing CSMS findings only.');
-    } catch (error) { if (error.name !== 'AbortError') setStatus(error.message, true); }
-    finally { busy = false; $('csmsCimfActions').querySelectorAll('button').forEach(button => button.disabled = false); $('csmsCimfAsk').querySelector('button[type="submit"]').disabled = false; }
+      const data = (await request('panel', {})).panel;
+      $('csmsCimfChips').innerHTML = data.chips.map(c => chip(c.label, c.kind)).join('');
+      // A page that analyses a version shows the empty state until one is picked (also after Reset clears the selection).
+      $('csmsCimfEmpty').hidden = !data.chips.some(c => c.kind === 'type-unset');
+      $('csmsCimfActions').innerHTML = data.actions.map(a => '<button type="button" class="cimf-action" data-cimf-action="' + esc(a.key) + '"><strong>' + esc(a.label) + '</strong><span>' + esc(a.description) + '</span></button>').join('')
+        || '<p class="cimf-empty">No actions for this page.</p>';
+      $('csmsCimfSuggestions').innerHTML = data.suggestions.slice(0, 3).map(q => '<button type="button" class="cimf-suggestion" data-cimf-question="' + esc(q) + '">' + esc(q) + '</button>').join('');
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+      $('csmsCimfActions').innerHTML = '';
+      setStatus(error.message, true);
+    }
   }
-  async function compare(action) {
-    previousView = resultHtml ? 'result' : 'home'; show('compare');
-    const generation = ++pickerGeneration; $('csmsCimfSubjectPickers').innerHTML = ''; $('csmsCimfCompareSubmit').disabled = true;
-    comparePickers.forEach(picker => picker.destroy?.()); comparePickers = [];
-    const ui = window.CurriculumUI;
-    if (!ui) { setStatus('Subject comparison is unavailable on this page.', true); return; }
+
+  /* ---------- result card ---------- */
+  function renderCard(data) {
+    card = data;
+    if (data.state === 'fixed' || data.state === 'empty') {
+      $('csmsCimfCard').innerHTML = (data.title ? '<h3 class="cimf-card-title">' + esc(data.title) + '</h3>' : '') + '<p class="cimf-empty">' + esc(data.verdict) + '</p>';
+      return;
+    }
+    const findings = (data.findings || []).map(f => {
+      const [sevLabel, sevKind] = SEVERITY[f.severity] || SEVERITY.review, [srcLabel, srcKind] = SOURCE[f.source] || SOURCE.rule;
+      return '<li class="cimf-finding cimf-finding--' + esc(f.severity) + '"><div class="cimf-finding-chips">' + chip(sevLabel, sevKind) + chip(srcLabel, srcKind) + '</div>'
+        + '<p>' + esc(f.text) + '</p>' + (f.href ? '<a class="cimf-open" href="' + esc(href(f.href)) + '">Open <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>' : '') + '</li>';
+    }).join('');
+    const tiles = (data.tiles || []).map(t => '<div class="cimf-tile"><strong>' + esc(t.value) + '</strong><span>' + esc(t.label) + '</span></div>').join('');
+    const choose = data.choose ? '<label class="cimf-choose"><span>' + esc(data.choose.label) + '</span><select data-cimf-choose="' + esc(data.choose.field) + '">'
+      + data.choose.options.map(o => '<option value="' + Number(o.id) + '"' + (Number(o.id) === Number(data.choose.value) ? ' selected' : '') + '>' + esc(o.label) + '</option>').join('') + '</select></label>' : '';
+    $('csmsCimfCard').innerHTML = '<h3 class="cimf-card-title">' + esc(data.title || '') + '</h3>'
+      + '<p class="cimf-verdict cimf-verdict--' + esc(data.tone || 'ok') + '">' + esc(data.verdict) + '</p>'
+      + (data.subtitle ? '<p class="cimf-subtitle">' + esc(data.subtitle) + '</p>' : '')
+      + (data.notice ? '<p class="cimf-notice' + (data.rule_only ? ' cimf-notice--rule' : '') + '">' + esc(data.notice) + '</p>' : '')
+      + choose + (findings ? '<ul class="cimf-findings">' + findings + '</ul>' : '')
+      + (tiles ? '<div class="cimf-tiles">' + tiles + '</div>' : '')
+      + '<div class="cimf-card-actions"><button type="button" class="button-muted" data-cimf-copy><i class="fa-regular fa-copy" aria-hidden="true"></i> Copy</button>'
+      + '<button type="button" class="button-muted" data-cimf-regenerate><i class="fa-solid fa-rotate" aria-hidden="true"></i> Regenerate</button></div>';
+  }
+  async function runCard(operation, body) {
+    last = {operation, body}; show('result');
+    $('csmsCimfCard').innerHTML = '<p class="cimf-loading">Reading stored records...</p>'; setStatus('');
     try {
-      const versions = action === 'compare_versions';
-      if (versions) {
-        const selected = context();
-        if (!selected.curriculum_id) throw new Error('Select a curriculum before comparing its versions.');
-        compareOptions = null;
-      } else if (profile !== 'subject_master') {
-        const baseAction = profile === 'prerequisite_configuration' ? 'prerequisite_review' : profile === 'subject_mapping' ? 'review' : 'explain';
-        const baseContext = context(); delete baseContext.subject_id; delete baseContext.other_subject_id;
-        const payload = await request(baseAction, 'context', baseContext);
-        if (generation !== pickerGeneration) return;
-        compareOptions = payload.display.selected_subjects;
-      }
-      for (const side of ['A','B']) {
-        const label = document.createElement('label'); label.className = 'form-field';
-        label.innerHTML = '<span>' + (versions ? 'Version ' : 'Subject ') + side + '</span><div class="record-autocomplete"><input id="globalCimfSubject' + side + 'Search" type="search" placeholder="' + (versions ? 'Search curriculum version' : 'Search subject code or title') + '"><input id="globalCimfSubject' + side + 'Id" type="hidden"><button class="record-autocomplete-clear" type="button" data-autocomplete-clear aria-label="Clear selection ' + side + '" hidden>×</button><div class="record-autocomplete-options" role="listbox" id="globalCimfSubject' + side + 'Options" hidden></div></div>';
-        $('csmsCimfSubjectPickers').append(label);
-        comparePickers.push(ui.createAutocomplete({input:$('globalCimfSubject' + side + 'Search'), valueInput:$('globalCimfSubject' + side + 'Id'), list:$('globalCimfSubject' + side + 'Options'), minimumLength:1, maxSuggestions:3,
-          search: async query => {
-            if (versions) {
-              const endpoint = new URL('../http/version_actions.php', location.href);
-              return (await ui.fetchJson(endpoint.href, {action:'list',curriculum_id:context().curriculum_id,search:query,per_page:20})).versions.map(v => ({id:v.id,code:v.version_label,title:v.effective_academic_year || v.status}));
-            }
-            if (profile === 'subject_master') {
-              const endpoint = new URL('../http/subject_actions.php', location.href);
-              return (await ui.fetchJson(endpoint.href, {action:'list',search:query,per_page:20})).subjects.map(s => ({id:s.id,code:s.subject_code,title:s.subject_title}));
-            }
-            return compareOptions.filter(s => (s.code + ' ' + s.title).toLowerCase().includes(query.toLowerCase()));
-          }, getId:s=>s.id, format:s=>({label:s.code + ' — ' + s.title, code:s.code, title:s.title}), onSelect:validateCompare, onClear:validateCompare}));
-      }
-      $('csmsCimfCompare').dataset.action = action; $('csmsCimfCompareSubmit').textContent = versions ? 'Compare Versions' : 'Compare Subjects'; setStatus('Select two different ' + (versions ? 'versions of this curriculum.' : 'subjects from the current allowed context.'));
-    } catch (error) { if (error.name !== 'AbortError') setStatus(error.message, true); }
+      const payload = await request(operation, body);
+      renderCard(payload.card);
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+      $('csmsCimfCard').innerHTML = ''; setStatus(error.message, true);
+    }
   }
-  function validateCompare() { const a=value('globalCimfSubjectAId'), b=value('globalCimfSubjectBId'); $('csmsCimfCompareSubmit').disabled = !a || !b || a === b; }
-  function choose(action) {
-    if (action === 'ask') { previousView = resultHtml ? 'result' : 'home'; show('ask'); $('csmsCimfQuestion').focus(); }
-    else if (action === 'compare_versions' || (['compare', 'compare_subjects'].includes(action) && ['subject_master','subject_mapping','prerequisite_configuration','electives_manager'].includes(profile))) compare(action);
-    else analyze(action);
+  const runAction = action => runCard('card', {action: ALIASES[profile]?.[action] || action});
+  const cardText = () => !card ? '' : [card.title, card.verdict, card.subtitle, card.notice, ...(card.findings || []).map(f => '- [' + (SEVERITY[f.severity] || SEVERITY.review)[0] + ', ' + (SOURCE[f.source] || SOURCE.rule)[0] + '] ' + f.text),
+    ...(card.tiles || []).map(t => t.label + ': ' + t.value), 'AI suggestion · Human review required · No records are changed'].filter(Boolean).join('\n');
+
+  /* ---------- open, close, context changes ---------- */
+  function openPanel(action, input) {
+    if (input) extra = input;
+    setOpen(true);
+    const next = JSON.stringify(context());
+    if (action) { fingerprint = next; loadPanel().then(() => runAction(action)); }
+    else if (next !== fingerprint) loadPanel();
+    $('csmsCimfClose').focus();
   }
-  $('csmsCimfActions').innerHTML = Object.entries(actions).map(([action, label]) => '<button class="button-muted" type="button" data-cimf-action="' + esc(action) + '"><span>' + esc(label) + '</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>').join('');
-  $('csmsCimfActions').addEventListener('click', event => { const button=event.target.closest('[data-cimf-action]'); if (button) choose(button.dataset.cimfAction); });
-  $('csmsCimfAsk').addEventListener('submit', event => { event.preventDefault(); analyze('ask', context(), $('csmsCimfQuestion').value.trim()); });
-  $('csmsCimfCompare').addEventListener('submit', event => { event.preventDefault(); if ($('csmsCimfCompareSubmit').disabled) return; const versions=event.currentTarget.dataset.action === 'compare_versions'; analyze(event.currentTarget.dataset.action, {...context(), [versions?'version_a_id':'subject_id']:value('globalCimfSubjectAId'), [versions?'version_b_id':'other_subject_id']:value('globalCimfSubjectBId')}); });
-  $('csmsCimfBack').addEventListener('click', () => { controller?.abort(); show(view === 'result' ? previousView : resultHtml ? 'result' : 'home'); });
-  launcher.addEventListener('click', () => open()); $('csmsCimfClose').addEventListener('click', close);
-  $('csmsCimfCollapse').addEventListener('click', () => state('peek')); $('csmsCimfPeek').addEventListener('click', () => open());
+  function close() { controller?.abort(); controller = null; extra = {}; show('home'); setOpen(false); launcher.focus(); }
+  function contextChanged() {
+    if (!open) { fingerprint = null; return; }
+    clearTimeout(panelTimer);
+    panelTimer = setTimeout(() => { if (JSON.stringify(context()) !== fingerprint) loadPanel(); }, 250);
+  }
+
+  $('csmsCimfActions').addEventListener('click', event => { const b = event.target.closest('[data-cimf-action]'); if (b) runAction(b.dataset.cimfAction); });
+  $('csmsCimfSuggestions').addEventListener('click', event => { const b = event.target.closest('[data-cimf-question]'); if (!b) return; $('csmsCimfQuestion').value = b.dataset.cimfQuestion; runCard('typed', {question: b.dataset.cimfQuestion}); });
+  $('csmsCimfAsk').addEventListener('submit', event => { event.preventDefault(); const q = $('csmsCimfQuestion').value.trim(); if (q) runCard('typed', {question: q}); });
+  $('csmsCimfQuestion').addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); $('csmsCimfAsk').requestSubmit?.(); } });
+  $('csmsCimfBack').addEventListener('click', () => { controller?.abort(); card = null; show('home'); setStatus(''); });
+  $('csmsCimfCard').addEventListener('click', async event => {
+    if (event.target.closest('[data-cimf-regenerate]') && last) runCard(last.operation, {...last.body, regenerate: '1'}); // skips the cached AI answer
+    if (event.target.closest('[data-cimf-copy]')) {
+      try { await navigator.clipboard.writeText(cardText()); setStatus('Copied.'); } catch (_) { setStatus('Copy is not available in this browser.', true); }
+    }
+  });
+  $('csmsCimfCard').addEventListener('change', event => {
+    const select = event.target.closest('[data-cimf-choose]'); if (!select || !last) return;
+    extra = {...extra, [select.dataset.cimfChoose]: select.value}; fingerprint = JSON.stringify(context()); runCard(last.operation, last.body);
+  });
+  launcher.addEventListener('click', () => openPanel()); $('csmsCimfClose').addEventListener('click', close);
   let dragging = false;
   resize.addEventListener('pointerdown', event => { if (innerWidth <= 600) return; dragging = true; resize.setPointerCapture(event.pointerId); event.preventDefault(); });
-  resize.addEventListener('pointermove', event => { if (!dragging) return; const proposed = innerWidth - event.clientX; if (proposed < 80) state('peek'); else { width = clamp(proposed); state('open'); } });
+  resize.addEventListener('pointermove', event => { if (dragging) { width = clamp(innerWidth - event.clientX); size(); } });
   resize.addEventListener('pointerup', () => { dragging = false; persist(); }); resize.addEventListener('pointercancel', () => { dragging = false; });
-  resize.addEventListener('keydown', event => { if (event.key === 'ArrowLeft') { width=clamp(width+32);state('open');event.preventDefault(); } if (event.key === 'ArrowRight') { if (width<=320) state('peek'); else {width=clamp(width-32);state('open');} event.preventDefault(); } });
+  resize.addEventListener('keydown', event => { if (event.key === 'ArrowLeft') { width = clamp(width + 32); size(); persist(); event.preventDefault(); } if (event.key === 'ArrowRight') { width = clamp(width - 32); size(); persist(); event.preventDefault(); } });
   panel.addEventListener('keydown', event => { if (event.key === 'Escape') close(); });
-  window.addEventListener('resize', () => { width=clamp(width);size(); });
-  let refreshQueued=false;
-  function scheduleRefresh() { if(refreshQueued)return;refreshQueued=true;queueMicrotask(()=>{refreshQueued=false;refresh();}); }
-  document.addEventListener('csms:context-changed', () => { extra={}; scheduleRefresh(); });
-  document.addEventListener('change', event => { if (!panel.contains(event.target)) { extra={};scheduleRefresh(); } });
-  document.addEventListener('input', event => { if (!panel.contains(event.target)) scheduleRefresh(); });
+  window.addEventListener('resize', () => { width = clamp(width); size(); });
+  // The page's own selection changes (pickers, Reset, cascade) refresh the chips and actions; a result card goes back to the list.
+  document.addEventListener('csms:context-changed', () => { extra = {}; contextChanged(); });
+  document.addEventListener('change', event => { if (!panel.contains(event.target)) { extra = {}; contextChanged(); } });
   document.addEventListener('click', event => {
-    if (!panel.contains(event.target) && event.target !== launcher) scheduleRefresh();
-    const shortcut=event.target.closest('[data-global-cimf]'); if(shortcut) {event.preventDefault();open(shortcut.dataset.globalCimf);}
-    const review=event.target.closest('[data-cimf-subject]'); if(review) { $('detailsModal')?.querySelector('.modal-header [data-modal-close]')?.click();open('prerequisite_subject_review',{subject_id:review.dataset.cimfSubject}); }
+    if (!panel.contains(event.target) && event.target !== launcher) contextChanged();
+    const shortcut = event.target.closest('[data-global-cimf]'); if (shortcut) { event.preventDefault(); openPanel(shortcut.dataset.globalCimf); }
+    const review = event.target.closest('[data-cimf-subject]');
+    if (review) { $('detailsModal')?.querySelector('.modal-header [data-modal-close]')?.click(); openPanel('chain', {subject_id: review.dataset.cimfSubject}); }
   });
-  new MutationObserver(mutations => { if (mutations.some(m => !panel.contains(m.target) && m.target !== launcher && !(m.target === panel))) scheduleRefresh(); }).observe(document.querySelector('main.content') || document.querySelector('.content') || document.body, {childList:true,subtree:true});
-  window.CSMSCIMF = {open, close, collapse:()=>state('peek'), updateContext:scheduleRefresh};
-  refresh(); const previousMode=stored('csms_cimf_state'); if(previousMode==='open'||previousMode==='peek') state(previousMode);
+  window.CSMSCIMF = {open: openPanel, close, updateContext: contextChanged};
+  if (stored('csms_cimf_state') === 'open') openPanel(); else setOpen(false);
 }());

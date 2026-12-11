@@ -7,7 +7,7 @@ final class CIMFProfileRegistry
     {
         $academic = ['academic_program_id', 'curriculum_id', 'curriculum_version_id'];
         $profiles = [
-            'dashboard' => ['Dashboard', 'dashboard.view', ['explain_csms' => 'Explain CSMS', 'explain_dashboard' => 'Explain Dashboard', 'navigate' => 'Help Navigate Modules'], []],
+            'dashboard' => ['Dashboard', 'dashboard.view', ['explain_csms' => 'Explain CSMS', 'explain_dashboard' => 'Explain Dashboard', 'navigate' => 'Help Navigate Modules'], ['academic_program_id', 'curriculum_version_id']],
             'curriculum_builder' => ['Curriculum Builder', 'curriculum.view', ['analyze' => 'Analyze Curriculum', 'summarize' => 'Summarize Curriculum', 'compare_versions' => 'Compare Curriculum Versions', 'explain' => 'Explain Curriculum Structure'], [...$academic, 'version_a_id', 'version_b_id']],
             'subject_master' => ['Subject Master', 'subject.view', ['review' => 'Review Subject Information', 'explain' => 'Explain Subject Information', 'compare' => 'Compare Subjects', 'usage' => 'Summarize Subject Usage'], ['subject_id', 'other_subject_id']],
             'subject_mapping' => ['Subject Mapping', 'curriculum.view', ['review' => 'Review Mapping', 'explain' => 'Explain Placement', 'compare' => 'Compare Placements', 'distribution' => 'Review Distribution'], [...$academic, 'subject_id', 'other_subject_id', 'year_level', 'semester']],
@@ -73,9 +73,16 @@ final class CIMFProfileRegistry
 
     public static function validate(string $route, string $profile, string $action, string $token): array
     {
+        $definition = self::validatePage($route, $profile, $token);
+        if (!isset($definition['actions'][$action])) throw new InvalidArgumentException('This CIMF action is not available for the current module.');
+        return $definition;
+    }
+
+    /** Route, profile and page token only: the panel's card and typed operations check their own action list. */
+    public static function validatePage(string $route, string $profile, string $token): array
+    {
         $definition = self::forRoute($route);
         if (!$definition || $definition['id'] !== $profile) throw new InvalidArgumentException('Unknown or mismatched CIMF page profile.');
-        if (!isset($definition['actions'][$action])) throw new InvalidArgumentException('This CIMF action is not available for the current module.');
         if (!isset($_SESSION['_cimf_route_secret']) || !hash_equals(self::issueToken($route), $token))
             throw new InvalidArgumentException('Open CIMF from an authorized CSMS page.');
         return $definition;

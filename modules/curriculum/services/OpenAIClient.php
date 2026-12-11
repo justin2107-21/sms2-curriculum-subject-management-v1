@@ -13,8 +13,10 @@ final class OpenAIClient implements CIMFAIProviderInterface
         curl_setopt_array($curl, [
             CURLOPT_POST => true, CURLOPT_POSTFIELDS => $payload, CURLOPT_RETURNTRANSFER => true,
             CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $config['api_key'], 'Content-Type: application/json'],
-            CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 30, CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 15, CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_HEADERFUNCTION => static function ($c, string $line) use (&$retryAfter): int { if (preg_match('/^retry-after:\s*(\d+)/i', $line, $m)) $retryAfter = (int)$m[1]; return strlen($line); },
         ]);
+        $retryAfter = null;
         $body = curl_exec($curl);
         $errno = curl_errno($curl);
         $http = (int)curl_getinfo($curl, CURLINFO_HTTP_CODE);
@@ -27,10 +29,11 @@ final class OpenAIClient implements CIMFAIProviderInterface
                 $http === 401 || $http === 403 => 'AUTH_FAILED',
                 $http === 429 && $code === 'insufficient_quota' => 'INSUFFICIENT_QUOTA',
                 $http === 429 => 'RATE_LIMITED',
+                $http === 413 => 'REQUEST_TOO_LARGE',
                 $http >= 500 => 'PROVIDER_ERROR',
                 default => 'PROVIDER_ERROR',
             };
-            return ['status' => $status, 'http_status' => $http];
+            return ['status' => $status, 'http_status' => $http, 'retry_after' => $retryAfter];
         }
         if (!is_array($data) || ($data['status'] ?? '') !== 'completed') return ['status' => 'INVALID_RESPONSE', 'http_status' => $http];
         $texts = [];

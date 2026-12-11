@@ -10,27 +10,35 @@ require_once __DIR__ . '/../services/GroqProvider.php';
 require_once __DIR__ . '/../services/CIMFAIProviderFactory.php';
 require_once __DIR__ . '/../services/CIMFResponseValidator.php';
 require_once __DIR__ . '/../services/CIMFService.php';
+require_once __DIR__ . '/../services/CIMFAssistantService.php';
 
 require_http_method(['POST']);
 require_valid_csrf_token();
 try {
     $string = static fn(string $key) => is_string($_POST[$key] ?? null) ? trim($_POST[$key]) : '';
     $operation = $string('operation');
-    if (!in_array($operation, ['analyze', 'context'], true)) throw new InvalidArgumentException('Unknown CIMF operation.');
-    $profile = CIMFProfileRegistry::validate($string('route'), $string('profile'), $string('action'), $string('page_token'));
+    if (!in_array($operation, ['analyze', 'context', 'panel', 'card', 'typed'], true)) throw new InvalidArgumentException('Unknown CIMF operation.');
+    $typed = $operation === 'typed' || ($operation === 'analyze' && $string('action') === 'ask');
+    $question = $string('question');
+    // Panel, card and typed requests are checked against the page's own card list; a typed request never reaches an AI service.
+    $profile = $typed || in_array($operation, ['panel', 'card'], true)
+        ? CIMFProfileRegistry::validatePage($string('route'), $string('profile'), $string('page_token'))
+        : CIMFProfileRegistry::validate($string('route'), $string('profile'), $string('action'), $string('page_token'));
     require_permission($profile['route_permission'], true);
     require_permission($profile['permission'], true);
     $raw = json_decode($string('context'), true);
     if (!is_array($raw)) throw new InvalidArgumentException('Invalid CIMF context.');
     $input = CIMFProfileRegistry::contextInput($profile, $raw);
     CurriculumReadScope::enforceInput($conn, $input);
-    $question = $string('question');
-    if ($string('action') === 'ask' && ($question === '' || mb_strlen($question) > 600) && $operation === 'analyze')
-        throw new InvalidArgumentException('Enter a question about this page of up to 600 characters.');
+    if ($typed || in_array($operation, ['panel', 'card'], true)) {
+        if ($typed && ($question === '' || mb_strlen($question) > CIMFScope::MAX_LENGTH)) throw new InvalidArgumentException('Enter a question about this page of up to 600 characters.');
+        $assistant = new CIMFAssistantService($conn, curriculum_actor_id(), CIMFConfig::load());
+        if ($operation === 'panel') json_response(true, 'Panel ready.', ['panel' => $assistant->panel($profile, $input)]);
+        $card = $typed ? $assistant->typed($profile, $input, $question) : $assistant->regenerate($string('regenerate') === '1')->run($profile, $string('action'), $input);
+        json_response(true, 'CIMF result ready.', ['card' => $card]);
+    }
     $context = (new CIMFGlobalContextBuilder($conn))->build($profile, $string('action'), $input, $question);
     if ($operation === 'context') json_response(true, 'Stored context ready.', ['display' => $context['display']]);
-    if ($string('action') === 'ask' && preg_match('/^(?:hello|hi|hey|good (?:morning|afternoon|evening))[!.\s]*$/i', $question))
-        json_response(true, 'Interface guidance.', ['guidance' => 'Ask about the current ' . $profile['title'] . ' page or choose one of its review actions.', 'source' => 'Interface guidance']);
     $config = CIMFConfig::load(); $status = CIMFConfig::status($config);
     $report = $context['deterministic'] ?? null;
     $findingsOnly = static fn(string $s) => json_response(true, 'CSMS findings ready. The AI explanation is unavailable.', ['deterministic' => $report, 'notice' => CIMFConfig::message($s), 'display' => $context['display'], 'source' => 'CSMS findings']);

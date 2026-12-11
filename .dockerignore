@@ -70,6 +70,8 @@ database/seeds
 !database/seeds/bsit_preoral_manifest.json
 tests
 docs
+# CIMF quotes the Page Guide at runtime (Apache and .htaccess still deny /docs).
+!docs/CSMS-SMS2_Page_Guide_Taglish.md
 # The CHED CMO 25 sample importer reads these three files at container start (database/seeds/import_cmo25_sample.php).
 !docs/source-data/ched-cmo25-2015-bsit.json
 !docs/source-data/ched-cmo25-2015-bsit-sample-map.json
