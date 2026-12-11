@@ -408,11 +408,13 @@
     async function load(index, query, preloaded) {
       const entry = fields[index];
       const seq = ++entry.seq;
+      entry.loading = true;
       entry.count.textContent = 'Loading…';
       let list;
       try { list = preloaded || await levels[index].search(query); }
-      catch (error) { if (seq === entry.seq) paint(index, [], query, true); return; }
+      catch (error) { if (seq === entry.seq) { entry.loading = false; paint(index, [], query, true); } return; }
       if (seq !== entry.seq) return;
+      entry.loading = false;
       paint(index, optionRows(index, list, query), query, false);
       fit(entry);
     }
@@ -431,19 +433,27 @@
       if (shift) entry.panel.style.left = Math.round(shift) + 'px';
     }
     window.addEventListener('resize', function () { if (openIndex >= 0) fit(fields[openIndex]); });
-    function setActive(index, i) {
+    function setActive(index, i, none) {
       const entry = fields[index];
       if (entry.active >= 0) {
         const prev = document.getElementById(id + 'Opt' + index + '_' + entry.active);
         if (prev) prev.classList.remove('active');
       }
-      entry.active = entry.shown.length ? (i + entry.shown.length) % entry.shown.length : -1;
+      entry.active = entry.shown.length && !none ? (i + entry.shown.length) % entry.shown.length : -1;
       if (entry.active < 0) { entry.search.removeAttribute('aria-activedescendant'); return; }
       const el = document.getElementById(id + 'Opt' + index + '_' + entry.active);
       if (!el) return;
       el.classList.add('active');
       entry.search.setAttribute('aria-activedescendant', el.id);
       el.scrollIntoView({ block: 'nearest' });
+    }
+    // Arrow keys: the list's foot action, when there is one, is the stop after the last option and before the first. It takes the real
+    // focus (it is a button outside the listbox), so Enter runs it. Not while the list loads: a quick ArrowDown + Enter must not reach it.
+    function move(index, step) {
+      const entry = fields[index];
+      const next = entry.active + step;
+      if (!entry.footer.hidden && !entry.loading && (next < 0 || next >= entry.shown.length)) { setActive(index, -1, true); entry.footerButton.focus(); return; }
+      setActive(index, entry.active < 0 && step < 0 ? entry.shown.length - 1 : next);
     }
     function closeAll(focusTrigger) {
       fields.forEach(function (entry, index) {
@@ -462,7 +472,8 @@
       entry.panel.hidden = false;
       entry.trigger.setAttribute('aria-expanded', 'true');
       entry.search.value = '';
-      // A page may attach one action to the foot of a list (levels[i].footer = { label, onClick }), e.g. "+ New version".
+      // A page may attach one action to the foot of a list (levels[i].footer = { label, onClick }), e.g. "+ New version". It sits under the
+      // scrolling options, so it stays visible while the list scrolls or is filtered.
       const footer = levels[index].footer;
       entry.footer.hidden = !(footer && footer.label);
       if (footer && footer.label) entry.footerButton.textContent = footer.label;
@@ -481,6 +492,8 @@
       try { list = await levels[next].search(''); } catch (error) { list = null; }
       if (my !== advanceToken) return;                       // the user chose something else meanwhile
       if (Array.isArray(list) && list.length === 1) { choose(next, { kind: 'item', item: list[0] }); return; }
+      // An empty list the page explains itself (levels[i].pageShowsEmpty) is not opened over that message.
+      if (Array.isArray(list) && !list.length && levels[next].pageShowsEmpty) { fields[next].trigger.focus(); return; }
       open(next, Array.isArray(list) ? list : undefined);
     }
     async function choose(index, row) {
@@ -514,8 +527,8 @@
         entry.timer = setTimeout(function () { load(index, entry.search.value.trim()).then(function () { if (entry.shown.length) setActive(index, 0); }); }, 200);
       });
       entry.search.addEventListener('keydown', function (event) {
-        if (event.key === 'ArrowDown') { event.preventDefault(); setActive(index, entry.active + 1); }
-        else if (event.key === 'ArrowUp') { event.preventDefault(); setActive(index, entry.active <= 0 ? entry.shown.length - 1 : entry.active - 1); }
+        if (event.key === 'ArrowDown') { event.preventDefault(); move(index, 1); }
+        else if (event.key === 'ArrowUp') { event.preventDefault(); move(index, -1); }
         else if (event.key === 'Home') { event.preventDefault(); setActive(index, 0); }
         else if (event.key === 'End') { event.preventDefault(); setActive(index, entry.shown.length - 1); }
         else if (event.key === 'Enter') { event.preventDefault(); if (entry.active >= 0) choose(index, entry.shown[entry.active]); }
@@ -524,12 +537,13 @@
       });
       entry.footerButton.addEventListener('keydown', function (event) {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeAll(true); }
+        else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); entry.search.focus(); setActive(index, event.key === 'ArrowDown' ? 0 : entry.shown.length - 1); }
         else if (event.key === 'Tab' && !event.shiftKey) closeAll(false);
         else if (event.key === 'Tab' && event.shiftKey) { event.preventDefault(); entry.search.focus(); }
       });
       entry.footerButton.addEventListener('click', function () {
         const footer = levels[index].footer;
-        closeAll(false);
+        closeAll(true);                                      // a dialog it opens gives the focus back to this field
         if (footer && typeof footer.onClick === 'function') footer.onClick();
       });
       entry.list.addEventListener('mouseover', function (event) {

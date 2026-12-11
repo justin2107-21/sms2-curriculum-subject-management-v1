@@ -78,7 +78,8 @@ try {
 
     // A saved version that was deleted falls to the next rule
     $db->query("UPDATE user_preferences SET pref_value = '{\"program_id\":1,\"curriculum_id\":1,\"version_id\":99999999}' WHERE user_id = $user");
-    $check($read($user)['rule'] === 'last_edited', 'deleted saved version falls to rule c');
+    $r = $read($user);
+    $check($r['rule'] === null && $r['context'] === null, 'deleted saved version: nothing is picked (rules c and d are only for a user with nothing saved)');
 
     // Saving
     $check($throws(fn() => $service->save($user, ['module' => 'electives', 'program_id' => $second['p'], 'curriculum_id' => $first['c'], 'version_id' => $first['v']])), 'save refuses a chain that does not belong together');
@@ -96,9 +97,30 @@ try {
     $check(count($read($user)['recent']) === 3, 'recent is capped at 3');
     $service->save($user, ['module' => 'electives', 'clear' => '1']);
     $r = $read($user);
-    $check($r['rule'] === 'last_edited' && count($r['recent']) === 3, 'clear removes the saved context and keeps recent');
+    $check($r['rule'] === 'cleared' && $r['context'] === null && count($r['recent']) === 3, 'Reset: cleared, although this user has edits and active versions exist; recent is kept');
     $stored = $one("SELECT pref_value FROM user_preferences WHERE user_id = $user")['pref_value'];
     $check(!preg_match('/[a-zA-Z]{2,}"?:"/', $stored) && !str_contains($stored, 'code') && strlen($stored) <= 2048, 'only integers are stored, within 2 KB');
+    $check((json_decode($stored, true)['cleared'] ?? null) === 1 && !isset(json_decode($stored, true)['program_id'], json_decode($stored, true)['curriculum_id'], json_decode($stored, true)['version_id']), 'Reset stores an explicit cleared mark and no program, curriculum or version');
+    // Cleared holds in every module and for a restricted reader; a link to nothing does not bring the fallback back.
+    foreach (['subject_mapping', 'builder', 'prerequisite', 'electives', 'assignment', 'export', 'grade_weighting', 'history', 'compliance', 'context'] as $module) {
+        $r = $service->resolve($user, ['module' => $module]);
+        $check($r['rule'] === 'cleared' && $r['context'] === null && empty($r['partial']), "cleared: $module picks nothing");
+    }
+    $check($read($user, ['version_id' => 99999999])['rule'] === 'cleared', 'cleared: a link to a missing version picks nothing');
+    $faculty = new WorkingContextService($db, static fn(int $id, string $permission): bool => $permission !== 'curriculum.view_unapproved');
+    $r = $faculty->resolve($user, ['module' => 'context']);
+    $check($r['rule'] === 'cleared' && $r['context'] === null, 'cleared: the same for Acad Faculty scope');
+    // An explicit choice replaces it: a link (the page then saves it) or a pick.
+    $check($read($user, ['program_id' => $second['p'], 'curriculum_id' => $second['c'], 'version_id' => $second['v']])['context']['version']['id'] === (string)$second['v'], 'cleared: a link to a version opens it');
+    $check($read($user, ['program_id' => $second['p']])['rule'] === 'url', 'cleared: a link that names only a program opens it');
+    $service->save($user, $ids($second));
+    $r = $service->resolve($user, ['module' => 'grade_weighting']);
+    $check($r['rule'] === 'saved' && $r['context']['version']['id'] === (string)$second['v'] && !str_contains($one("SELECT pref_value FROM user_preferences WHERE user_id = $user")['pref_value'], 'cleared'), 'a pick replaces cleared, on the other pages too');
+    // A Reset saved before the mark existed (recent only) is a Reset too; a user with no row still gets the fallback.
+    $db->query("UPDATE user_preferences SET pref_value = '{\"recent\":[]}' WHERE user_id = $user");
+    $check($read($user)['rule'] === 'cleared', 'an older Reset (no mark) counts as cleared');
+    $db->query("DELETE FROM user_preferences WHERE user_id = $user");
+    $check($read($user)['rule'] === 'last_edited' && $read($other)['rule'] === 'newest_active', 'nothing saved at all: the fallback rules still apply');
 
     // Every page with the shared context bar restores the saved context: the Compliance Validator and the default 'context' module.
     $service->save($user, $ids($first));

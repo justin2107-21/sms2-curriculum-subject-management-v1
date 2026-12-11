@@ -159,7 +159,7 @@ async function main() {
         await sleep(1500); // charts and fonts settle
         const finalPath = await evaluate('location.pathname + location.search');
         const name = `${role}-${url.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '')}-${width}.png`;
-        if (!['superdash', 'rerender', 'staffheader', 'faculty', 'sidebaractive', 'ctxfirst', 'subjectmerge'].includes(arg('probe', ''))) await shot(path.join(out, name)); // superdash: DOM checks only, no screenshots
+        if (!['superdash', 'rerender', 'staffheader', 'faculty', 'sidebaractive', 'ctxfirst', 'subjectmerge', 'ctxreset'].includes(arg('probe', ''))) await shot(path.join(out, name)); // superdash: DOM checks only, no screenshots
         const overflow = await evaluate('document.documentElement.scrollWidth > window.innerWidth');
         const contentOverflow = await evaluate('(() => { const c = document.querySelector("main.content, .main .content"); return c ? c.scrollWidth - c.clientWidth : 0; })()');
         const sidebar = await sidebarCheck();
@@ -299,7 +299,7 @@ async function main() {
       await navigate(base + '/dashboard/dashboard.php');
       await sleep(500);
       await evaluate('sessionStorage.clear(); true');
-      await step('A. Subject Mapping, nothing saved: server default (rule c or d)', async () => {
+      await step('A. Subject Mapping after a Reset: nothing is picked', async () => {
         const r = await visit('mapping', '', 'A-default');
         r.rule = (await get('?action=read&module=' + scenarioModule)).body.rule;
         return r;
@@ -1108,11 +1108,59 @@ async function main() {
       }
     }
 
+    if (arg('probe', '') === 'ctxreset') {
+      // Reset holds on every page until an explicit choice; icons have their button's text colour. No screenshots. --urls: a Builder address
+      // with a version. Every page opens with an empty sessionStorage, as a new tab does, so only the server's saved state counts.
+      const P = '/modules/curriculum/pages/';
+      const result = report.ctxresetProbe = { pages: {}, followed: {}, icons: {} };
+      const fresh = async (url, wait) => { await evaluate('sessionStorage.clear(); true'); await navigate(base + url); await sleep(wait || 3500); };
+      const bar = () => evaluate(`(() => { const u = document.querySelector('.csms-ctx'); const w = window.CSMSWorkingContext.current(); return { bar: u ? (u.classList.contains('is-summary') ? [...u.querySelectorAll('.csms-ctx-sum-value')] : [...u.querySelectorAll('.csms-ctx-value')]).map(v => v.textContent).join(' / ') : 'no context bar', hint: u && !u.querySelector('.csms-ctx-hint').hidden && !u.classList.contains('is-summary') ? u.querySelector('.csms-ctx-hint').textContent : '', version: w.version && w.version.code, search: location.search, covered: !!document.querySelector('.csms-ctx-loading') }; })()`);
+      const icons = async name => { result.icons[name] = await evaluate(`[...document.querySelectorAll('.main :is(.primary-action-button, .button-primary, .secondary-action-button, .button-muted)')].filter(b => b.getClientRects().length && b.querySelector('i')).map(b => { const i = getComputedStyle(b.querySelector('i')), c = getComputedStyle(b); return b.textContent.trim().slice(0, 28) + ': ' + (i.color === c.color ? 'ok ' : 'WRONG ') + i.color + ' on ' + c.backgroundColor + ' ' + i.fontSize; })`); };
+      const reset = async () => { await evaluate(`document.querySelector('.csms-ctx-change')?.click(); true`); await sleep(300); await evaluate(`document.querySelector('.csms-ctx-reset').click(); true`); await sleep(1200); };
+      const others = ['subject_mapping.php', 'prerequisite_configuration.php', 'grade_weighting_setup.php', 'academic_program_assignment.php', 'curriculum_export.php', 'compliance_validator.php', 'electives_manager.php', 'subject_history_view.php', 'curriculum_history_view.php', 'curriculum_builder.php'];
+      await setWidth(widths[0]);
+      await fresh(urls[0]);
+      result.before = await bar();
+      await icons('builder');
+      await reset();
+      result.afterReset = await bar();
+      for (const page of others) { await fresh(P + page); result.pages[page] = await bar(); }
+      await fresh(P + 'grade_weighting_setup.php');
+      result.picked = await choosePath('UITEST-PA', 'UITEST-CA,UITEST-B');
+      for (const page of others) { await fresh(P + page); result.followed[page] = (await bar()).bar; }
+      await reset();
+      await fresh(P + 'academic_programs.php');
+      await icons('programs');
+      await evaluate(`(() => { const i = document.getElementById('programSearch'); i.value = 'UITEST-PA'; i.dispatchEvent(new Event('input', { bubbles: true })); i.form.requestSubmit(); return true; })()`);
+      await sleep(1500);
+      await evaluate(`(() => { const r = document.querySelector('#programRows tr'); (r.querySelector('button, a') || r).click(); return true; })()`);
+      await sleep(2500);
+      const href = await evaluate(`(document.querySelector('a.program-record__open') || {}).href || ''`);
+      result.openInBuilder = { href: href.split('?')[1] || '' };
+      if (href) {
+        await navigate(href);
+        await sleep(3500);
+        Object.assign(result.openInBuilder, await bar());
+        await fresh(P + 'compliance_validator.php');
+        result.openInBuilder.thenCompliance = (await bar()).bar;
+      }
+      // The Builder's empty state (a program without a curriculum: --program=<id>) and the Assignment page of a program.
+      await fresh(P + 'curriculum_builder.php?program_id=' + arg('program', '0'));
+      await icons('emptyState');
+      const hover = await evaluate(`(() => { const b = document.querySelector('[data-new-curriculum]'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + 12, y: r.top + 12 }; })()`);
+      if (hover) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...hover }); await sleep(400); await icons('emptyStateHover'); }
+      await fresh(P + 'academic_program_assignment.php?program=' + fx.PA);
+      await icons('assignment');
+      // End on a Reset, so no version stays saved for the test user.
+      await fresh(urls[0]);
+      await reset();
+    }
+
     if (arg('probe', '') === 'versions') {
       // Selector footers (+ New curriculum / + New version) and the More menu in the version header, for this role.
       // With --builderflow=1 also the create and rename flows in the browser.
       report.versionsProbe = {};
-      const key = async (k, code) => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: code || k, windowsVirtualKeyCode: { Escape: 27 }[k] || 0 }); };
+      const key = async (k, code) => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: code || k, windowsVirtualKeyCode: { Escape: 27, Enter: 13, ArrowUp: 38, ArrowDown: 40 }[k] || 0, text: k === 'Enter' && type === 'keyDown' ? '\r' : undefined }); };
       const openLevel = async index => {
         await evaluate(`(() => { const c = document.querySelector('.csms-ctx-change'); if (c) c.click(); return true; })()`);
         await sleep(300);
@@ -1131,6 +1179,7 @@ async function main() {
         await navigate(base + urls[0]);
         await sleep(3000);
         result.page = await evaluate(`({ oldButtons: !!document.getElementById('builderVersionsOpen') || !!document.getElementById('builderVersionsModal') || !!document.getElementById('builderNewCurriculum'), more: !document.getElementById('builderMore').hidden, overflow: document.documentElement.scrollWidth > innerWidth, title: document.getElementById('builderVersionTitle').textContent })`);
+        result.header = await evaluate(`(() => { const top = e => Math.round(e.getBoundingClientRect().bottom); return { line: document.querySelector('.csms-ctx-summary').innerText.replace(/\\s+/g, ' ').trim(), buttons: [...document.querySelectorAll('.builder-header__actions :is(a, button)')].map(b => b.textContent.trim() + (b.classList.contains('primary-action-button') ? ' (primary)' : '')), oneRow: Math.abs(top(document.querySelector('.csms-ctx')) - top(document.querySelector('.builder-header__actions'))) < 8 }; })()`);
         await shotView(path.join(out, `${role}-header-more-${width}.png`));
         if (result.page.more) {
           await openMore();
@@ -1148,8 +1197,23 @@ async function main() {
         await openLevel(1);
         result.curriculumLevel = await levelState(1);
         await shotView(path.join(out, `${role}-curriculum-dropdown-${width}.png`));
+        // The foot action stays when a search finds nothing; ArrowDown past the last option reaches it and Enter opens the form (nothing is saved).
+        await send('Input.insertText', { text: 'zzzz' });
+        await sleep(1500);
+        result.curriculumFiltered = await evaluate(`(() => { const f = document.querySelectorAll('.csms-ctx-field')[1]; const r = f.querySelector('.csms-ctx-footer').getBoundingClientRect(); return { options: f.querySelectorAll('[role=option]').length, footerVisible: r.height > 0 && r.bottom <= innerHeight }; })()`);
         await key('Escape');
         await sleep(300);
+        if (result.curriculumLevel.footer) {
+          await openLevel(1);
+          for (let i = 0; i < 60 && !(await evaluate(`document.activeElement.classList.contains('csms-ctx-footer-btn')`)); i += 1) await key('ArrowDown');
+          result.footerFocused = await evaluate(`document.activeElement.textContent`);
+          await key('Enter');
+          await sleep(2000);
+          result.keyboardDialog = await evaluate(`({ open: !document.getElementById('builderCurriculumModal').hidden, title: document.getElementById('builderCurriculumTitle').textContent, program: document.querySelector('#builderCurriculumForm [name=academic_program_id]').selectedOptions[0]?.textContent })`);
+          await key('Escape');
+          await sleep(400);
+          result.focusAfterDialog = await evaluate(`document.activeElement.className`);
+        }
         if (arg('builderflow', '') === '1' && width === widths[0]) {
           const stamp = String(Date.now()).slice(-5);
           const clickFooter = async index => { await openLevel(index); await evaluate(`document.querySelectorAll('.csms-ctx-footer-btn')[${index}].click(); true`); await sleep(1200); };

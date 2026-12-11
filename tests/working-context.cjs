@@ -25,6 +25,7 @@ function createPage({ userId = '7', search = '', stored = null, removed = [] } =
     const location = { search, pathname: '/sms-csms/modules/curriculum/pages/subject_mapping.php', hash: '' };
     const document = {
         currentScript: { dataset: { userId } },
+        querySelector: () => null,   // no data-read-scope: not a restricted reader
         addEventListener: (name, fn) => { (handlers[name] ||= []).push(fn); },
         dispatchEvent: event => { (handlers[event.type] || []).forEach(fn => fn(event)); return true; }
     };
@@ -212,6 +213,7 @@ const savedContext = (p, c, v) => {
         const chosen = [null, null, null];
         const document = {
             currentScript: { dataset: { userId: '7', contextApi: '/api/context', csrfToken: 't' } },
+            querySelector: () => null,
             addEventListener: (name, fn) => { (handlers[name] ||= []).push(fn); },
             dispatchEvent: event => { (handlers[event.type] || []).forEach(fn => fn(event)); return true; }
         };
@@ -231,4 +233,74 @@ const savedContext = (p, c, v) => {
         assert.deepEqual(chosen.map(item => item && item.id), [1, 10, 101], file + ' applies the saved context on its first load');
     }
     console.log('PASS: every context-bar page restores the server-saved context on first load (new tab)');
+
+    // 13. Reset is saved as cleared and holds on every page, also in a tab that still remembers a version, until an explicit choice.
+    //     One fake server (the rules of WorkingContextService) is shared by the pages.
+    {
+        const server = { saved: null, saves: [] };
+        const context = (p, c, v) => savedContext(p, c, v).current;
+        const open = async (file, { search = '', stored = null, restricted = false, own = false } = {}) => {
+            const handlers = {}, chosen = [null, null, null], session = {};
+            if (stored) session['csms.working-context.7'] = JSON.stringify(stored);
+            const document = {
+                currentScript: { dataset: { userId: '7', contextApi: '/api/context', csrfToken: 't' } },
+                querySelector: () => restricted ? { dataset: { readScope: 'restricted' } } : null,
+                addEventListener: (name, fn) => { (handlers[name] ||= []).push(fn); },
+                dispatchEvent: event => { (handlers[event.type] || []).forEach(fn => fn(event)); return true; }
+            };
+            class CustomEvent { constructor(type, init) { this.type = type; this.detail = init && init.detail; } }
+            const location = { search, pathname: '/sms-csms/modules/curriculum/pages/' + file, hash: '' };
+            const history = { state: null, replaceState: (s, t, url) => { const q = url.indexOf('?'); location.search = q >= 0 ? url.slice(q) : ''; } };
+            const fetch = async (url, options) => {
+                let body;
+                if (options && options.method === 'POST') {
+                    const data = options.body; server.saves.push(data.toString());
+                    server.saved = data.get('clear') === '1' ? 'cleared' : context(Number(data.get('program_id')), Number(data.get('curriculum_id')), Number(data.get('version_id')));
+                    body = { success: true, recent: [] };
+                } else {
+                    const id = Number(new URLSearchParams(url.split('?')[1]).get('version_id')), version = VERSIONS.find(v => v.id === id);
+                    const linked = version && context(CURRICULA.find(c => c.id === version.curriculum_id).academic_program_id, version.curriculum_id, id);
+                    body = linked ? { rule: 'url', context: linked } : server.saved === 'cleared' ? { rule: 'cleared', context: null } : server.saved ? { rule: 'saved', context: server.saved } : { rule: 'newest_active', context: context(2, 20, 200) };
+                    Object.assign(body, { success: true, recent: [] });
+                }
+                return { ok: true, json: async () => body };
+            };
+            const window = { history };
+            const sessionStorage = { getItem: key => session[key] ?? null, setItem: (key, value) => { session[key] = value; } };
+            vm.runInNewContext(source, { document, window, location, history, sessionStorage, fetch, URLSearchParams, CustomEvent, JSON, Date, Promise, Array, Object, String, Number, setTimeout: fn => fn() });
+            const emit = (index, item, action) => document.dispatchEvent(new CustomEvent('csms:curriculum-context-selection', { detail: { index, item, action } }));
+            const levels = [PROGRAMS, CURRICULA, VERSIONS].map((list, index) => ({ input: index ? {} : { closest: () => ({}) }, getId: r => r.id, search: async () => list }));
+            const selectors = levels.map((level, index) => ({ setSelected: item => { chosen[index] = item; chosen.fill(null, index + 1); emit(index, item, 'select'); }, clear: () => { chosen.fill(null); emit(0, null, 'clear'); }, hasSelection: () => Boolean(chosen[index]) }));
+            document.dispatchEvent(new CustomEvent('csms:curriculum-context-cascade-ready', { detail: { levels, selectors, restoreSavedContext: !own } }));
+            for (let i = 0; i < 40; i += 1) await new Promise(resolve => setImmediate(resolve));
+            return { chosen: () => chosen.map(item => item && item.id), selectors, current: () => window.CSMSWorkingContext.current(), location };
+        };
+        const none = [null, null, null];
+        const fresh = await open('curriculum_builder.php');
+        assert.deepEqual(fresh.chosen(), [2, 20, 200], 'nothing saved at all: the fallback applies');
+        assert.equal(server.saves.length, 0, 'an automatic pick is not saved as a choice');
+        fresh.selectors[0].clear();   // Reset
+        assert.match(server.saves.at(-1), /clear=1/); assert.ok(!/version_id/.test(fresh.location.search));
+        const PAGES = ['curriculum_builder', 'subject_mapping', 'prerequisite_configuration', 'grade_weighting_setup', 'electives_manager', 'curriculum_export', 'compliance_validator', 'subject_history_view', 'curriculum_history_view'];
+        const saves = server.saves.length;
+        for (const restricted of [false, true]) for (const file of PAGES) {
+            const page = await open(file + '.php', { stored: savedContext(1, 10, 100), restricted });
+            assert.deepEqual(page.chosen(), none, file + ' picks nothing after Reset, also when this tab remembers a version');
+            assert.equal(page.current().version, null, file + ' forgets the version this tab remembered');
+        }
+        const badLink = await open('subject_mapping.php', { search: '?version_id=999', stored: savedContext(1, 10, 100), own: true });
+        assert.deepEqual(badLink.chosen(), none, 'a page with its own link handling: a bad link does not bring a version back');
+        assert.equal(badLink.current().version, null);
+        assert.equal(server.saves.length, saves, 'opening pages does not change the cleared state');
+        // A pick on one page appears on the others.
+        const picker = await open('grade_weighting_setup.php');
+        [PROGRAMS[0], CURRICULA[0], VERSIONS[1]].forEach((item, index) => picker.selectors[index].setSelected(item));
+        for (const file of PAGES) assert.deepEqual((await open(file + '.php')).chosen(), [1, 10, 101], file + ' follows the new pick');
+        // A link after Reset opens its version and becomes the context.
+        picker.selectors[0].clear();
+        assert.equal(server.saved, 'cleared');
+        assert.deepEqual((await open('curriculum_builder.php', { search: '?program_id=1&curriculum_id=10&version_id=102' })).chosen(), [1, 10, 102], 'Open in Builder after Reset');
+        assert.deepEqual((await open('compliance_validator.php')).chosen(), [1, 10, 102], 'and the other pages follow it');
+        console.log('PASS: Reset holds on every page until an explicit pick or link; the fallback is only for a user with nothing saved');
+    }
 })().catch(error => { console.error(error); process.exitCode = 1; });

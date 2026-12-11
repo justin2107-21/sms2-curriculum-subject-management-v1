@@ -76,8 +76,8 @@ try {
         if ($IdleSeconds -gt 0) { $nodeArgs += "--idle=$IdleSeconds" }
         if ($Height -gt 0) { $nodeArgs += "--height=$Height" }
         if ($Probe) { $nodeArgs += "--probe=$Probe" }
-        # subjectmerge: -Program is the program id (read only).
-        if ($Probe -eq 'subjectmerge') { $nodeArgs += "--program=$Program" }
+        # subjectmerge: -Program is the program id (read only). ctxreset: the id of a program without a curriculum.
+        if ($Probe -in 'subjectmerge', 'ctxreset') { $nodeArgs += "--program=$Program" }
         if ($ProgramWrite) { $nodeArgs += '--programwrite=1' }
         if ($BuilderFlow) { $nodeArgs += '--builderflow=1' }
         if ($CtxScenario) { $nodeArgs += "--ctxscenario=1"; if ($FailStep) { $nodeArgs += "--fail-step=$FailStep" } }

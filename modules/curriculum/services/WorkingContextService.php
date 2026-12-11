@@ -48,7 +48,8 @@ class WorkingContextService
     /** @param callable(int,string):bool $can */
     public function __construct(private mysqli $db, private $can) {}
 
-    /** Rules in order: (a) ids in the address, (b) saved, (c) last edited, (d) newest active. Null context = rule (e). */
+    /** Rules in order: (a) ids in the address, (b) saved, (c) last edited, (d) newest active. Null context = rule (e).
+     *  (c) and (d) are only for a user with nothing saved yet: after a Reset (rule 'cleared') nothing is picked until the user chooses. */
     public function resolve(int $userId, array $input): array
     {
         if (!($this->can)($userId, $this->modulePermission($input))) {
@@ -81,11 +82,21 @@ class WorkingContextService
         $restricted = !($this->can)($userId, 'curriculum.view_unapproved');
         $explicit = $linked !== null || $this->optionalId($input['curriculum_id'] ?? null) !== null || $this->optionalId($input['program_id'] ?? null) !== null;
         if ($restricted && !$context && $explicit) return $this->noVisibleVersion($stored, $input);
+        // The Builder has an empty state with New curriculum for a program without any curriculum: its address stays on that program.
+        if (!$context && $this->scopeModule === 'builder' && $linked === null && $this->optionalId($input['curriculum_id'] ?? null) === null
+            && ($program = $this->optionalId($input['program_id'] ?? null)) !== null && $this->isLiveProgramWithoutCurricula($program)) {
+            return ['rule' => 'no_curriculum'] + $this->noVisibleVersion($stored, ['program_id' => $program]);
+        }
         if (!$context && !empty($stored['version_id'])) {
             $context = $this->chain((int)$stored['version_id'], (int)($stored['curriculum_id'] ?? 0), (int)($stored['program_id'] ?? 0));
             $rule = $context ? 'saved' : null;
             // The same for a saved selection that is no longer (or never was) in scope.
             if ($restricted && !$context) return $this->noVisibleVersion($stored, $stored);
+        }
+        // Reset, or a saved version that cannot be opened here: the picker stays empty. A saved row without a version only ever comes from
+        // a Reset, so rows written before the 'cleared' mark existed count too.
+        if (!$context && $stored !== []) {
+            return ['rule' => empty($stored['version_id']) ? 'cleared' : null, 'context' => null, 'recent' => $this->recentContexts($stored)];
         }
         if (!$context && ($edited = $this->lastEditedVersion($userId)) !== null) {
             $context = $this->chain($edited);
@@ -149,7 +160,17 @@ class WorkingContextService
         return ['rule' => 'no_visible_version', 'context' => null, 'partial' => $partial, 'recent' => $this->recentContexts($stored)];
     }
 
-    /** Saves this user's context, or clears it with clear=1 (Recent is kept). */
+    private function isLiveProgramWithoutCurricula(int $program): bool
+    {
+        $stmt = RepositoryQuery::execute($this->db,
+            'SELECT 1 FROM academic_programs p WHERE p.id = ? AND p.archived_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM curricula c WHERE c.academic_program_id = p.id AND c.archived_at IS NULL)', 'i', [$program]);
+        $found = $stmt->get_result()->fetch_row() !== null;
+        $stmt->close();
+        return $found;
+    }
+
+    /** Saves this user's context, or marks it cleared with clear=1 (Reset; Recent is kept). The next saved choice replaces the mark. */
     public function save(int $userId, array $input): array
     {
         if (!($this->can)($userId, $this->modulePermission($input))) {
@@ -160,7 +181,7 @@ class WorkingContextService
         $stored = $this->stored($userId);
         $recent = is_array($stored['recent'] ?? null) ? $stored['recent'] : [];
         if (($input['clear'] ?? '') === '1') {
-            $value = ['recent' => $recent];
+            $value = ['cleared' => 1, 'recent' => $recent];
         } else {
             $program = DomainValidator::positiveId($input['program_id'] ?? null, 'Program / Strand');
             $curriculum = DomainValidator::positiveId($input['curriculum_id'] ?? null, 'Curriculum');

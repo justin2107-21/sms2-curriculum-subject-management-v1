@@ -401,5 +401,47 @@ const select = (index, item) => { chosen[index] = item; document.dispatchEvent(n
         assert.equal(active, options[0], 'no selection: the highlight starts on the first row');
         assert.ok(options.every(o => o.attributes['aria-selected'] === 'false'), 'no selection: no row is aria-selected');
     }
+    // Foot action (levels[i].footer), e.g. the Builder's "+ New curriculum": only on a level that has one, kept when a search finds
+    // nothing, reached with the arrow keys; never a button in the summary line.
+    {
+        const field = fields[1], footer = part(field, '.csms-ctx-footer'), button = part(field, '.csms-ctx-footer-btn'), search = part(field, '.csms-ctx-search');
+        const openField = async () => { select(0, programs[0]); part(field, '.csms-ctx-panel').hidden = true; part(field, '.csms-ctx-trigger').fire('click'); await tick(); await tick(); };
+        await openField();
+        assert.equal(footer.hidden, true, 'no footer on a page that sets none');
+        let ran = 0, focused = null;
+        El.prototype.focus = function () { focused = this; };
+        levels[1].footer = { label: '+ New curriculum', onClick: () => { ran += 1; } };
+        await openField();
+        assert.equal(footer.hidden, false); assert.equal(button.textContent, '+ New curriculum');
+        search.fire('keydown', { key: 'ArrowDown' });
+        assert.equal(focused, button, 'ArrowDown after the last option reaches the foot action');
+        assert.equal(search.attributes['aria-activedescendant'], undefined, 'no option stays highlighted');
+        button.fire('keydown', { key: 'ArrowUp' });
+        assert.equal(focused, search, 'ArrowUp goes back to the list');
+        assert.equal(byId.get(search.attributes['aria-activedescendant']).children[0].textContent, 'BSIT-2024', 'on the last option');
+        search.fire('keydown', { key: 'ArrowUp' });
+        assert.equal(focused, button, 'ArrowUp before the first option wraps to the foot action');
+        button.fire('click');
+        assert.equal(ran, 1); assert.equal(part(field, '.csms-ctx-panel').hidden, true, 'the list closes');
+        assert.equal(focused, part(field, '.csms-ctx-trigger'), 'the field has the focus, so a dialog returns it there');
+        const all = levels[1].search;
+        levels[1].search = async () => [];
+        await openField();
+        assert.equal(footer.hidden, false, 'still there when nothing matches');
+        focused = null; search.fire('keydown', { key: 'ArrowDown' });
+        assert.equal(focused, button, 'and reachable');
+        levels[1].search = () => new Promise(() => {});
+        await openField();
+        focused = null; search.fire('keydown', { key: 'ArrowDown' });
+        assert.notEqual(focused, button, 'not while the list is loading');
+        levels[1].search = all; delete levels[1].footer;
+        const bar = fs.readFileSync('js/csms-context-bar.js', 'utf8'), bw = fs.readFileSync('modules/curriculum/assets/builder-workspace.js', 'utf8');
+        assert.ok(!/ctx-action/.test(bar + fs.readFileSync('css/csms-components.css', 'utf8')), 'no page button in the context line');
+        assert.match(bw, /footer: can\.createCurriculum \? \{ label: '\+ New curriculum', onClick: \(\) => openCurriculumForm\('create'\) \} : null/, 'Builder: only with curriculum.create');
+        const others = fs.readdirSync('modules/curriculum/assets').filter(f => f.endsWith('.js') && f !== 'builder-workspace.js').map(f => fs.readFileSync('modules/curriculum/assets/' + f, 'utf8')).join('\n');
+        assert.ok(!others.includes('+ New curriculum'), 'no other page adds it to its picker');
+        const links = bw.slice(bw.indexOf('function links()'), bw.indexOf('function plan()')), more = bw.slice(bw.indexOf('function moreItems()'), bw.indexOf('let moreCurrent'));
+        assert.ok(!/Graduate outcomes/.test(links) && /label: 'Graduate outcomes', href: 'subject_mapping\.php\?'/.test(more), 'Graduate outcomes is in the version menu, not in the header');
+    }
     console.log('PASS: context bar picker (no status in the lists, one derived status beside Change, no horizontal scroll, Change moves nothing, opens on the current selection)');
 })().catch(error => { console.error(error); process.exit(1); });

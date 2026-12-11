@@ -49,7 +49,7 @@ for (const file of files.sort()) {
   const has = (k, t, i) => !!(v(k)[i] && v(k)[i].includes(t));
   const g = (by.H || {}).guards || {};
   const checks = [
-    ['A default', v('A')[2] && v('A')[2] !== 'Choose version' && ['last_edited', 'newest_active'].includes(by.A && by.A.rule)],
+    ['A nothing picked after Reset', v('A')[2] === 'Choose version' && (by.A || {}).rule === 'cleared'],
     ...roleChecks(report.role, by, has, v),
     ['H guards', g.saveWithoutCsrf === 403 && g.readByPost === 405 && g.saveMismatchedChain === 422 && g.unknownModule === 422 && g.saveGet === 405],
     ['I signed out and back in, restored, Recent shown', iRestored(report.role, has) && by.I && by.I.anonymousRead === 401 && by.I.logoutStatus === 200 && (by.I.recentGroups || []).includes('Recent')],

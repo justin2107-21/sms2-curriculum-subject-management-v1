@@ -9,6 +9,8 @@
   //     (b) the user's saved working context;
   //     (c) the version the user last edited; (d) the newest active version the user may access;
   //     (e) nothing: an empty picker.
+  //   (c) and (d) are only for a user with nothing saved yet. Reset saves "cleared" on the server: every page then stays empty until
+  //   the user picks a version or follows a link that names one.
   //   "Valid and permitted" is checked by loading each level through the page's own, permission-checked option lookup;
   //   a deleted or unpermitted item makes that rule fail and the next rule is tried.
   // - Storage: per user on the server (modules/curriculum/http/working_context_actions.php), which also answers rules
@@ -236,6 +238,7 @@
         await new Promise(function (done) { setTimeout(done, 300); });
         if (token !== generation || detail.selectors[2].hasSelection()) return;
       }
+      if (fallback && !fallback.context) { state.current = emptyContext(); persist(); }   // e.g. Reset in another tab
       const next = fallback ? fallback.context : (complete(state.current) ? clone(state.current) : null);
       if (next && !(await applyChain(next, detail, token)) && token === generation) clearSelection(detail);
       else if (!next && fallback && fallback.partial && !detail.selectors[0].hasSelection()) await applyPartial(fallback.partial, detail, token);
