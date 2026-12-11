@@ -83,10 +83,10 @@ try {
     $conn->query("DELETE FROM curriculum_version_course_learning_outcomes WHERE id=$clo");
     $r = $editor->api('outcome_mapping', 'remove', ['curriculum_version_id' => $version, 'mapping_id' => $mapping], 'POST');
     $check($r['status'] === 200, 'Remove failed: ' . $r['status'] . ' ' . $r['body']);
-    // Non-BSIT program: catalog refusal.
+    // Non-BSIT program: the workspace loads without a catalog (no error); writes stay refused.
     if ($nonBsit) {
         $r = $editor->api('outcome_mapping', 'workspace', ['curriculum_version_id' => $nonBsit]);
-        $check(in_array($r['status'], [400, 422], true) && str_contains((string)$r['json']['message'], 'only for BSIT'), 'Non-BSIT catalog refusal missing: ' . $r['status']);
+        $check($r['status'] === 200 && ($r['json']['catalog_available'] ?? null) === false && ($r['json']['outcomes'] ?? null) === [], 'Non-BSIT workspace should load without a catalog: ' . $r['status']);
     }
     // A reference version is not editable: editable=false and the server refuses with 409.
     $restoreRole = [$version, (string)$one("SELECT version_role FROM curriculum_versions WHERE id=$version")];

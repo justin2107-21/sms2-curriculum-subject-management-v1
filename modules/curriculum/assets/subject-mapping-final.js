@@ -390,6 +390,8 @@
         const placement=arr(data.placements).find(p=>String(p.placement_id)===el('cloPlacementSelect').value);
         if(placement){cloPlacementAutocomplete.setSelected(placement,false);loadCloWorkspace();}
         else{cloPlacementAutocomplete.clear(false);cloData=null;selectedClo=null;refreshCloDetails();showCourseEmpty();}
+        if(!arr(data.placements).length){el('outcomeMatrix').innerHTML=emptyPlacements();return;}
+        if(data.catalog_available===false){el('outcomeMatrix').innerHTML=emptyBox('No outcome catalog for this program yet.','Graduate outcomes are loaded for BSIT only.');return;}
         if(!arr(data.outcomes).length){showPanelState(el('outcomeMatrix'),'The source-traceable IT01-IT13 catalog has not been loaded in this environment.');return;}
         renderOutcomeList();refreshOutcomeDetails();
     }
@@ -500,15 +502,21 @@
     const placementView = window.CurriculumPlacementView;
     const matrixView = window.SubjectMappingMatrix;
     const emptyBox = (title, hint) => '<div class="csms-empty"><i class="fa-solid fa-table-list" aria-hidden="true"></i><strong>' + esc(title) + '</strong>' + (hint ? '<span>' + esc(hint) + '</span>' : '') + '</div>';
+    // A version with no placements (every new curriculum starts empty): one empty state, with a Builder link for roles that can place subjects.
+    function emptyPlacements() {
+        const link = permission.manage && versionEditable(state.version)
+            ? '<a class="btn btn-secondary btn-sm" href="' + esc(contextUrl('curriculum_builder.php').replace(/&subject_id=$/, '')) + '">Open Curriculum Builder</a>' : '';
+        return '<div class="csms-empty"><i class="fa-solid fa-table-list" aria-hidden="true"></i><strong>No subjects placed in this version yet.</strong>' + link + '</div>';
+    }
     async function loadMatrix(version, request) {
         state.matrix = { status: 'loading' };
         try {
             const data = await ui.fetchJson(api.outcomes, { action: 'workspace', curriculum_version_id: version });
             if (request !== state.mapRequest) return;
-            state.matrix = { status: 'ready', editable: permission.manageOutcomes && Boolean(data.context && data.context.editable), outcomes: arr(data.outcomes), rows: arr(data.placements).map(p => ({ ...p, id: p.placement_id })), index: matrixView.index(data.mappings), mappings: arr(data.mappings), sample: data.sample || null }; updateContextMessage();
+            state.matrix = { status: data.catalog_available === false ? 'nocatalog' : 'ready', editable: permission.manageOutcomes && Boolean(data.context && data.context.editable), outcomes: arr(data.outcomes), rows: arr(data.placements).map(p => ({ ...p, id: p.placement_id })), index: matrixView.index(data.mappings), mappings: arr(data.mappings), sample: data.sample || null }; updateContextMessage();
         } catch (error) {
             if (request !== state.mapRequest) return;
-            state.matrix = /only for BSIT/i.test(error.message || '') ? { status: 'nocatalog' } : { status: 'error', message: error.message || 'Outcome mappings could not be loaded.' };
+            state.matrix = { status: 'error', message: error.message || 'Outcome mappings could not be loaded.' };
         }
         renderFilteredMap();
         if (state.reviewLoaded) renderReviewCards();
@@ -518,10 +526,10 @@
         state.year = el('mappingYearFilter').value;
         const matrix = state.matrix;
         if (!matrix || matrix.status === 'loading') { el('mappingCount').textContent = 'Loading...'; showPanelState(mapTarget, 'Loading the curriculum map...'); return; }
+        if (matrix.status !== 'error' && !matrix.rows.length) { el('mappingCount').textContent = '0 subjects'; mapTarget.innerHTML = emptyPlacements(); return; }
         if (matrix.status === 'nocatalog') { el('mappingCount').textContent = ''; mapTarget.innerHTML = emptyBox('No outcome catalog for this program yet.', 'Graduate outcomes are loaded for BSIT only.'); return; }
         if (matrix.status === 'error') { el('mappingCount').textContent = ''; showPanelState(mapTarget, matrix.message, true); return; }
         if (!matrix.outcomes.length) { el('mappingCount').textContent = ''; mapTarget.innerHTML = emptyBox('No graduate outcomes are loaded for this program.'); return; }
-        if (!matrix.rows.length) { el('mappingCount').textContent = '0 subjects'; mapTarget.innerHTML = emptyBox('No subjects placed yet.', 'Place subjects in the Curriculum Builder.'); return; }
         const query = el('mappingSubjectSearch').value.trim().toLowerCase();
         const semester = el('mappingSemesterFilter').value, status = el('mappingStatusFilter').value;
         const rows = ui.searchRecords(matrix.rows, query, row => [row.subject_code, row.subject_title]).filter(row => (!state.year || row.year_level === state.year) && (!semester || row.semester === semester) &&

@@ -46,6 +46,7 @@ try {
         $db->query("INSERT INTO curriculum_versions(id,curriculum_id,version_label,status,version_role,review_status,baseline_version_id) VALUES($id,1,'$label','$st','$role','$review',$b)");
     }
     foreach (range(1, 12) as $s) $db->query("INSERT INTO subjects(id,subject_code,subject_title,units) VALUES($s,'S$s','Subject $s',3)");
+    $db->query("INSERT INTO program_subject_assignments(academic_program_id,subject_id,status) SELECT 1,id,'active' FROM subjects"); // the Builder places only subjects assigned to the program
     // One existing placement (subject 1) in every version, so update and remove have a target. Placement id = version id.
     foreach (array_keys($versions) as $id) $db->query("INSERT INTO curriculum_version_subjects(id,curriculum_version_id,subject_id,year_level,semester,is_required) VALUES($id,$id,1,'1st Year','1st Semester',1)");
 

@@ -44,10 +44,9 @@ final class CurriculumOutcomeMappingService
                  JOIN academic_programs p ON p.id=c.academic_program_id WHERE v.id=?', 'i', [$versionId]
             )[0] ?? null;
             if (!$context) throw new DomainNotFoundException('Curriculum version not found.');
-            if (strtoupper((string)$context['program_code']) !== 'BSIT') {
-                throw new DomainValidationException('CHED CMO 25 BSIT outcomes are available only for BSIT curriculum versions.');
-            }
-            $outcomes = $this->rows(
+            // Outcomes exist for BSIT only. Other programs (and empty versions) still load: no catalog, no mappings, never an error.
+            $catalog = strtoupper((string)$context['program_code']) === 'BSIT';
+            $outcomes = !$catalog ? [] : $this->rows(
                 'SELECT o.*,COALESCE(mc.mapping_count,0) mapping_count,
                         c.assessment_state,c.rationale coverage_rationale
                  FROM curriculum_outcome_catalog o
@@ -65,7 +64,7 @@ final class CurriculumOutcomeMappingService
                  LEFT JOIN curriculum_version_subject_snapshots sn ON sn.curriculum_version_subject_id=p.id AND pv.record_source IS NOT NULL
                  WHERE p.curriculum_version_id=? ORDER BY p.year_level,p.semester,p.sequence_order,s.subject_code,p.id', 'i', [$versionId]
             );
-            $mappings = $this->rows(
+            $mappings = !$catalog ? [] : $this->rows(
                 'SELECT m.id,m.curriculum_version_subject_id placement_id,m.outcome_id,m.rationale,m.level,(INSTR(m.rationale,?)>0) level_inferred,m.mapping_origin,
                         m.inherited_from_mapping_id,m.created_by,m.created_at,o.outcome_code,COALESCE(sn.subject_code_snapshot,s.subject_code) subject_code,COALESCE(sn.subject_title_snapshot,s.subject_title) subject_title,
                         p.year_level,p.semester,p.sequence_order
@@ -86,7 +85,7 @@ final class CurriculumOutcomeMappingService
             $this->db->commit();
             $context['editable']=CurriculumVersionEditPolicy::isEditable($context);
             $sample = ched_sample_is_version($context) ? ['label'=>CHED_SAMPLE_LABEL,'alignment_note'=>CHED_SAMPLE_ALIGNMENT_NOTE,'level_label'=>CHED_SAMPLE_LEVEL_LABEL,'level_tooltip'=>CHED_SAMPLE_LEVEL_TOOLTIP] : null;
-            return ['context'=>$context,'sample'=>$sample,'outcomes'=>$outcomes,'placements'=>$placements,'mappings'=>$mappings,
+            return ['context'=>$context,'catalog_available'=>$catalog,'sample'=>$sample,'outcomes'=>$outcomes,'placements'=>$placements,'mappings'=>$mappings,
                 'limitations'=>['authenticity'=>'The supplied scan is fingerprinted; independent registry validation has not been performed.',
                     'applicability'=>'No conclusion about current applicability, amendments, or cohort coverage is made.',
                     'institutional_adoption'=>'Institutional adoption/approval not verified',

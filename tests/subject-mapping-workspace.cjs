@@ -89,7 +89,8 @@ const ui = {
     },
     async fetchJson(endpoint, params) {
         calls.push({ endpoint, params });
-        if (endpoint === 'outcomes' && params.action === 'workspace' && String(params.curriculum_version_id) === '21') throw new Error('CHED CMO 25 BSIT outcomes are available only for BSIT curriculum versions.');
+        if (endpoint === 'outcomes' && params.action === 'workspace' && String(params.curriculum_version_id) === '21') return { context: { version_id: 21, version_label: 'V1', program_code: 'STEM', editable: true }, catalog_available: false, outcomes: [], placements: [{ placement_id: 900, subject_id: 9, subject_code: 'G1', subject_title: 'General 1', year_level: 'Grade 11', semester: '1st Semester' }], mappings: [], limitations: {} };
+        if (endpoint === 'outcomes' && params.action === 'workspace' && String(params.curriculum_version_id) === '22') return { context: { version_id: 22, version_label: 'Empty', program_code: 'BSIT', editable: true }, catalog_available: true, outcomes: outcomeRows, placements: [], mappings: [], limitations: {} };
         if (endpoint === 'outcomes' && params.action === 'workspace') return {context:{version_id:3,version_label:'V1',program_code:'BSIT',curriculum_name:'Information Technology',editable:workspaceEditable},
             outcomes:outcomeRows,
             placements:mappings.map(m=>({...m,placement_id:m.id+100})),mappings:outcomeLinks,limitations:{}};
@@ -424,5 +425,12 @@ const terms = () => [...el('mappingMap').innerHTML.matchAll(/<tr class="map-tabl
     assert.match(el('mappingReviewCards').innerHTML, /No outcome catalog for this program yet./);
     assert.ok(!/outcomesNoSubject|subjectsNoOutcome/.test(el('mappingReviewCards').innerHTML), 'no outcome checks without a catalog, not zero');
     assert.ok(el('mappingReviewCards').innerHTML.includes('data-review-issue="missingYear"'), 'structural checks still apply');
+    // An empty version (no placements, normal for a new curriculum): the empty state, no error, on the map and Graduate Outcomes tabs.
+    selectors.mappingProgramInput.setSelected(program); selectors.mappingCurriculumInput.setSelected(curriculum);
+    selectors.mappingVersionInput.setSelected({ ...version, id: 22 }); await settle();
+    assert.match(el('mappingMap').innerHTML, /No subjects placed in this version yet./);
+    assert.ok(!/is-error/.test(el('mappingMap').innerHTML), 'an empty version is not an error');
+    tabClick('mappingTabOutcomes'); await settle();
+    assert.match(el('outcomeMatrix').innerHTML, /No subjects placed in this version yet./);
     console.log('PASS: complete pagination, editing (rationale dialog with prefill, remove confirmation, server refusal shown, read-only version), Builder-style map (terms, order, escaping, filters, Builder link), stale-response guard, Subject Trace removed (four tabs, ?tab=trace falls back), outcome dialog without Record Mapping, Mapping Review, empty state');
 })().catch(error => { console.error(error); process.exitCode = 1; });
