@@ -234,7 +234,7 @@ Each ends with tests and your review; commits only when you approve.
 - **Plan tab:** all years and semesters at once, unit totals, conflict flags with the validator's message, read-only note. Editing placements still happens in Subject Mapping; slice 3 adds add, move and remove here.
 - **Details and references tab:** facts, attached sources, Attach source dialog.
 - **Review history tab:** events with actor, status and reason.
-- **Header actions (decision 1):** Submit for review (Staff, Super Admin); Approve and Return (Acad Office, Super Admin, never on their own submission); Classify as reference (users with `curriculum.reference.classify`); Create revision from this reference (`curriculum.version.clone`); otherwise one line saying what happens next. Rules are the server's.
+- **Header actions (decision 1):** Submit for review (Staff only); Approve and Return (Acad Office only, never on their own submission; Super Admin and Admin monitor only); Classify as reference (users with `curriculum.reference.classify`); Create revision from this reference (`curriculum.version.clone`); otherwise one line saying what happens next. Rules are the server's.
 - **Not in this slice:** versions drawer, new-curriculum dialog, rename (slice 4); sidebar, redirects, retiring the Curricula list (slice 5). The classic Curricula page still works and still serves its own links.
 - **Known limits:** a Faculty address pointing at a draft opens the saved context instead (D4). The three `*-http.php` revision, reference and comparison suites need the isolated Task 2 Docker database and were not run here.
 

@@ -58,11 +58,23 @@ function answer(op, body) {
 }
 // A streamed answer: server-sent events in pieces; "stop me" waits after its first piece until the request is aborted.
 function sse(question, signal) {
+  const delta = text => 'data: ' + JSON.stringify({type: 'delta', text}) + '\n\n';
+  if (question === 'json me') return stream([delta('Hel'), delta('lo\n```json\n{"ki'), delta('nd":"answer","based_on":[{"ty')], 3, signal);
+  if (question === 'leak me') return stream([delta('Hello'), delta(' {"kind":"answer"'), 'data: ' + JSON.stringify({type: 'final', card: chat('answer', 'Hello {"kind":"answer","based_on":[],"open_links":[]}', [], [], {})}) + '\n\n'], -1, signal);
   const events = question === 'meta me' ? ['data: {"type":"delta","text":"Hel"}\n\n', 'data: {"type":"delta","text":"lo\\n<<<MET"}\n\n'] : ['data: {"type":"delta","text":"Hel"}\n\n', 'data: {"type":"delta","text":"lo **wor"}\n\ndata: {"type":"delta",', '"text":"ld**"}\n\n',
     'data: ' + JSON.stringify({type: 'final', card: chat('explanation', 'Hello **world**', [], [], {})}) + '\n\n'];
   let i = 0;
   const read = () => {
     if ((question === 'stop me' && i === 1) || (question === 'meta me' && i === 2)) return new Promise((_, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), {name: 'AbortError'}))));
+    return Promise.resolve(i < events.length ? {done: false, value: new TextEncoder().encode(events[i++])} : {done: true});
+  };
+  return {ok: true, status: 200, headers: {get: () => 'text/event-stream; charset=utf-8'}, body: {getReader: () => ({read})}};
+}
+// Events in order; with holdAt >= 0 the stream then waits until it is aborted (Stop).
+function stream(events, holdAt, signal) {
+  let i = 0;
+  const read = () => {
+    if (i === holdAt) return new Promise((_, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), {name: 'AbortError'}))));
     return Promise.resolve(i < events.length ? {done: false, value: new TextEncoder().encode(events[i++])} : {done: true});
   };
   return {ok: true, status: 200, headers: {get: () => 'text/event-stream; charset=utf-8'}, body: {getReader: () => ({read})}};
@@ -75,7 +87,7 @@ const sandbox = {window, document, TextDecoder, localStorage: {getItem: k => loc
   navigator: {clipboard: {writeText: async text => { copied = text; }}}, location: {replace() { throw Error('Unexpected redirect'); }},
   fetch: async (url, options) => { requests.push({url, options}); const json = {get: () => 'application/json'};
     if (failWith) return {ok: false, status: 503, headers: json, json: async () => ({success: false, message: failWith})};
-    if (/^(stream|stop|meta) me$/.test(options.body.get('question') || '')) return sse(options.body.get('question'), options.signal);
+    if (/^(stream|stop|meta|json|leak) me$/.test(options.body.get('question') || '')) return sse(options.body.get('question'), options.signal);
     return {ok: true, status: 200, headers: json, json: async () => ({success: true, ...answer(options.body.get('operation'), options.body)})}; }};
 const source = fs.readFileSync(path.join(__dirname, '../js/cimf-panel.js'), 'utf8');
 vm.runInNewContext(source, sandbox);
@@ -160,6 +172,14 @@ const saved = () => JSON.parse(store.get('csms_cimf_thread:abc') || '{"messages"
   assert.doesNotMatch(lastNode().innerHTML, /&lt;&lt;|<<<|MET/);
   get('csmsCimfAsk').listeners.submit({preventDefault() {}}); await tick();
   assert.match(lastNode().innerHTML, /<p>Hello<\/p>/); assert.doesNotMatch(lastNode().innerHTML, /&lt;&lt;|<<<|MET/); assert.match(lastNode().innerHTML, /cimf-notice">Stopped\.</);
+  // The model left the marker out: a fenced JSON object, cut off mid-stream, never shows, while streaming or after Stop.
+  get('csmsCimfQuestion').value = 'json me'; get('csmsCimfAsk').listeners.submit({preventDefault() {}}); await tick();
+  assert.match(lastNode().innerHTML, /<p>Hello<\/p>/); assert.doesNotMatch(lastNode().innerHTML, /&quot;|based_on|```|\{/);
+  get('csmsCimfAsk').listeners.submit({preventDefault() {}}); await tick();
+  assert.match(lastNode().innerHTML, /<p>Hello<\/p>/); assert.doesNotMatch(lastNode().innerHTML, /&quot;|based_on|```|\{/);
+  // Even a final card that still carries the JSON (marker missing) shows only the answer.
+  get('csmsCimfQuestion').value = 'leak me'; get('csmsCimfAsk').listeners.submit({preventDefault() {}}); await tick();
+  assert.match(lastNode().innerHTML, /<p>Hello<\/p>/); assert.doesNotMatch(lastNode().innerHTML, /&quot;kind|based_on|open_links|\{/);
   // A long rule-based card: three findings in full, the rest as a compact list (codes) with "Show details".
   delegate('csmsCimfActions', '[data-cimf-action]', {cimfAction: 'term_load'}); await tick();
   const [head, tail] = lastNode().innerHTML.split('data-cimf-details');

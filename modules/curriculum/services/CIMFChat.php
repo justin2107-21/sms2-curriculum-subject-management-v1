@@ -69,8 +69,10 @@ Rules:
 7. Be concise (aim for 40 to 150 words), friendly and direct. Markdown: **bold** and "- " lists only; no headings, tables, code or URLs. Use the user's first name only when it feels natural. Never mention DATA, its field names, refs or module keys; the panel shows sources and links itself, so do not list them in the answer.
 8. DATA.user.can lists what this user's role may do; DATA.user.cannot lists what it may not do and which roles do it. Suggest only steps, buttons and pages this user can use (DATA.modules lists only the pages they can open). When asked for something their role cannot do, do not give the steps: say their role cannot do it and which role does (for example "Staff prepares and submits this; Acad Office approves it").
 9. For requests clearly unrelated to CSMS, curricula or school work, reply with one friendly sentence that steers back to CSMS, with kind "redirect".
+10. DATA.workflow states who submits, approves and returns curricula. It is always correct and overrides anything else, including general assumptions about administrators.
+11. DATA.user.roles is the signed-in user's role. Never address the user as another role ("As Staff, ...") unless it is in DATA.user.roles.
 
-Output format: first the answer in markdown. Then a new line with exactly <<<META>>> followed by one JSON object on one line, and nothing after it:
+Output format: first the answer in markdown. Then a new line with exactly <<<META>>> followed by one JSON object on one line, and nothing after it. Never write the JSON without the <<<META>>> line:
 {"kind": "answer|suggestion|explanation|how_to|redirect", "based_on": [{"type": "<type>", "code": "<code>"}], "open_links": [{"label": "<short>", "module": "<module key>"}]}
 - based_on: only DATA.refs items you actually used, type and code exactly as listed there ("subject:CC101" is type subject, code CC101); [] when none.
 - open_links: at most 2, only module keys of DATA.modules; [] when none.
@@ -143,6 +145,9 @@ TXT;
         $holders = [];
         foreach ($this->rows("SELECT p.name, r.display_name FROM permissions p JOIN role_permissions rp ON rp.permission_id=p.id JOIN roles r ON r.id=rp.role_id AND r.is_active=1
             WHERE r.name NOT IN ('super_admin', 'admin') ORDER BY r.id") as $row) $holders[$row['name']][] = $row['display_name'];
+        // Submitting and deciding belong to one workflow role each, whoever else holds the permission.
+        $holders['curriculum.review.submit'] = [self::roleName(CurriculumReviewService::SUBMIT_ROLE)];
+        $holders['curriculum.review.decide'] = [self::roleName(CurriculumReviewService::DECIDE_ROLE)];
         $can = []; $cannot = [];
         foreach (self::ACTIONS as $key => [$permission, $meaning]) {
             // Submitting and deciding also need the workflow role (CurriculumReviewService), not just the permission.
@@ -151,6 +156,20 @@ TXT;
             else $cannot[$key] = $meaning . ' (done by ' . (implode(', ', $holders[$permission] ?? []) ?: 'an administrator') . ')';
         }
         return ['can' => $can, 'cannot' => $cannot];
+    }
+
+    private static function roleName(string $slug): string
+    {
+        return ['staff' => 'Staff', 'acad_office' => 'Acad - Office', 'acad_faculty' => 'Acad - Faculty', 'admin' => 'Admin', 'super_admin' => 'Super Admin'][$slug] ?? $slug;
+    }
+
+    /** Who submits and who decides: the same workflow-role rule CurriculumReviewService enforces, never "Super Admin has every permission". */
+    public static function workflowFact(): string
+    {
+        $submit = self::roleName(CurriculumReviewService::SUBMIT_ROLE);
+        $decide = self::roleName(CurriculumReviewService::DECIDE_ROLE);
+        return "Only $submit submits a curriculum version for review. Only $decide approves it or returns it for changes, and never their own submission. "
+            . 'Super Admin and Admin do not submit, approve or return curricula; they monitor only.';
     }
 
     /** @return array{0:array,1:array<string,array>,2:array} the pack sent to the model, the referable items, and the looked-up entities */
@@ -165,6 +184,7 @@ TXT;
         $pack = [
             'user' => ['first_name' => (string)($user['first_name'] ?? ''), 'roles' => array_column(get_user_role_assignments($this->userId), 'display_name'),
                 'can_read' => CurriculumReadScope::restricted($this->userId) ? 'approved or active BCP curriculum versions only (not drafts or versions under review)' : 'all curriculum versions'] + $this->abilities(),
+            'workflow' => self::workflowFact(),
             'page' => ['name' => $profile['title'], 'purpose' => $guide->purpose($profile['title'])],
         ];
         if ($version) {
@@ -199,7 +219,8 @@ TXT;
         if ($entities['guide']) {
             $entities['guide'] = array_slice($entities['guide'], 0, 6);
             $pack['guide'] = array_map(static fn($m) => ['section' => $m['section'], 'text' => mb_strimwidth($m['text'], 0, 450, '...')], $entities['guide']);
-            foreach ($entities['guide'] as $m) $ref('guide', $m['section'], 'System guide: ' . $m['section'], $m['href']);
+            // A guide chip names the guide section and links nowhere: the guide is not the page.
+            foreach ($entities['guide'] as $m) $ref('guide', $m['section'], 'System guide: ' . $m['section'], '');
         }
         if (isset(self::MODULES[$pageModule])) $ref('page', $pageModule, $profile['title'], self::moduleHref($pageModule, $version));
         $pack['refs'] = array_map(static fn($r) => $r['type'] . ':' . $r['code'], array_values($refs));
@@ -368,7 +389,16 @@ TXT;
             $label = is_string($link['label'] ?? null) && mb_strlen(trim($link['label'])) <= 40 && trim($link['label']) !== '' ? self::clean($link['label'], 40) : self::MODULES[$module][0];
             $links[] = ['label' => $label, 'href' => $href];
         }
-        $card = self::chatCard($parsed['answer'], $parsed['kind'], array_slice($based, 0, 6), $links);
+        // A question about how CSMS works (workflow, roles, modules) that the system guide answers is labelled as the guide's:
+        // its Based on chips are the guide sections, not the page. Page chips stay for answers about this page's records.
+        $records = array_filter($based, static fn($b) => in_array($b['type'], ['subject', 'outcome', 'program', 'version'], true));
+        $guideRefs = array_values(array_filter($refs, static fn($r) => $r['type'] === 'guide'));
+        $usedGuide = array_values(array_filter($based, static fn($b) => $b['type'] === 'guide'));
+        $previous = array_values(array_filter($history, static fn($t) => $t['role'] === 'user'));
+        $aboutCsms = CIMFScope::classify($question, [])['kind'] === 'guide' || ($previous && CIMFScope::classify(end($previous)['text'], [])['kind'] === 'guide' && !array_filter($entities, static fn($e, $k) => $k !== 'guide' && $e, ARRAY_FILTER_USE_BOTH));
+        $fromGuide = !$records && $guideRefs && ($usedGuide || $aboutCsms);
+        if ($fromGuide) $based = $usedGuide ?: [$guideRefs[0]];
+        $card = self::chatCard($parsed['answer'], $parsed['kind'], array_slice($based, 0, 6), $links) + ['source' => $fromGuide ? 'guide' : 'records'];
         if ($parsed['json']) $this->cache->put($key, $card);
         return $card;
     }
@@ -376,6 +406,7 @@ TXT;
     private static function chatCard(string $answer, string $kind, array $based, array $links, string $notice = '', bool $ruleOnly = false): array
     {
         // Module keys and field names are internal: a parenthesis naming one is dropped, a bare module key reads as the page name.
+        $answer = self::withoutMeta($answer);
         $answer = (string)preg_replace('/\s*\([^()\n]*\b[a-z]+(?:_[a-z]+)+\b[^()\n]*\)/', '', $answer);
         foreach (self::MODULES as $module => [$label]) $answer = (string)preg_replace('/(?<![\w\/])' . $module . '(?![\w.])/', $label, $answer);
         return ['type' => 'chat', 'kind' => in_array($kind, self::KINDS, true) ? $kind : 'answer', 'answer' => self::clean($answer), 'based_on' => $based, 'links' => $links,
@@ -392,12 +423,47 @@ TXT;
     }
 
     /** The model's answer and its META JSON (or one JSON object with "answer"); when neither parses, the plain answer. */
+    /** A META object without the marker: optional code fence, then "{" and one of its keys. */
+    private const META_JSON = '/(?:```[a-z]*\s*)?\{\s*"(?:kind|based_on|open_links)"\s*:/i';
+    /** What the start of a META block looks like with whitespace removed; a reply that ends in a prefix of one is held back. */
+    private const META_STARTS = ['<<<META>>>', '```json{"kind":', '```json{"based_on":', '```json{"open_links":', '```{"kind":', '```{"based_on":', '```{"open_links":', '{"kind":', '{"based_on":', '{"open_links":'];
+
+    /**
+     * Where the META block starts in a markdown reply: the marker, or (when the model left the marker out) a trailing JSON object
+     * with "kind", "based_on" or "open_links", fenced or not, complete or cut off. With $streaming, text that may still become the
+     * start of one (for example a final "{" or "```") also counts, so nothing of it is ever shown. Null when there is none.
+     */
+    public static function metaStart(string $text, bool $streaming = false): ?int
+    {
+        $cuts = [];
+        if (($p = strpos($text, self::MARKER)) !== false) $cuts[] = $p;
+        if (preg_match(self::META_JSON, $text, $m, PREG_OFFSET_CAPTURE)) $cuts[] = $m[0][1];
+        if ($streaming) {
+            $from = max(0, strlen($text) - 40);
+            for ($i = $from; $i < strlen($text); $i++) {
+                if (!in_array($text[$i], ['<', '`', '{'], true)) continue;
+                $tail = (string)preg_replace('/\s+/', '', substr($text, $i));
+                foreach (self::META_STARTS as $start) if ($tail !== '' && str_starts_with(strtolower($start), strtolower($tail))) { $cuts[] = $i; break 2; }
+            }
+        }
+        return $cuts ? min($cuts) : null;
+    }
+
+    /** The answer with any META block (marker or bare JSON, fenced, cut off) removed. */
+    public static function withoutMeta(string $text): string
+    {
+        $cut = self::metaStart($text, true);
+        return rtrim($cut === null ? $text : substr($text, 0, $cut));
+    }
+
     public static function parse(string $raw): array
     {
         $text = trim($raw);
-        $cut = strpos($text, self::MARKER);
-        if ($cut !== false) {
-            $tail = trim(substr($text, $cut + strlen(self::MARKER)));
+        $cut = $text !== '' && $text[0] !== '{' && !str_starts_with($text, '```') ? self::metaStart($text, true) : null;
+        if ($cut !== null) {
+            $tail = trim(substr($text, $cut));
+            if (str_starts_with($tail, self::MARKER)) $tail = trim(substr($tail, strlen(self::MARKER)));
+            $tail = trim((string)preg_replace('/^```[a-z]*\s*|\s*```\s*$/i', '', $tail));
             $meta = json_decode($tail, true);
             if (!is_array($meta) && preg_match('/\{.*\}/s', $tail, $m)) $meta = json_decode($m[0], true);
             $meta = is_array($meta) ? $meta : [];
@@ -421,15 +487,9 @@ TXT;
         $raw = ltrim($raw);
         if ($raw === '') return '';
         if ($raw[0] !== '{' && !str_starts_with($raw, '```')) {
-            $cut = strpos($raw, self::MARKER);
-            if ($cut !== false) $out = rtrim(substr($raw, 0, $cut));
-            else {
-                $out = $raw;
-                // A META line that has only partly arrived is held back.
-                for ($n = min(strlen(self::MARKER) - 1, strlen($raw)); $n > 0; $n--) if (str_ends_with($raw, substr(self::MARKER, 0, $n))) { $out = substr($raw, 0, -$n); break; }
-            }
-            // Trailing spaces and line breaks wait for the next word, so nothing before the META line is sent.
-            $out = rtrim($out);
+            // The META block (marker or bare JSON) never streams; a start of one that has only partly arrived is held back.
+            // Trailing spaces and line breaks wait for the next word, so nothing before the META block is sent.
+            $out = self::withoutMeta($raw);
             return mb_check_encoding($out, 'UTF-8') ? $out : mb_strcut($out, 0, strlen($out) - 1, 'UTF-8');
         }
         if (!preg_match('/"answer"\s*:\s*"/', $raw, $m, PREG_OFFSET_CAPTURE)) return '';

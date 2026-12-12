@@ -54,8 +54,8 @@ Base ito sa `database/ProvisionalRoles.php` at migration 027. Hindi ko tiningnan
 
 | Role | Pwede | Hindi pwede |
 |---|---|---|
-| Super Admin | Lahat: Users, Permissions, Audit Logs, lahat ng modules | Wala (pero ang review at official export ay may sariling rules) |
-| Admin | Users (Staff at Acad accounts), Audit Logs, programs, curricula, subjects, assignment, official export, Archives | Permissions, mag-approve ng curriculum, mag-manage ng prerequisites at electives |
+| Super Admin | Users, Permissions, Audit Logs; nakikita at nababantayan (monitor) ang lahat ng modules | Mag-submit, mag-approve o mag-return ng curriculum (Staff ang nag-su-submit; Acad - Office lang ang nag-a-approve o nagre-return) |
+| Admin | Users (Staff at Acad accounts), Audit Logs, programs, curricula, subjects, assignment, official export, Archives | Permissions, mag-submit, mag-approve o mag-return ng curriculum (monitor lang), mag-manage ng prerequisites at electives |
 | Staff | Gumawa ng curriculum at version sa Curriculum Builder, mag-edit ng draft o returned na version, mag-submit for review, gumawa at mag-assign o mag-unassign ng subject, prerequisites, electives, outcome mapping, grade weighting, mag-run ng compliance, draft export | Users, Permissions, Audit Logs, mag-approve, official export |
 | Acad - Office | Mag-approve o mag-return ng curriculum, equivalency decisions, mag-verify ng sources, mag-run ng compliance, official export | Mag-edit ng curriculum, mag-create ng subject, Users, Audit Logs |
 | Acad - Faculty | Tumingin lang: programs, approved curriculum, subjects at assignments, prerequisites, electives | Lahat ng pag-edit; walang access sa compliance, export, grade weighting, equivalency |
@@ -198,7 +198,7 @@ Bawat page ay may parehong template. Ang "Hindi ko ma-verify sa code" ay ginagam
   - **Edit version details:** pangalan, effective academic year at description. Pwede lang kapag Draft o Returned ang version.
   - **Edit curriculum details:** code at name. Pwede lang habang walang version na under review, approved (kahit archived na) o active. Kapag mayroon, naka-freeze na ang curriculum: gumawa ng bagong curriculum para magbago. Ang CHED reference sample ay hindi kailanman pwedeng i-edit.
   - Kapag naka-block, nakikita pa rin ang menu item pero disabled, at nasa tooltip ang dahilan. Ang bawat pagbabago ay may audit log at may linya sa Review history ng bawat version; ang binago pagkatapos ng huling Return ay may chip na "Changed since return".
-  - Direct approval: **Submit for review** (Staff, sa Draft o Returned na may kahit isang subject), tapos **Approve** o **Return for changes** (Acad - Office, may reason). Walang nakakapag-approve ng sarili niyang submission. Walang classify o revision na kailangan.
+  - Direct approval: **Submit for review** (Staff, sa Draft o Returned na may kahit isang subject), tapos **Approve** o **Return for changes** (Acad - Office, may reason). Walang nakakapag-approve ng sarili niyang submission. Ang Super Admin at Admin ay nagmo-monitor lang: hindi sila nag-su-submit, nag-a-approve o nagre-return. Walang classify o revision na kailangan.
   - Kapag Approved: naka-lock na; walang button at walang note sa version card, ang green na **Approved** chip lang sa context bar. Para magbago, gumawa ng bagong curriculum (hal. BSIT 2027).
   - Sa tab na Details and references: **Attach supporting document (optional)**; hindi ito kailangan para mag-submit o ma-approve.
   - **Export** (link papunta sa Export Tool).
@@ -629,7 +629,7 @@ Tip: gawin muna ang buong demo bago ang presentation, at siguraduhing may naka-s
 2. **Paano ang security?**
    - May sign-in na may password hash, session na nagtatapos sa 5 minutes na walang galaw, CSRF token sa mga form, at permissions na tine-check ng server sa bawat request. May audit log ang mahahalagang galaw.
 3. **Sino ang nag-a-approve ng curriculum?**
-   - Direct approval: ang Staff ang nag-su-submit (Submit for review), at ang Acad - Office (at Super Admin) ang nag-a-approve o nagre-return (Return for changes, may reason). Walang nakakapag-approve ng sarili niyang submission.
+   - Direct approval: ang Staff ang nag-su-submit (Submit for review), at ang Acad - Office lang ang nag-a-approve o nagre-return (Return for changes, may reason). Walang nakakapag-approve ng sarili niyang submission. Ang Super Admin at Admin ay nagmo-monitor lang; hindi sila nag-su-submit o nag-a-approve. (In English: only Staff submits; only the Academic Office approves or returns, never their own submission; Super Admin and Admin monitor only.)
 4. **Compliant o official ba ang resulta ng Compliance Validator?**
    - Hindi. Ang resulta ay Met, Not met, o Cannot determine para sa bawat rule lang. Walang label na "compliant", "approved" o "official" ang system.
 5. **Saan galing ang data ng BSIT 2026?**

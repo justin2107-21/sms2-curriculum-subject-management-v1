@@ -153,6 +153,45 @@ try {
     $check(!preg_grep('#pages/subjects\.php#', array_column((new CIMFGuide())->search('Where is the Subjects page?')['matches'], 'href')), 'guide links never point at the old Subjects page');
     $passages = implode("\n", array_column((new CIMFGuide())->passages(), 'text'));
     $check(!str_contains($passages, 'Find a subject by code or title') && !str_contains($passages, 'Subjects not placed in any curriculum'), 'the old Subjects page is gone from the guide');
+
+    // META never shows: marker present, marker missing, fenced JSON, truncated JSON; streamed or not.
+    $meta = '{"kind":"how_to","based_on":[],"open_links":[{"label":"Builder","module":"curriculum_builder"}]}';
+    $cases = ['marker present' => "Open the Builder.\n<<<META>>>\n$meta", 'marker missing' => "Open the Builder.\n$meta", 'same line' => "Open the Builder. $meta",
+        'fenced JSON' => "Open the Builder.\n```json\n$meta\n```", 'fenced, no marker, no language' => "Open the Builder.\n```\n$meta\n```", 'truncated JSON' => "Open the Builder.\n{\"kind\":\"how_to\",\"based_on\":[{\"ty",
+        'truncated key' => "Open the Builder.\n{\"ki", 'truncated fence' => "Open the Builder.\n```js"];
+    foreach ($cases as $label => $raw) {
+        $parsed = CIMFChat::parse($raw);
+        $streamed = '';
+        for ($i = 1; $i <= strlen($raw); $i++) { $now = CIMFChat::partial(substr($raw, 0, $i)); if (mb_strlen($now) > mb_strlen($streamed)) { $check(str_starts_with($now, $streamed), "$label: streamed text only grows"); $streamed = $now; } }
+        $check($parsed['answer'] === 'Open the Builder.' && $streamed === 'Open the Builder.', "META $label: answer only, streamed and final");
+        if (!str_starts_with($label, 'truncated')) $check($parsed['kind'] === 'how_to' && $parsed['json'] === true && ($parsed['open_links'][0]['module'] ?? '') === 'curriculum_builder', "META $label: parsed as meta");
+    }
+    $check(CIMFChat::parse('Use {braces} and `code` freely.')['answer'] === 'Use {braces} and `code` freely.', 'ordinary braces and backticks in an answer stay');
+    $deltas = '';
+    $r = $chat($staff, $reply("Open the Builder.\n$meta"), 'How do I open the Builder?', [], null, [], static function (array $e) use (&$deltas) { if ($e['type'] === 'delta') $deltas .= $e['text']; return true; });
+    $check($deltas === 'Open the Builder.' && $r['answer'] === 'Open the Builder.' && $r['kind'] === 'how_to' && !str_contains(json_encode($r), 'based_on":[]'), 'marker missing, streamed through the chat: JSON never sent, meta still used');
+
+    // Who approves: the pack carries the workflow-role rule for every role, the signed-in role, and the guide never says
+    // Super Admin or Admin approves. "Who approves a curriculum?" is a guide answer, labelled as such.
+    $superAdmin = (int)$one("SELECT id FROM users WHERE username='uitest.superadmin'");
+    $affirms = '/\((?:at|and|including)(?: the)? (?:Super )?Admin\)|including the (?:Super )?Admin|(?:Office|Office,) (?:at|and) (?:Super )?Admin|Acad Office, Super Admin|Staff, Super Admin/i';
+    foreach (['Super Admin' => $superAdmin, 'Staff' => $staff, 'Acad - Office' => $office] as $roleName => $userId) {
+        $prompts = [];
+        $r = $chat($userId, $reply("Only Acad - Office approves.\n<<<META>>>\n{\"kind\":\"answer\",\"based_on\":[],\"open_links\":[]}"), 'Who approves a curriculum?');
+        $data = json_decode(explode("\nDATA>>>", explode("<<<DATA\n", end($prompts)['input'])[1])[0], true);
+        $check(($data['workflow'] ?? '') === CIMFChat::workflowFact() && str_contains($data['workflow'], 'Only Acad - Office approves') && str_contains($data['workflow'], 'Super Admin and Admin do not submit, approve or return'), "$roleName: the workflow rule is in the pack");
+        $check(($data['user']['roles'] ?? []) === [$roleName === 'Acad - Office' ? (string)$one("SELECT display_name FROM roles WHERE name='acad_office'") : $roleName], "$roleName: the pack names the signed-in role only");
+        $check(isset($data['user']['can']['can_decide']) === ($roleName === 'Acad - Office') && isset($data['user']['can']['can_submit']) === ($roleName === 'Staff'), "$roleName: submit/approve from the workflow-role check, not from all permissions");
+        if ($roleName !== 'Acad - Office') $check(str_contains($data['user']['cannot']['can_decide'] ?? '', 'done by Acad - Office)'), "$roleName: approving is done by Acad - Office only");
+        $packText = json_encode($data['guide'] ?? [], JSON_UNESCAPED_UNICODE) . ' ' . $data['workflow'];
+        $check(!preg_match($affirms, $packText) && str_contains($packText, 'Acad - Office lang ang nag-a-approve'), "$roleName: no guide passage says Super Admin or Admin approves");
+        $check(($r['source'] ?? '') === 'guide' && $r['based_on'] && array_unique(array_column($r['based_on'], 'type')) === ['guide'] && array_unique(array_column($r['based_on'], 'href')) === [''], "$roleName: labelled from the system guide, guide section chips without a page link");
+        $off = $chat($userId, $never, 'Who approves a curriculum?', [], null, ['enabled' => false]);
+        $check(!preg_match($affirms, $off['answer'] ?? '') && !preg_match('/including the Super Admin|\(at Super Admin\)/i', $off['answer'] ?? ''), "$roleName: rule-based answer never says Super Admin or Admin approves");
+    }
+    $check(!preg_match($affirms, (string)file_get_contents(__DIR__ . '/../docs/CSMS-SMS2_Page_Guide_Taglish.md')), 'the Page Guide never gives Super Admin or Admin the approve step');
+    $r = $chat($staff, $reply($body), "Do you recommend I map $code with IT01?");
+    $check(($r['source'] ?? '') === 'records' && in_array('subject', array_column($r['based_on'], 'type'), true), 'a records answer keeps its record chips');
 } finally {
     foreach ($caches ?? [] as $dir) { array_map('unlink', glob($dir . '/*') ?: []); @rmdir($dir); }
     if ($curriculum) {

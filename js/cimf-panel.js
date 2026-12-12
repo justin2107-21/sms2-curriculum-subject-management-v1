@@ -97,13 +97,24 @@
     if (!card) throw new Error('CIMF could not complete this request. Existing CSMS functions remain available.');
     return card;
   }
-  // Defence in depth: the META line, or the start of it, never shows, whatever the server sent.
+  // Defence in depth: the META block never shows, whatever the server sent: the marker, or a JSON object with kind/based_on/
+  // open_links when the model left the marker out (fenced or not, complete or cut off), or the start of one still arriving.
   const META = '<<<META>>>';
+  const META_JSON = /(?:```[a-z]*\s*)?\{\s*"(?:kind|based_on|open_links)"\s*:/i;
+  const META_STARTS = [META, '```json{"kind":', '```json{"based_on":', '```json{"open_links":', '```{"kind":', '```{"based_on":', '```{"open_links":', '{"kind":', '{"based_on":', '{"open_links":'];
   function visible(text) {
-    const cut = text.indexOf(META);
-    if (cut >= 0) return text.slice(0, cut).trimEnd();
-    for (let n = Math.min(META.length - 1, text.length); n > 0; n--) if (text.endsWith(META.slice(0, n))) return text.slice(0, -n).trimEnd();
-    return text;
+    text = String(text || '');
+    const cuts = [];
+    const marker = text.indexOf(META);
+    if (marker >= 0) cuts.push(marker);
+    const json = text.search(META_JSON);
+    if (json >= 0) cuts.push(json);
+    for (let i = Math.max(0, text.length - 40); i < text.length; i++) {
+      if (!'<`{'.includes(text[i])) continue;
+      const tail = text.slice(i).replace(/\s+/g, '').toLowerCase();
+      if (tail && META_STARTS.some(s => s.toLowerCase().startsWith(tail))) { cuts.push(i); break; }
+    }
+    return cuts.length ? text.slice(0, Math.min(...cuts)).trimEnd() : text;
   }
   const href = link => /^(?:https?:|\/|\.\.?\/)/.test(link) ? link : root + link;
   const chip = (label, kind) => '<span class="csms-chip csms-chip--' + esc(kind) + '">' + esc(label) + '</span>';
@@ -116,7 +127,7 @@
     return {names, unset: chips.some(c => c.kind === 'type-unset'), status: status ? status.label : ''};
   }
   function caption(card) {
-    const guideOnly = card.type === 'chat' ? (card.based_on || []).length > 0 && card.based_on.every(b => b.type === 'guide')
+    const guideOnly = card.type === 'chat' ? card.source === 'guide' || ((card.based_on || []).length > 0 && card.based_on.every(b => b.type === 'guide'))
       : card.title === 'From the system guide' || ((card.findings || []).length > 0 && card.findings.every(f => f.source === 'guide'));
     if (guideOnly) return 'From the system guide';
     const s = scope();
@@ -178,9 +189,9 @@
   function chatHtml(message, live) {
     const card = message.card;
     const kind = card.rule_only ? chip('Rule-based', 'type') : chip(KIND[card.kind] || KIND.answer, 'reference');
-    const based = (card.based_on || []).length ? '<div class="cimf-based"><span>Based on</span>' + card.based_on.map(b => '<a class="csms-chip csms-chip--type cimf-ref" href="' + esc(href(b.href)) + '">' + esc(b.label) + '</a>').join('') + '</div>' : '';
+    const based = (card.based_on || []).length ? '<div class="cimf-based"><span>Based on</span>' + card.based_on.map(b => b.href ? '<a class="csms-chip csms-chip--type cimf-ref" href="' + esc(href(b.href)) + '">' + esc(b.label) + '</a>' : '<span class="csms-chip csms-chip--type cimf-ref">' + esc(b.label) + '</span>').join('') + '</div>' : '';
     const links = (card.links || []).map(l => '<a class="cimf-open" href="' + esc(href(l.href)) + '">Open ' + esc(l.label) + ' <span aria-hidden="true">→</span></a>').join('');
-    return bot('<div class="cimf-answer cimf-answer--chat"><div class="cimf-answer-kind">' + kind + '</div><div class="cimf-md">' + markdown(card.answer) + (message.partial ? '<span class="cimf-caret" aria-hidden="true"></span>' : '') + '</div>'
+    return bot('<div class="cimf-answer cimf-answer--chat"><div class="cimf-answer-kind">' + kind + '</div><div class="cimf-md">' + markdown(visible(card.answer)) + (message.partial ? '<span class="cimf-caret" aria-hidden="true"></span>' : '') + '</div>'
       + (card.notice ? '<p class="cimf-notice' + (card.rule_only ? ' cimf-notice--rule' : '') + '">' + esc(card.notice) + '</p>' : '')
       + based + (links ? '<div class="cimf-links">' + links + '</div>' : '')
       + (message.partial ? '' : actionsHtml(message, live) + (card.kind === 'redirect' ? '' : '<p class="cimf-caption">' + esc(message.caption) + '</p>')) + '</div>');
