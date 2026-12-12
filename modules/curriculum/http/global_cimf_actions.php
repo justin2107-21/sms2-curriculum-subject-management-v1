@@ -17,11 +17,12 @@ require_valid_csrf_token();
 try {
     $string = static fn(string $key) => is_string($_POST[$key] ?? null) ? trim($_POST[$key]) : '';
     $operation = $string('operation');
-    if (!in_array($operation, ['analyze', 'context', 'panel', 'card', 'typed'], true)) throw new InvalidArgumentException('Unknown CIMF operation.');
+    if (!in_array($operation, ['analyze', 'context', 'panel', 'card', 'typed', 'feedback'], true)) throw new InvalidArgumentException('Unknown CIMF operation.');
     $typed = $operation === 'typed' || ($operation === 'analyze' && $string('action') === 'ask');
     $question = $string('question');
-    // Panel, card and typed requests are checked against the page's own card list; a typed request never reaches an AI service.
-    $profile = $typed || in_array($operation, ['panel', 'card'], true)
+    // Panel, card, typed and feedback requests are checked against the page they come from.
+    $pageOperation = $typed || in_array($operation, ['panel', 'card', 'feedback'], true);
+    $profile = $pageOperation
         ? CIMFProfileRegistry::validatePage($string('route'), $string('profile'), $string('page_token'))
         : CIMFProfileRegistry::validate($string('route'), $string('profile'), $string('action'), $string('page_token'));
     require_permission($profile['route_permission'], true);
@@ -30,12 +31,57 @@ try {
     if (!is_array($raw)) throw new InvalidArgumentException('Invalid CIMF context.');
     $input = CIMFProfileRegistry::contextInput($profile, $raw);
     CurriculumReadScope::enforceInput($conn, $input);
-    if ($typed || in_array($operation, ['panel', 'card'], true)) {
+    if ($operation === 'feedback') {
+        // One audit entry per rated answer: the rating, page, version and a hash of the action or question; never the answer, and at most
+        // the first 200 characters of the question with e-mail addresses and long numbers masked.
+        $rating = $string('rating'); $ref = $string('ref'); $about = $string('subject_type'); $subject = $string('subject');
+        if (!in_array($rating, ['up', 'down'], true) || !preg_match('/^[a-z0-9]{8,40}$/', $ref) || !in_array($about, ['action', 'question'], true) || $subject === '' || mb_strlen($subject) > CIMFScope::MAX_LENGTH)
+            throw new InvalidArgumentException('Invalid CIMF feedback.');
+        $_SESSION['_cimf_feedback'] ??= [];
+        if (!isset($_SESSION['_cimf_feedback'][$ref])) {
+            $_SESSION['_cimf_feedback'] = array_slice($_SESSION['_cimf_feedback'], -199, null, true) + [$ref => 1];
+            $version = (int)($input['curriculum_version_id'] ?? 0) ?: null;
+            $excerpt = $about === 'question' ? (string)preg_replace(['/[^\s@]+@[^\s@]+/', '/\d{5,}/'], ['[email]', '[number]'], mb_substr($subject, 0, 200)) : null;
+            audit_log('CIMF_FEEDBACK', 'cimf_feedback', $version, 'CIMF answer rated ' . ($rating === 'up' ? 'helpful' : 'not helpful') . ' on ' . $profile['title'], [
+                'event' => 'cimf_feedback', 'rating' => $rating, 'page' => $profile['route'], 'profile' => $profile['id'], 'version_id' => $version, 'answer_kind' => substr($string('kind'), 0, 30),
+                'action' => $about === 'action' ? substr($subject, 0, 60) : null, 'question_hash' => $about === 'question' ? hash('sha256', CIMFScope::normalize($subject)) : null, 'question_excerpt' => $excerpt]);
+        }
+        json_response(true, 'Thanks for the feedback.');
+    }
+    if ($pageOperation) {
         if ($typed && ($question === '' || mb_strlen($question) > CIMFScope::MAX_LENGTH)) throw new InvalidArgumentException('Enter a question about this page of up to 600 characters.');
         $assistant = new CIMFAssistantService($conn, curriculum_actor_id(), CIMFConfig::load());
         if ($operation === 'panel') json_response(true, 'Panel ready.', ['panel' => $assistant->panel($profile, $input)]);
-        $card = $typed ? $assistant->typed($profile, $input, $question) : $assistant->regenerate($string('regenerate') === '1')->run($profile, $string('action'), $input);
-        json_response(true, 'CIMF result ready.', ['card' => $card]);
+        $assistant->regenerate($string('regenerate') === '1');
+        if ($typed) {
+            $history = json_decode($string('history'), true);
+            $history = is_array($history) ? CIMFChat::history($history) : [];
+            if ($string('stream') === '1') {
+                // Server-sent events: answer text as it arrives, then the checked card. Proxies must not buffer it.
+                @ini_set('zlib.output_compression', '0');
+                while (ob_get_level() > 0) ob_end_clean();
+                header('Content-Type: text/event-stream; charset=utf-8');
+                header('Cache-Control: no-cache, no-transform');
+                header('X-Accel-Buffering: no');
+                $send = static function (array $event): bool {
+                    echo 'data: ', json_encode($event, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), "\n\n";
+                    flush();
+                    return !connection_aborted();
+                };
+                echo ': ', str_repeat(' ', 2048), "\n\n";
+                flush();
+                try {
+                    $card = $assistant->typed($profile, $input, $question, $history, $send);
+                } catch (Throwable $error) {
+                    error_log('[CIMF] category=INTERNAL_' . get_class($error) . ' task=chat');
+                    $card = ['state' => 'fixed', 'verdict' => CIMFChat::UNREACHABLE, 'findings' => [], 'tiles' => []];
+                }
+                $send(['type' => 'final', 'card' => $card]);
+                exit;
+            }
+            json_response(true, 'CIMF result ready.', ['card' => $assistant->typed($profile, $input, $question, $history)]);
+        }
+        json_response(true, 'CIMF result ready.', ['card' => $assistant->run($profile, $string('action'), $input)]);
     }
     $context = (new CIMFGlobalContextBuilder($conn))->build($profile, $string('action'), $input, $question);
     if ($operation === 'context') json_response(true, 'Stored context ready.', ['display' => $context['display']]);

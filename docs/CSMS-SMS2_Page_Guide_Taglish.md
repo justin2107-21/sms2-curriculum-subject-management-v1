@@ -553,16 +553,22 @@ Bawat page ay may parehong template. Ang "Hindi ko ma-verify sa code" ay ginagam
 
 ### CIMF Assistant
 
-- **Ano ito:** Ang floating assistant (button sa kanang ibaba) na nagbubukas ng panel sa kanan para tumulong tungkol sa kasalukuyang page. Read-only ito.
+- **Ano ito:** Ang floating assistant (bilog na button sa kanang ibaba, "Ask CIMF") na nagbubukas ng maliit na chat panel sa itaas ng button para tumulong tungkol sa kasalukuyang page. Read-only ito. Sa phone, buong screen ang panel.
 - **Sino ang pwedeng pumasok:** Lumalabas lang ito kung may permission ka sa page at sa profile ng CIMF para doon. Ang Acad - Faculty ay approved versions lang ang nababasa ng CIMF, at hindi nito binabasa ang CHED reference sample.
 - **Ano ang makikita mo:**
-  - Header na "CIMF Assistant" at mga chip: program, curriculum, version, status ng version, at role mo.
-  - 3 hanggang 4 na actions para sa page (halimbawa Check readiness, Explain results, Review brief).
-  - Result card: verdict, mga finding na may severity (Needs action, Review, OK), source (Rule-based, AI suggestion, From the system guide), at **Open** na link; may **Copy** at **Regenerate**.
-  - Text box na "Ask about this page or CSMS".
+  - Header na "CIMF Assistant" na may pangalan ng page ("<Page> · Answers from your records"), at mga button na **New chat**, **Expand/Collapse** at **Close**.
+  - Welcome message ("Hi <pangalan>! ...") na may mga action ng page bilang chips (halimbawa Check readiness, Explain results, Review brief).
+  - Chat thread: ang tanong mo ay nasa kanan; ang sagot ng CIMF ay card sa kaliwa: verdict, mga finding na may severity (Needs action, Review, OK), source (Rule-based, AI suggestion, System guide), **Open →** na link, mga bilang, **Copy** at **Regenerate**, at caption na "Analysed: <program> · <curriculum> · <version> (<status>)" o "From the system guide".
+  - Habang nagbabasa: "Reading stored records...". Kapag nagbago ang napiling version, may divider na "Now analysing <curriculum> · <version>".
+  - Text box na lumalaki hanggang 4 na linya (Enter = send, Shift+Enter = bagong linya) at 2 hanggang 3 suggested na tanong sa itaas nito.
 - **Ano ang pwede mong gawin:**
   - Pumili ng action, o magtanong tungkol sa records ng page o kung paano gumagana ang CSMS. Ang tanong tungkol sa CSMS ay sinasagot mula sa Page Guide na ito.
-  - Kapag iba ang tanong, o utos na magbago, magbura, mag-approve o mag-submit, ang sagot ay "I can only answer about this page."
+  - Ang typed na tanong ay sinasagot ng AI mula sa records na pwede mong mabasa (napiling version, mga subject at outcome na binanggit mo, at ang Page Guide), kasama ang huling 6 na mensahe ng usapan. May chip kung anong uri ang sagot (AI answer, AI suggestion, AI explanation, How to) at "Based on" na mga chip papunta sa record o page.
+  - Kapag utos na magbago (halimbawa "map CC101 to IT01 for me"), hindi ito gagawin ng CIMF; ipapaliwanag nito ang steps sa CSMS. Kapag walang kinalaman sa CSMS, isang magiliw na pangungusap ang sagot.
+  - Kapag hindi maabot ang AI, sinasagot pa rin mula sa records o Page Guide ("Rule-based only"); kung wala, "CIMF can't reach the AI right now. Try the actions above."
+  - May **Stop** habang dumarating ang sagot, at 👍/👎 sa bawat sagot (isang audit entry, walang buong tanong).
+  - Kapag kailangan ng version pero wala pang napili (pati pagkatapos ng Reset), ang sagot ay "Pick a curriculum version first."
+  - Ang usapan ay naka-save lang sa tab na ito; nabubura ito sa **New chat** at sa pag-sign out. Esc ang pagsara.
   - Hindi ito makakagawa, makakabago, makakabura, makaka-approve o makaka-assign.
 - **Saan galing ang data:** Ang mga bilang, check results at blockers ay galing sa server queries. Ang AI (Groq o OpenAI, kung naka-on) ay nagbibigay lang ng payo. Nilolog ang AI requests sa `cimf_ai_logs`. API: `modules/curriculum/http/global_cimf_actions.php`.
 - **Mga files:** `shared/cimf_panel.php`, `js/cimf-panel.js`, `css/cimf-panel.css`, `CIMFAssistantService.php`, `CIMFScope.php`, `CIMFGuide.php`, `CIMFConfig.php`.
@@ -572,7 +578,7 @@ Bawat page ay may parehong template. Ang "Hindi ko ma-verify sa code" ay ginagam
   - *Paano kung walang AI?* Lumalabas pa rin ang mga finding mula sa system, na may notice na "Rule-based only". Naka-off ang AI bilang default (`CIMF_AI_ENABLED=false`).
   - *Saan nanggagaling ang AI?* Sa external provider (Groq o OpenAI) gamit ang API key na nasa environment, hindi nasa code.
 - **Limitations / Hindi pa tapos:**
-  - Ang typed na tanong ay simpleng keyword matching; hindi ito free chat.
+  - Ang sagot ng AI ay payo lang; sinusuri ng server ang bawat "Based on" at link, pero tao pa rin ang nagpapasya.
   - Taglish ang Page Guide, kaya Taglish ang mga quote nito.
 
 ### Iba pang page

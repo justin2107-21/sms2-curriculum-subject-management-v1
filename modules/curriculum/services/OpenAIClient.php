@@ -7,6 +7,9 @@ final class OpenAIClient implements CIMFAIProviderInterface
     public function request(array $config, array $prompt): array
     {
         if (!function_exists('curl_init')) return ['status' => 'NETWORK_ERROR'];
+        // The conversation so far goes in as earlier messages; CSMS-only keys are not sent.
+        if (isset($prompt['history'])) $prompt['input'] = [...array_map(static fn($t) => ['role' => $t['role'] === 'assistant' ? 'assistant' : 'user', 'content' => (string)$t['text']], $prompt['history']), ['role' => 'user', 'content' => (string)($prompt['input'] ?? '')]];
+        unset($prompt['history'], $prompt['raw']);
         $payload = json_encode(['model' => $config['model']] + $prompt, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
         if ($payload === false) return ['status' => 'INVALID_RESPONSE'];
         $curl = curl_init('https://api.openai.com/v1/responses');

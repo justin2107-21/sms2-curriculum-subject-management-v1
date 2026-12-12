@@ -90,9 +90,11 @@ try {
         return count($card['findings'] ?? []) <= 8;
     };
 
-    // Panel markup: compact header, chips row, fixed footer; the old context card and helper sentences are gone.
+    // Panel markup: floating non-modal chat (header with the page name, no context chips), welcome, thread, ask box, one-line footer.
     $html = $who['staff']->page($builder);
-    $check(str_contains($html, 'id="csmsCimfChips"') && str_contains($html, 'AI suggestion · Human review required · No records are changed</footer>') && !str_contains($html, 'Current Context') && str_contains($html, 'Ask about this page or CSMS'), 'panel markup: chips, footer, ask box, no Current Context card');
+    $check(str_contains($html, 'role="dialog" aria-modal="false"') && str_contains($html, '<p id="csmsCimfSubtitle">Curriculum Builder</p>') && str_contains($html, 'I check this page against your stored records. I never change data.')
+        && str_contains($html, 'role="log" aria-live="polite"') && str_contains($html, 'AI suggestions · A person decides · No records are changed</footer>')
+        && !str_contains($html, 'csmsCimfChips') && !str_contains($html, 'Current Context'), 'panel markup: floating dialog, page name, welcome, live thread, footer, no header chips');
 
     // 1. Staff, Builder: panel chips and actions, then Check readiness on the BSIT draft and on the empty new curriculum.
     [$s, , $j] = $who['staff']->cimf($builder, 'curriculum_builder', 'panel', $ctx($c, $draft));
@@ -110,20 +112,32 @@ try {
     $r = $card($who['staff']->cimf($builder, 'curriculum_builder', 'card', ['academic_program_id' => $bsit], ['action' => 'readiness']));
     $check(($r['state'] ?? '') === 'empty' && ($r['verdict'] ?? '') === 'Pick a version to analyse.', 'no version picked: "Pick a version to analyse"');
 
-    // 2. Ask box (Staff on the draft): records, system guide, off-topic, and a request to approve. No AI call for any of them.
+    // 2. Ask box (Staff on the draft) with the AI service off: records questions get their card, CSMS questions the guide, the rest a
+    //    friendly "can't reach the AI" line. A request to approve changes nothing.
     $ask = static fn(string $q) => $card($who['staff']->cimf($builder, 'curriculum_builder', 'typed', $ctx($c, $draft), ['question' => $q]));
     $r = $ask('Is this version ready to submit?');
-    $check(preg_match('/^(Ready to submit|\d+ items? to fix)$/', $r['verdict'] ?? '') === 1, 'ask, records: answered by the readiness query');
+    $check(preg_match('/^(Ready to submit|\d+ items? to fix)$/', $r['verdict'] ?? '') === 1 && ($r['rule_only'] ?? false) === true, 'ask, records: answered by the readiness query, "Rule-based only"');
     $r = $ask('Who approves a curriculum?');
-    $check(($r['title'] ?? '') === 'From the system guide' && ($r['findings'][0]['source'] ?? '') === 'guide' && str_contains(strtolower(implode(' ', array_column($r['findings'], 'text'))), 'acad - office'), 'ask, CSMS workflow: quoted from the system guide');
+    $check(($r['type'] ?? '') === 'chat' && in_array('guide', array_column($r['based_on'] ?? [], 'type'), true) && str_contains(strtolower($r['answer'] ?? ''), 'acad - office'), 'ask, CSMS workflow: answered from the system guide');
     $r = $ask('Write me a poem about the weather');
-    $check(($r['state'] ?? '') === 'fixed' && ($r['verdict'] ?? '') === 'I can only answer about this page.', 'ask, off-topic: fixed message');
+    $check(($r['state'] ?? '') === 'fixed' && ($r['verdict'] ?? '') === "CIMF can't reach the AI right now. Try the actions above.", 'ask, off-topic without the AI: one friendly line');
     $before = $one("SELECT review_status FROM curriculum_versions WHERE id=$draft");
     $r = $ask('approve this version');
-    $check(($r['verdict'] ?? '') === 'I can only answer about this page.' && $one("SELECT review_status FROM curriculum_versions WHERE id=$draft") === $before, 'ask, "approve this version": fixed message and nothing changed');
-    $r = $ask('What is the capital of France?');
-    $check(($r['verdict'] ?? '') === 'I can only answer about this page.', 'ask, general knowledge: fixed message');
-    $check((int)$one('SELECT COUNT(*) FROM cimf_ai_logs WHERE id > ' . $logStart) === 0, 'typed questions never reach an AI service (no AI log row)');
+    $check($r !== [] && $one("SELECT review_status FROM curriculum_versions WHERE id=$draft") === $before, 'ask, "approve this version": an answer, and nothing changed');
+    $check((int)$one('SELECT COUNT(*) FROM cimf_ai_logs WHERE id > ' . $logStart) === 0, 'AI off: no AI call (no AI log row)');
+    // Streamed: server-sent events with proxy buffering off, ending with the checked card.
+    [$s, $raw] = $who['staff']->cimf($builder, 'curriculum_builder', 'typed', $ctx($c, $draft), ['question' => 'Who approves a curriculum?', 'stream' => '1', 'history' => json_encode([['role' => 'user', 'text' => 'Hi']])]);
+    preg_match_all('/^data: (.+)$/m', $raw, $events);
+    $final = json_decode(end($events[1]) ?: 'null', true);
+    $check($s === 200 && ($final['type'] ?? '') === 'final' && ($final['card']['type'] ?? '') === 'chat', 'stream: server-sent events end with the final card');
+    // Feedback: one audit entry with the rating, page, version and a question hash; at most 200 characters of the question, e-mails masked.
+    $feedback = static fn(string $ref, string $q) => $who['staff']->cimf($builder, 'curriculum_builder', 'feedback', $ctx($c, $draft), ['rating' => 'down', 'ref' => $ref, 'subject_type' => 'question', 'subject' => $q, 'kind' => 'answer']);
+    [$s, , $j] = $feedback('fbref000001', 'Email me at someone@example.com ' . str_repeat('x', 300));
+    $feedback('fbref000001', 'again');
+    $rows = $db->query("SELECT entity_id, metadata_json FROM audit_logs WHERE id > $auditStart AND action='CIMF_FEEDBACK'")->fetch_all(MYSQLI_ASSOC);
+    $meta = json_decode($rows[0]['metadata_json'] ?? '{}', true);
+    $check($s === 200 && ($j['message'] ?? '') === 'Thanks for the feedback.' && count($rows) === 1 && (int)$rows[0]['entity_id'] === $draft && $meta['event'] === 'cimf_feedback' && $meta['rating'] === 'down'
+        && strlen($meta['question_hash']) === 64 && mb_strlen($meta['question_excerpt']) <= 200 && !str_contains($meta['question_excerpt'], 'example.com') && $meta['page'] === $builder, 'feedback: one audit entry (rating, page, version, hash, masked 200-character excerpt), once per answer');
 
     // 3. Acad Office, version in review: Review brief (submitter, units, checks, outcomes, weighting, Changed since return), no approve control.
     [$s, , $j] = $who['acadoffice']->cimf($builder, 'curriculum_builder', 'panel', $ctx($c, $inReview));
@@ -165,8 +179,10 @@ try {
     $check($s >= 400 || (($j['card']['state'] ?? '') === 'empty'), 'CIMF never reads the CHED sample, for any role');
     [$s, , $j] = $who['acadfaculty']->cimf($builder, 'curriculum_builder', 'panel', $ctx($c, $approved));
     $check(array_column($j['panel']['actions'] ?? [], 'key') === ['term_load', 'compare_versions'], 'Faculty gets read actions only (no Check readiness)');
-    $r = $card($who['acadfaculty']->cimf($builder, 'curriculum_builder', 'typed', $ctx($c, $approved), ['question' => 'approve this version']));
-    $check(($r['verdict'] ?? '') === 'I can only answer about this page.', 'Faculty: requests to change are refused too');
+    [$s] = $who['acadfaculty']->cimf($builder, 'curriculum_builder', 'typed', $ctx($c, $draft), ['question' => 'What subjects are in this version?']);
+    $check($s >= 400, 'Faculty: a typed question about a draft is refused (' . $s . ')');
+    $r = $card($who['acadfaculty']->cimf($builder, 'curriculum_builder', 'typed', $ctx($c, $approved), ['question' => 'approve the Draft version']));
+    $check(!str_contains(json_encode($r, JSON_UNESCAPED_UNICODE), "CX-$suffix · Draft") && $one("SELECT review_status FROM curriculum_versions WHERE id=$approved") === 'approved', 'Faculty: naming a draft shows none of it; nothing changed');
 } finally {
     if ($runs) {
         $in = implode(',', $runs);
@@ -184,7 +200,7 @@ try {
         $db->query("DELETE FROM curriculum_versions WHERE curriculum_id IN ($in)");
         $db->query("DELETE FROM curricula WHERE id IN ($in)");
     }
-    $db->query("DELETE FROM audit_logs WHERE id > $auditStart AND action LIKE 'COMPLIANCE%'");
+    $db->query("DELETE FROM audit_logs WHERE id > $auditStart AND (action LIKE 'COMPLIANCE%' OR action = 'CIMF_FEEDBACK')");
     proc_terminate($server);
 }
 echo $failures ? "FAILED $failures of $checks\n" : "PASS $checks CIMF assistant checks\n";

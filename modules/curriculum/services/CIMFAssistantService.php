@@ -12,6 +12,7 @@ require_once __DIR__ . '/CIMFAIProviderFactory.php';
 require_once __DIR__ . '/CIMFResponseValidator.php';
 require_once __DIR__ . '/CIMFService.php';
 require_once __DIR__ . '/CIMFCache.php';
+require_once __DIR__ . '/CIMFChat.php';
 require_once __DIR__ . '/CurriculumReviewService.php';
 require_once __DIR__ . '/PrerequisiteGraph.php';
 require_once __DIR__ . '/OutcomeCoverageStatus.php';
@@ -254,18 +255,45 @@ final class CIMFAssistantService
         return $card;
     }
 
-    /** A typed question. No AI service is ever called from here. */
-    public function typed(array $profile, array $input, string $question): array
+    /** A typed question: a grounded conversation (CIMFChat) over the records this user may read. Read only. */
+    public function typed(array $profile, array $input, string $question, array $history = [], ?callable $emit = null): array
+    {
+        return (new CIMFChat($this->db, $this->userId, $this->config, $this->provider, $this->cache(), $this->regenerate))->answer($this, $profile, $input, $question, $history, $emit);
+    }
+
+    /** The selected version (null when none is picked, the selection was reset, or it is out of this user's scope) and a compact summary of it. */
+    public function chatFacts(array $input): array
     {
         $version = $this->contextVersion($input, false);
-        $intents = array_keys($this->actionsFor($profile, $input, $version));
-        $scope = CIMFScope::classify($question, $intents);
-        if ($scope['kind'] === 'refuse') return ['state' => 'fixed', 'verdict' => CIMFScope::REFUSAL, 'findings' => [], 'tiles' => []];
-        if ($scope['kind'] === 'records') return $this->run($profile, $scope['intent'], $input, false);
-        $found = (new CIMFGuide())->search($question);
-        if (!$found['covered']) return ['state' => 'fixed', 'verdict' => CIMFGuide::NOT_COVERED, 'findings' => [], 'tiles' => []];
-        return self::card('From the system guide', 'The system guide says:', 'ok',
-            array_map(static fn($m) => self::finding('ok', $m['section'] . ': ' . (mb_strlen($m['text']) > 320 ? mb_substr($m['text'], 0, 317) . '...' : $m['text']), $m['href'], 'guide'), $found['matches']));
+        if (!$version) return ['version' => null, 'summary' => null, 'placements' => [], 'status' => ''];
+        $id = (int)$version['id'];
+        $placements = $this->placements($id);
+        $terms = [];
+        $total = 0.0;
+        foreach ($placements as $p) {
+            $key = PrerequisiteGraph::complete($p) ? DashboardShaper::yearLabel($p['year_level'])['label'] . ', ' . DashboardShaper::semesterLabel($p['semester'])['label'] : 'No year or semester';
+            $terms[$key] ??= [0, 0.0];
+            $terms[$key][0]++;
+            $terms[$key][1] += (float)$p['units'];
+            $total += (float)$p['units'];
+        }
+        ksort($terms, SORT_NATURAL);
+        $summary = ['placements' => count($placements), 'total_units' => round($total, 2), 'terms' => array_map(static fn($t) => self::counted($t[0], 'subject') . ', ' . round($t[1], 2) . ' units', $terms)];
+        $outcomes = $this->outcomes($version);
+        if ($outcomes === null) $summary['graduate_outcomes'] = 'Cannot determine: ' . self::noOutcomes($version);
+        else {
+            $none = array_column(array_filter($outcomes, static fn($o) => (int)$o['mapped_subjects'] === 0), 'outcome_code');
+            $summary['graduate_outcomes'] = ['total' => count($outcomes), 'with_a_subject' => count($outcomes) - count($none), 'without_a_subject' => $none];
+            $summary['placed_subjects_without_an_outcome'] = count($this->unlinkedSubjects($id));
+        }
+        if ($this->can('grade_weighting.view')) { $w = $this->weighting($id); $summary['grade_weighting'] = $w['complete'] . ' of ' . $w['placements'] . ' placements complete'; }
+        if ($this->can('prerequisite.view')) { $review = PrerequisiteGraph::review($placements, $this->edges($id)); $summary['prerequisite_sequence_conflicts'] = count($review['sequencing']) + count($review['cycles']); }
+        if ($this->can('compliance.view')) {
+            $run = $this->latestRun($id);
+            $summary['latest_compliance_check'] = $run === null ? 'none stored' : date('Y-m-d', (int)strtotime($run['created_at'])) . ': ' . (int)$run['passed_count'] . ' Met, ' . (int)$run['failed_count'] . ' Not met, ' . (int)$run['not_evaluated_count'] . ' Cannot determine';
+        }
+        $bucket = DashboardShaper::pipelineBucket($version);
+        return ['version' => $version, 'summary' => $summary, 'placements' => $placements, 'status' => $bucket === 'active' ? 'Active' : (DashboardShaper::PIPELINE[$bucket] ?? ucfirst($bucket))];
     }
 
     /* ---------------- facts ---------------- */
@@ -854,7 +882,7 @@ final class CIMFAssistantService
         $status = CIMFConfig::status($this->config + ['enabled' => false]);
         if ($status !== 'SUCCESS') return ['status' => $status] + $none;
         // One cached answer per version, action, role and the exact facts; new facts make a new key, Regenerate skips the lookup.
-        $roles = array_column(get_user_role_assignments($this->userId), 'name');
+        $roles = array_column(get_user_role_assignments($this->userId), 'slug');
         sort($roles);
         $key = CIMFCache::key(['cimf', $versionId, $task, $roles, hash('sha256', (string)json_encode($facts, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE))]);
         if (!$this->regenerate && ($hit = $this->cache()->get($key)) !== null) return $hit + ['cached' => true];
@@ -927,7 +955,7 @@ final class CIMFAssistantService
         if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
     }
 
-    private function logUsage(string $action, ?int $versionId, array $result): void
+    public function logUsage(string $action, ?int $versionId, array $result): void
     {
         try {
             $usage = $result['usage'] ?? [];

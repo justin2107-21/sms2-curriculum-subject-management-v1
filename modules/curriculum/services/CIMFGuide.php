@@ -38,6 +38,7 @@ final class CIMFGuide
         $section = '';
         $skip = false;
         $open = null;
+        $group = '';
         $flush = static function () use (&$open, &$out): void {
             if ($open !== null) $out[] = $open;
             $open = null;
@@ -46,6 +47,7 @@ final class CIMFGuide
             if (preg_match('/^#{2,4}\s+(.*)$/', $line, $m)) {
                 $flush();
                 $section = trim((string)preg_replace('/^\d+\.\s*/', '', $m[1]));
+                $group = '';
                 // Developer-only parts of the guide are never quoted.
                 $skip = (bool)preg_match('/Main folders|Paano gumagana ang isang page|mag-demo|na-cover|hindi ma-verify|wala sa sidebar|Iba pang page/i', $section);
                 continue;
@@ -63,11 +65,13 @@ final class CIMFGuide
             if (preg_match('/^\s*-\s+\*[^*].*\?\*\s*$/', $line) || preg_match('/^\d+\.\s+\*\*.*\*\*\s*$/', $line)) { $flush(); $open = ['section' => $section, 'text' => $line]; continue; }
             if ($open !== null && preg_match('/^\s{3,}-\s+/', $line)) { $open['text'] .= ' ' . $line; continue; }
             $flush();
-            if (preg_match('/^- \*\*[^*]+:\*\*\s*$/', $line)) continue;
-            $out[] = ['section' => $section, 'text' => $line];
+            // "- **Ano ang pwede mong gawin:**" opens a group of items (the page's steps); "- **Ano ito:** ..." is its own group.
+            if (preg_match('/^- \*\*([^*]+):\*\*\s*(.*)$/', $line, $h)) { $group = trim($h[1]); if (trim($h[2]) === '') continue; }
+            elseif (!preg_match('/^\s+-\s+/', $line)) $group = '';
+            $out[] = ['section' => $section, 'text' => $line, 'group' => $group];
         }
         $flush();
-        return array_map(static fn($p) => ['section' => $p['section'], 'text' => self::plain($p['text'])], $out);
+        return array_map(static fn($p) => ['section' => $p['section'], 'text' => self::plain($p['text']), 'group' => $p['group'] ?? ''], $out);
     }
 
     private static function plain(string $text): string
@@ -142,6 +146,35 @@ final class CIMFGuide
             $matches[] = $passages[$i] + ['href' => self::href($passages[$i]['section'])];
         }
         return ['covered' => true, 'matches' => $matches];
+    }
+
+    /** The steps the guide lists under "Ano ang pwede mong gawin" for the page whose section name contains $page. */
+    public function steps(string $page, int $limit = 4): array
+    {
+        $out = [];
+        foreach ($this->passages() as $p) {
+            if (count($out) < $limit && $p['group'] === 'Ano ang pwede mong gawin' && stripos($p['section'], $page) !== false) $out[] = ['section' => $p['section'], 'text' => $p['text'], 'href' => self::href($p['section'])];
+        }
+        return $out;
+    }
+
+    /** Guide section name => page path, for the chat's module links. */
+    public static function pages(): array
+    {
+        return self::PAGES;
+    }
+
+    /** The guide's "Ano ito" line for a page title (the section sharing the most words with it), or ''. */
+    public function purpose(string $pageTitle): string
+    {
+        $want = self::terms($pageTitle);
+        $best = ''; $score = 0;
+        foreach ($this->passages() as $p) {
+            if (!str_starts_with($p['text'], 'Ano ito:')) continue;
+            $hits = count(array_intersect($want, self::terms($p['section'])));
+            if ($hits > $score) { $score = $hits; $best = trim(substr($p['text'], 8)); }
+        }
+        return mb_strimwidth($best, 0, 400, '...');
     }
 
     private static function href(string $section): string
