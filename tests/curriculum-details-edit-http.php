@@ -5,6 +5,8 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 if (getenv('DB_NAME') !== 'sms_db_uitest') { fwrite(STDERR, "Refusing: set DB_NAME=sms_db_uitest\n"); exit(1); }
 require_once __DIR__ . '/../shared/database_config.php';
 $db = csms_database_connect(csms_database_config());
+// Notifications this test causes (migration 037) are removed at the end.
+$notificationStart = (int)$db->query('SELECT COALESCE(MAX(id), 0) FROM notifications')->fetch_row()[0];
 $creds = [];
 foreach (file(__DIR__ . '/../.env.uitest', FILE_IGNORE_NEW_LINES) as $line) if (preg_match('/^(UITEST_\w+)=(.*)$/', $line, $m)) $creds[$m[1]] = $m[2];
 $one = static fn(string $sql) => $db->query($sql)->fetch_row()[0] ?? null;
@@ -196,6 +198,7 @@ try {
     $summary = $who['staff']->req("$vapi?action=builder_summary&curriculum_version_id=$v9b")[2]['summary']['details'] ?? [];
     $check(($summary['version_blocker'] ?? '') === $versionLocked && str_contains((string)($summary['curriculum_blocker'] ?? ''), 'is in review'), 'builder_summary carries both reasons for the tooltip');
 } finally {
+    $db->query("DELETE FROM notifications WHERE id > $notificationStart");
     if ($curricula) {
         $in = implode(',', $curricula);
         $versions = "SELECT id FROM curriculum_versions WHERE curriculum_id IN ($in)";

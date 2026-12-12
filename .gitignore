@@ -35,7 +35,13 @@ Desktop.ini
 /sms_db*_backup*.sql
 /sms_db*_backup*.sql.gz
 /sms_db*_backup*.zip
-/backups/
+# Database backups live outside the repository (C:\Users\esquitajustin\sms_db_backups\). No dump anywhere in the tree is tracked;
+# only the reviewed schema SQL (baseline, migrations, rollbacks, seeds) is.
+backups/
+*.sql
+*.dump
+!/students.sql
+!/database/**/*.sql
 *.cookies
 *.cookie
 cookies*.txt

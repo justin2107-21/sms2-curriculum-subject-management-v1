@@ -1,18 +1,21 @@
 (function (root) {
   'use strict';
 
+  // Topbar clock: "10:41:30 AM" in Manila time, whatever the device's own time zone. Updated every second.
+  const TIME_ZONE = 'Asia/Manila';
+  let formatter = null;
+
   function formatLocalTime(value) {
     const date = value instanceof Date ? value : new Date(value);
-    const hours24 = date.getHours();
-    const hours12 = hours24 % 12 || 12;
-    const minutes = String(date.getMinutes()).padStart(2, '0');
-    const seconds = String(date.getSeconds()).padStart(2, '0');
-    const period = hours24 >= 12 ? 'PM' : 'AM';
-
-    return String(hours12).padStart(2, '0') + ':' + minutes + ':' + seconds + ' ' + period;
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat('en-US', { timeZone: TIME_ZONE, hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
+    }
+    const parts = {};
+    formatter.formatToParts(date).forEach(function (part) { parts[part.type] = part.value; });
+    return parts.hour + ':' + parts.minute + ':' + parts.second + ' ' + String(parts.dayPeriod || '').toUpperCase();
   }
 
-  root.Sms2LocalTime = { formatLocalTime: formatLocalTime };
+  root.Sms2LocalTime = { formatLocalTime: formatLocalTime, timeZone: TIME_ZONE };
 
   if (typeof document === 'undefined' || root.__sms2TopbarClockStarted) {
     return;
@@ -24,21 +27,45 @@
   }
 
   root.__sms2TopbarClockStarted = true;
-  let clockInterval = null;
+  let clockTimer = null;
+
+  // The UI font (DM Sans, as bundled) has no tabular figures, so each digit gets a fixed 1ch cell: the time never changes width.
+  function render(text) {
+    const nodes = [];
+    for (const char of text) {
+      if (char >= '0' && char <= '9') {
+        const cell = document.createElement('span');
+        cell.className = 'local-time-digit';
+        cell.textContent = char;
+        nodes.push(cell);
+      } else if (nodes.length && typeof nodes[nodes.length - 1] === 'string') {
+        nodes[nodes.length - 1] += char;
+      } else {
+        nodes.push(char);
+      }
+    }
+    timeElement.replaceChildren.apply(timeElement, nodes);
+  }
 
   function updateLocalTime() {
     const now = new Date();
-    timeElement.textContent = formatLocalTime(now);
+    render(formatLocalTime(now));
     timeElement.dateTime = now.toISOString();
+    // Next tick just after the second changes; re-aligned every time so the seconds never skip or drift.
+    clockTimer = root.setTimeout(updateLocalTime, 1000 - (now.getTime() % 1000) + 20);
   }
 
   updateLocalTime();
-  clockInterval = root.setInterval(updateLocalTime, 1000);
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    root.clearTimeout(clockTimer);
+    updateLocalTime();
+  });
 
   root.addEventListener('beforeunload', function () {
-    if (clockInterval !== null) {
-      root.clearInterval(clockInterval);
-      clockInterval = null;
+    if (clockTimer !== null) {
+      root.clearTimeout(clockTimer);
+      clockTimer = null;
     }
     root.__sms2TopbarClockStarted = false;
   }, { once: true });

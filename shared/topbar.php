@@ -9,6 +9,8 @@ $topbarMenuPath = __DIR__ . '/../js/topbar-menu.js';
 $topbarMenuVersion = is_file($topbarMenuPath) ? (string)filemtime($topbarMenuPath) : '1';
 $topbarClockPath = __DIR__ . '/../js/topbar-clock.js';
 $topbarClockVersion = is_file($topbarClockPath) ? (string)filemtime($topbarClockPath) : '1';
+$topbarBellPath = __DIR__ . '/../js/notifications.js';
+$topbarBellVersion = is_file($topbarBellPath) ? (string)filemtime($topbarBellPath) : '1';
 $topbarSessionTimeoutPath = __DIR__ . '/../js/session-timeout.js';
 $topbarSessionTimeoutVersion = is_file($topbarSessionTimeoutPath) ? (string)filemtime($topbarSessionTimeoutPath) : '1';
 $topbarCurriculumContextPath = __DIR__ . '/../js/curriculum-context.js';
@@ -38,10 +40,13 @@ $topbarTokensVersion = is_file($topbarTokensPath) ? (string)filemtime($topbarTok
   </button>
   <span class="topbar-spacer"></span>
   <div class="topbar-right">
-    <div class="local-time-display" aria-label="Current local time">
-      <i class="fa-solid fa-clock" aria-hidden="true"></i>
+    <div class="local-time-display" aria-label="Current time in Manila">
       <time id="localTime">--:--:-- --</time>
     </div>
+    <button type="button" class="csms-bell" id="topbarBell" aria-label="Notifications (0 unread)" title="Notifications"
+            aria-haspopup="dialog" aria-expanded="false" aria-controls="topbarBellPopup">
+      <i class="fa-solid fa-bell" aria-hidden="true"></i><span class="csms-bell__badge" id="topbarBellBadge" aria-hidden="true" hidden></span>
+    </button>
     <button type="button" class="avatar" id="topbarUserButton" title="Account menu" aria-label="Open account menu"
             aria-haspopup="menu" aria-expanded="false" aria-controls="topbarUserMenu"><?= htmlspecialchars($topbarAvatarInitial, ENT_QUOTES, 'UTF-8') ?></button>
   </div>
@@ -62,9 +67,23 @@ $topbarTokensVersion = is_file($topbarTokensPath) ? (string)filemtime($topbarTok
     <button type="button" class="csms-usermenu__item" role="menuitem" tabindex="-1" id="topbarSignOut"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i><span>Sign out</span></button>
   </div>
 </div>
+<?php // Notifications (js/notifications.js): outside the header for the same stacking reason as the account menu. ?>
+<section class="csms-notify" id="topbarBellPopup" role="dialog" aria-labelledby="topbarBellTitle" hidden
+         data-api="<?= htmlspecialchars($topbarAppRoot . 'shared/notification_actions.php', ENT_QUOTES, 'UTF-8') ?>"
+         data-app-root="<?= htmlspecialchars($topbarAppRoot, ENT_QUOTES, 'UTF-8') ?>"
+         data-csrf-token="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+  <div class="csms-notify__head">
+    <h2 class="csms-notify__title" id="topbarBellTitle">Notifications</h2>
+    <button type="button" class="csms-link csms-notify__all" id="topbarBellReadAll" disabled>Mark all as read</button>
+  </div>
+  <ul class="csms-notify__list" id="topbarBellList" aria-labelledby="topbarBellTitle"></ul>
+  <p class="csms-empty csms-notify__empty" id="topbarBellEmpty" hidden>You're all caught up.</p>
+</section>
+<div class="csms-notify-toast" id="topbarBellToast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 <?php require __DIR__ . '/cimf_panel.php'; ?>
 <script src="<?= htmlspecialchars($topbarAppRoot . 'js/topbar-clock.js?v=' . $topbarClockVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
 <script src="<?= htmlspecialchars($topbarAppRoot . 'js/topbar-menu.js?v=' . $topbarMenuVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
+<script src="<?= htmlspecialchars($topbarAppRoot . 'js/notifications.js?v=' . $topbarBellVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
 <script src="<?= htmlspecialchars($topbarAppRoot . 'js/session-timeout.js?v=' . $topbarSessionTimeoutVersion, ENT_QUOTES, 'UTF-8') ?>"
         data-timeout-seconds="<?= $topbarIdleTimeoutSeconds ?>"
         data-warning-seconds="<?= CSMS_IDLE_WARNING_SECONDS ?>"

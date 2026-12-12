@@ -33,11 +33,14 @@ console.log('PASS: ' + cssFiles.length + ' CSS structural checks');
 const clock = {};
 vm.createContext(clock);
 vm.runInContext(source('js/topbar-clock.js'), clock);
-for (const [hour, expected] of [[0,'12:02:03 AM'], [12,'12:02:03 PM'], [23,'11:02:03 PM']]) {
-  assert.equal(clock.Sms2LocalTime.formatLocalTime(new Date(2026,0,1,hour,2,3).getTime()), expected);
+// Manila time (UTC+8) whatever the machine's zone; "10:41:30 AM": seconds, no leading zero on the hour.
+for (const [utc, expected] of [['2026-01-01T16:02:03Z','12:02:03 AM'], ['2026-01-01T04:02:03Z','12:02:03 PM'], ['2026-01-01T15:02:59Z','11:02:59 PM'], ['2026-01-01T02:41:30Z','10:41:30 AM'], ['2026-01-01T01:05:00Z','9:05:00 AM']]) {
+  assert.equal(clock.Sms2LocalTime.formatLocalTime(new Date(utc).getTime()), expected);
 }
-assert.match(source('js/topbar-clock.js'), /setInterval\(updateLocalTime, 1000\)/);
-console.log('PASS: clock seconds, midnight/noon and AM/PM formatting');
+assert.equal(clock.Sms2LocalTime.timeZone, 'Asia/Manila');
+assert.match(source('js/topbar-clock.js'), /1000 - \(now\.getTime\(\) % 1000\)/);
+assert.doesNotMatch(source('shared/topbar.php'), /fa-clock/);
+console.log('PASS: clock in Manila time with seconds, updated every second, midnight/noon and AM/PM formatting, no clock icon');
 
 function node() {
   const classes = new Set(), handlers = {}, attrs = {};

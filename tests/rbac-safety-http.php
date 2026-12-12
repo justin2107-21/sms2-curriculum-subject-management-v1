@@ -4,6 +4,8 @@
 if (getenv('DB_NAME') !== 'sms_db_uitest') { fwrite(STDERR, "Refusing: set DB_NAME=sms_db_uitest\n"); exit(1); }
 require_once __DIR__ . '/../shared/database_config.php';
 $db = csms_database_connect(csms_database_config());
+// Notifications this test causes (migration 037) are removed at the end.
+$notificationStart = (int)$db->query('SELECT COALESCE(MAX(id), 0) FROM notifications')->fetch_row()[0];
 $creds = [];
 foreach (file(__DIR__ . '/../.env.uitest', FILE_IGNORE_NEW_LINES) as $line) if (preg_match('/^(UITEST_\w+)=(.*)$/', $line, $m)) $creds[$m[1]] = $m[2];
 
@@ -275,6 +277,7 @@ try {
     }
 } finally {
     proc_terminate($server);
+    $db->query("DELETE FROM notifications WHERE id > $notificationStart");
     @unlink($log);
 }
 echo $failures ? "FAILED $failures of $checks\n" : "PASS $checks checks\n";

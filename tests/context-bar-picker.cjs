@@ -437,7 +437,7 @@ const select = (index, item) => { chosen[index] = item; document.dispatchEvent(n
         levels[1].search = all; delete levels[1].footer;
         const bar = fs.readFileSync('js/csms-context-bar.js', 'utf8'), bw = fs.readFileSync('modules/curriculum/assets/builder-workspace.js', 'utf8');
         assert.ok(!/ctx-action/.test(bar + fs.readFileSync('css/csms-components.css', 'utf8')), 'no page button in the context line');
-        assert.match(bw, /footer: can\.createCurriculum \? \{ label: '\+ New curriculum', onClick: \(\) => openCurriculumForm\('create'\) \} : null/, 'Builder: only with curriculum.create');
+        assert.match(bw, /footer: can\.createCurriculum \? \{ label: '\+ New curriculum', onClick: openCurriculumForm \} : null/, 'Builder: only with curriculum.create');
         const others = fs.readdirSync('modules/curriculum/assets').filter(f => f.endsWith('.js') && f !== 'builder-workspace.js').map(f => fs.readFileSync('modules/curriculum/assets/' + f, 'utf8')).join('\n');
         assert.ok(!others.includes('+ New curriculum'), 'no other page adds it to its picker');
         const links = bw.slice(bw.indexOf('function links()'), bw.indexOf('function plan()')), more = bw.slice(bw.indexOf('function moreItems()'), bw.indexOf('let moreCurrent'));

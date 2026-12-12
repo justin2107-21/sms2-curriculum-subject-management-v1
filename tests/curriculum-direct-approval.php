@@ -105,6 +105,8 @@ $db = csms_database_connect(csms_database_config());
 $connected = (string)$db->query('SELECT DATABASE()')->fetch_row()[0];
 echo "Connected database: $connected\n";
 if ($connected !== 'sms_db_uitest') { fwrite(STDERR, "Refusing: connected to $connected, not sms_db_uitest\n"); exit(1); }
+// Notifications this test causes (migration 037) are removed at the end.
+$notificationStart = (int)$db->query('SELECT COALESCE(MAX(id), 0) FROM notifications')->fetch_row()[0];
 
 $creds = [];
 foreach (file(__DIR__ . '/../.env.uitest', FILE_IGNORE_NEW_LINES) as $line) if (preg_match('/^(UITEST_\w+)=(.*)$/', trim($line), $m)) $creds[$m[1]] = $m[2];
@@ -332,6 +334,7 @@ try {
     $httpFailures[] = 'Exception: ' . $e->getMessage() . ' @' . $e->getLine();
 } finally {
     proc_terminate($server);
+    $db->query("DELETE FROM notifications WHERE id > $notificationStart");
 }
 foreach (ApprovalClient::$badJson as $bad) $httpFailures[] = "Not valid JSON: $bad";
 foreach (ApprovalClient::$serverErrors as $bad) $httpFailures[] = "Server error: $bad";

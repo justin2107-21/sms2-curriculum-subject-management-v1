@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__.'/../database/ProvisionalRoles.php';
+require_once __DIR__.'/../shared/NotificationService.php';
 final class AccountAccessDenied extends RuntimeException {}
 /** The account has linked records, so it stays (HTTP 409). */
 final class AccountDeletionBlocked extends RuntimeException {}
@@ -59,7 +60,7 @@ final class AccountAdministration
         $first=$this->text($input,'first_name',100);$last=$this->text($input,'last_name',100);
         if(!filter_var($email,FILTER_VALIDATE_EMAIL)||!preg_match('/^[A-Za-z0-9_.-]{3,60}$/',$username))throw new InvalidArgumentException('Enter a valid username and email.');
         $roleId=$this->id($input['role_id']??null);
-        $s=$this->db->prepare('SELECT name FROM roles WHERE id=?');$s->bind_param('i',$roleId);$s->execute();$role=$s->get_result()->fetch_assoc();$s->close();
+        $s=$this->db->prepare('SELECT name,display_name FROM roles WHERE id=?');$s->bind_param('i',$roleId);$s->execute();$role=$s->get_result()->fetch_assoc();$s->close();
         if(!$role||!in_array($role['name'],array_column($this->roles(),'name'),true)||!isset(ProvisionalRoles::definitions()[$role['name']]))throw new InvalidArgumentException('Select an allowed role.');
         $this->assertCeiling($actor,[$role['name']]);
         if(!in_array($input['is_active']??null,['0','1',0,1],true))throw new InvalidArgumentException('Select a valid account status.');$active=(int)$input['is_active'];
@@ -82,6 +83,8 @@ final class AccountAdministration
             audit_log_required(isset($before)?'USER_ACCOUNT_UPDATE':'USER_ACCOUNT_CREATE','user',$id,'Administrator saved an account.',['role'=>$role['name'],'active'=>$active]);
             audit_log_required('RBAC_ROLE_ASSIGNMENT','user',$id,'Administrator assigned a role.',['role_id'=>$roleId,'previous_role_ids'=>$before['role_ids']??[]]);
             if(isset($before)&&(int)$before['is_active']!==$active)audit_log_required($active?'USER_ACCOUNT_ACTIVATE':'USER_ACCOUNT_DEACTIVATE','user',$id,'Administrator changed account activation.');
+            // The person is told about a role or activation change (same transaction); profile-only edits and new accounts send nothing.
+            if(isset($before))(new NotificationService($this->db))->accountChanged($id,$actor,array_map('intval',$before['role_ids'])!==[$roleId]?(string)$role['display_name']:null,(int)$before['is_active']!==$active?(bool)$active:null);
             $this->db->commit();return ['user'=>$this->get($id)]+(isset($password)?['temporary_password'=>$password]:[]);
         }catch(Throwable $e){$this->db->rollback();throw $e;}
     }

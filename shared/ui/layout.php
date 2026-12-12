@@ -26,8 +26,8 @@ if (!function_exists('ui_topbar')) {
     <i class="bi bi-list" aria-hidden="true"></i>
   </button>
   <span class="csms-topbar__spacer"></span>
-  <div class="csms-topbar__clock" aria-label="Current local time">
-    <i class="bi bi-clock" aria-hidden="true"></i> <time id="localTime">--:--:-- --</time>
+  <div class="csms-topbar__clock" aria-label="Current time in Manila">
+    <time id="localTime">--:--:-- --</time>
   </div>
   <a class="csms-avatar" href="<?= ui_e($appRoot . 'dashboard/account.php') ?>"
      title="Account Settings" aria-label="Open account settings"><?= ui_e($initial) ?></a>

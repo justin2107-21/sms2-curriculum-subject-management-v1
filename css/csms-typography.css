@@ -199,19 +199,17 @@ a.sidebar-item > i {
   width: 36px;
 }
 
+/* Topbar clock (js/topbar-clock.js): primary text colour, UI font, tabular digits so the width never shifts. */
 .local-time-display {
   align-items: center;
-  color: #475569;
+  color: var(--csms-text, #1f2937);
   display: inline-flex;
-  font-family: inherit;
+  font-family: var(--csms-font, inherit);
   font-size: var(--sms2-text-sm);
+  font-variant-numeric: tabular-nums;
   font-weight: 600;
-  gap: 7px;
   white-space: nowrap;
 }
-
-.local-time-display i { color: #1a3a8c; }
-.local-time-display time { font-variant-numeric: tabular-nums; }
 
 /* Tables and pagination */
 .domain-table th,
@@ -414,7 +412,6 @@ a.sidebar-item > i {
   }
   .topbar-right { gap: 10px; }
   .local-time-display { font-size: .75rem; }
-  .local-time-display i { display: none; }
 }
 
 /* Shared compact table rhythm for curriculum, dashboard and system-admin lists. */

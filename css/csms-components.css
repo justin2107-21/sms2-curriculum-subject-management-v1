@@ -938,6 +938,46 @@ button.avatar[aria-expanded="true"] { background: var(--csms-navy, #1a3a8c); }
 .csms-usermenu__item:hover, .csms-usermenu__item:focus-visible { background: var(--csms-surface-muted, #f4f6fb); }
 .csms-usermenu__item:focus-visible { outline: 2px solid var(--csms-focus, #2563eb) !important; outline-offset: -2px; }
 @media print { .csms-usermenu { display: none !important; } }
+/* Topbar clock digits (js/topbar-clock.js): the bundled DM Sans has no tabular figures, so each digit sits in a fixed 1ch cell. */
+.local-time-digit { display: inline-block; width: 1ch; text-align: center; }
+/* ---- Notifications bell (shared/topbar.php, js/notifications.js). Same layer and surface as the account menu; a sheet below 640px. ---- */
+.csms-bell { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 36px; height: 36px; margin: 0; padding: 0; background: transparent; border: 0; border-radius: 50%; color: var(--csms-text-secondary, #374151); font-size: 18px; cursor: pointer; }
+/* Muted slate at rest; brand blue when hovered, focused or open. The unread badge keeps its own red. */
+.csms-bell:hover, .csms-bell:focus-visible, .csms-bell[aria-expanded="true"] { color: var(--csms-navy, #1a3a8c); }
+.csms-bell:hover, .csms-bell[aria-expanded="true"] { background: var(--csms-surface-muted, #f4f6fb); }
+.csms-bell:focus-visible { outline: 2px solid var(--csms-focus, #2563eb); outline-offset: 2px; }
+.csms-bell__badge { position: absolute; top: 1px; right: 0; box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 5px; border: 2px solid #fff; border-radius: var(--csms-radius-pill, 999px); background: var(--csms-danger-solid, #b3261e); color: #fff; font-size: 10px; font-weight: 700; line-height: 14px; font-variant-numeric: tabular-nums; text-align: center; }
+.csms-bell__badge[hidden] { display: none; }
+.csms-notify { position: fixed; z-index: 100000; display: flex; flex-direction: column; box-sizing: border-box; width: 360px; max-width: calc(100vw - 16px); max-height: min(480px, calc(100vh - 80px)); background: #fff; border: 1px solid var(--csms-border, #dfe4ee); border-radius: var(--csms-radius-md, 8px); box-shadow: var(--csms-shadow-overlay, 0 12px 32px rgba(15, 23, 42, .18)); font-family: var(--csms-font, "Segoe UI", sans-serif); text-align: left; }
+.csms-notify[hidden] { display: none; }
+.csms-notify__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--csms-border, #dfe4ee); }
+.csms-notify__title { margin: 0; font-size: 16px; font-weight: 700; color: var(--csms-text, #1f2937); }
+.csms-notify__all { font-size: 13px; }
+.csms-notify__all:disabled { color: var(--csms-text-muted, #4b5563); text-decoration: none; cursor: default; }
+.csms-notify__list { flex: 1 1 auto; min-height: 0; margin: 0; padding: 4px 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
+.csms-notify__list:empty { display: none; }
+.csms-notify__item { display: grid; grid-template-columns: 20px minmax(0, 1fr) 8px; align-items: start; gap: 10px; padding: 10px 16px; color: var(--csms-text, #1f2937); text-decoration: none; }
+.csms-notify__item:hover { background: var(--csms-surface-muted, #f4f6fb); }
+.csms-notify__item:focus-visible { outline: 2px solid var(--csms-focus, #2563eb); outline-offset: -2px; }
+.csms-notify__item.is-unread { background: var(--csms-navy-50, #e4eafa); }
+.csms-notify__item.is-unread:hover { background: #d8e1f7; }
+.csms-notify__icon { margin-top: 2px; text-align: center; color: var(--csms-navy, #1a3a8c); }
+.csms-notify__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; line-height: 1.4; }
+.csms-notify__text strong { font-size: 14px; font-weight: 700; }
+.csms-notify__body { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--csms-text-secondary, #374151); }
+.csms-notify__time { color: var(--csms-text-muted, #4b5563); font-size: 12px; }
+.csms-notify__dot { width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--csms-code-blue, #2163c5); }
+.csms-notify__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.csms-notify__empty { margin: 12px; padding: 20px 16px; }
+.csms-notify__empty[hidden] { display: none; }
+.csms-notify-toast { position: fixed; right: 16px; bottom: 16px; z-index: var(--csms-z-toast, 1100); display: flex; align-items: center; gap: 8px; box-sizing: border-box; max-width: min(380px, calc(100vw - 32px)); padding: 10px 14px; background: #fff; border: 1px solid var(--csms-border, #dfe4ee); border-left: 4px solid var(--csms-navy, #1a3a8c); border-radius: var(--csms-radius-md, 8px); box-shadow: var(--csms-shadow-overlay, 0 12px 32px rgba(15, 23, 42, .18)); color: var(--csms-text, #1f2937); font-size: 13px; }
+.csms-notify-toast[hidden] { display: none; }
+.csms-notify-toast i { color: var(--csms-navy, #1a3a8c); }
+@media (max-width: 639.98px) {
+  .csms-notify { left: 0 !important; right: 0 !important; width: 100%; max-width: none; max-height: calc(100vh - 64px); border-radius: 0 0 var(--csms-radius-md, 8px) var(--csms-radius-md, 8px); border-left: 0; border-right: 0; }
+  .csms-notify__item { min-height: 44px; }
+}
+@media print { .csms-bell, .csms-notify, .csms-notify-toast { display: none !important; } }
 /* Access chip (shared/ui/access_chip.php): top right of the page header; text and icon, never colour alone. */
 .csms-access-chip { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex: 0 0 auto; }
 .csms-access-chip i { font-size: .85em; }

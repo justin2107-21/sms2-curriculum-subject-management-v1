@@ -44,6 +44,8 @@ $capi = 'modules/curriculum/http/curriculum_actions.php';
 $rapi = 'modules/curriculum/http/review_actions.php';
 $curricula = [];
 $auditStart = (int)$one('SELECT COALESCE(MAX(id), 0) FROM audit_logs');
+// Notifications this test causes (migration 037) are removed at the end.
+$notificationStart = (int)$db->query('SELECT COALESCE(MAX(id), 0) FROM notifications')->fetch_row()[0];
 try {
     $who = [];
     foreach (['superadmin', 'admin', 'staff', 'acadoffice'] as $key) {
@@ -126,6 +128,7 @@ try {
     $failures++; echo 'FAIL exception: ' . $e->getMessage() . ' @' . $e->getLine() . "\n";
 } finally {
     proc_terminate($server);
+    $db->query("DELETE FROM notifications WHERE id > $notificationStart");
     if ($curricula) {
         $in = implode(',', $curricula);
         $versions = "SELECT id FROM curriculum_versions WHERE curriculum_id IN ($in)";

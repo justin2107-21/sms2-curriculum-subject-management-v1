@@ -6,6 +6,8 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 if (getenv('DB_NAME') !== 'sms_db_uitest') { fwrite(STDERR, "Refusing: set DB_NAME=sms_db_uitest\n"); exit(1); }
 require_once __DIR__ . '/../shared/database_config.php';
 $db = csms_database_connect(csms_database_config());
+// Notifications this test causes (migration 037) are removed at the end.
+$notificationStart = (int)$db->query('SELECT COALESCE(MAX(id), 0) FROM notifications')->fetch_row()[0];
 $creds = [];
 foreach (file(__DIR__ . '/../.env.uitest', FILE_IGNORE_NEW_LINES) as $line) if (preg_match('/^(UITEST_\w+)=(.*)$/', $line, $m)) $creds[$m[1]] = $m[2];
 
@@ -137,6 +139,7 @@ try {
     $truth(str_contains($sa->req('admin/users.php')[1], 'id="adminDeleteSection"'), 'Super Admin has the delete section');
     $truth(!str_contains($admin->req('admin/users.php')[1], 'adminDelete'), 'Admin gets no delete markup');
 } finally {
+    $db->query("DELETE FROM notifications WHERE id > $notificationStart");
     if ($aiLog) $db->query("DELETE FROM cimf_ai_logs WHERE id=$aiLog");
     if ($personnel) $db->query("DELETE FROM curriculum_version_personnel WHERE id=$personnel");
     if ($subjectBefore) $db->query('UPDATE subjects SET archived_by=' . ($subjectBefore['archived_by'] === null ? 'NULL' : (int)$subjectBefore['archived_by']) . ' WHERE id=' . (int)$subjectBefore['id']);

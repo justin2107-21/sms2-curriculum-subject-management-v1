@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/../validators/DomainExceptions.php';
 require_once __DIR__ . '/../../../shared/audit.php';
+require_once __DIR__ . '/../../../shared/NotificationService.php';
 
 /**
  * Submit / approve / return for BCP curriculum versions (direct approval: no reference, baseline, source or evidence is
@@ -132,6 +133,7 @@ final class CurriculumReviewService
             $version = $this->version($versionId, true);
             $guard($version);
             $previous = $version['review_status'];
+            $submitter = $action === 'submit' ? null : $this->lastSubmitter($versionId);
             $stmt = $this->db->prepare('UPDATE curriculum_versions SET review_status = ? WHERE id = ?');
             $stmt->bind_param('si', $target, $versionId);
             $stmt->execute();
@@ -143,6 +145,10 @@ final class CurriculumReviewService
             $stmt->close();
             audit_log_required('CURRICULUM_REVIEW_' . strtoupper($action), 'curriculum_version', $versionId,
                 'Curriculum version review status changed.', ['previous_status' => $previous, 'new_status' => $target]);
+            // Notifications commit or roll back with the status change; the actor never gets their own.
+            $notifications = new NotificationService($this->db);
+            if ($action === 'submit') $notifications->versionSubmitted($versionId, $actor);
+            else $notifications->versionDecided($versionId, $action, $comment, $actor, $submitter);
             $this->db->commit();
             return $target;
         } catch (Throwable $error) {
