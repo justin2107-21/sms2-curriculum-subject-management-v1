@@ -28,7 +28,6 @@
 .builder-disabled-reason { margin: 0 0 8px; text-align: right; font-size: 13px; font-weight: 500; color: #9a3412; }
 
 .builder-plan-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 24px; }
-.builder-plan-note { margin: 0; font-size: 14px; color: var(--csms-text-secondary, #374151); }
 .builder-subjects__title { width: 100%; overflow-wrap: anywhere; }
 .builder-subjects__units { width: 3.25rem; padding-left: 8px !important; text-align: right; font-variant-numeric: tabular-nums; }
 .builder-subjects__actions { width: 44px; }
@@ -51,9 +50,7 @@
 /* Dialog notes stay smaller than the form they explain. */
 .curriculum-modal form .curriculum-notice { margin: 12px 0 0; font-size: 13px; line-height: 1.45; color: var(--csms-text-secondary, #374151); }
 .curriculum-modal form .builder-disabled-reason { margin: 10px 0 0; text-align: left; }
-.builder-plan-note:empty { display: none; }
 .builder-plan-bar { justify-content: flex-start; }
-.builder-plan-note { margin-left: auto; }
 /* Fields and buttons share one row at desktop widths: narrower fields, and the secondary buttons drop their icons here. */
 .builder-subjects__title { width: auto; }
 /* The row (bar on the left, page buttons at the right) and its buttons are shared: .csms-ctx-row and .builder-header__actions in css/csms-components.css. */
@@ -219,3 +216,40 @@
 .builder-attach-locked[hidden] { display: none; }
 #builderRefFilter { margin: 0; }
 .builder-add-not-listed { display: block; margin-top: 6px; }
+
+/* Add subjects (about 760px): term and its load, search and Select all, the list (the only part that scrolls), then the footer,
+   always visible. Rows: checkbox | code (bold) | title | Required/Optional (checked rows only) | units (right). */
+.builder-add-dialog { max-width: 760px; }
+.builder-add-form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.builder-add-load { margin: 6px 0 0; font-size: 13px; color: var(--csms-text-secondary, #4b5563); font-variant-numeric: tabular-nums; }
+.builder-add-head { display: flex; align-items: center; gap: 12px 20px; margin-top: 14px; }
+.builder-add-search { flex: 1 1 auto; min-width: 0; }
+.builder-add-check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; white-space: nowrap; cursor: pointer; }
+.builder-add-check input { width: 18px; height: 18px; margin: 0; }
+.builder-add-check:has(input:disabled) { color: var(--csms-text-muted, #9ca3af); cursor: default; }
+.builder-add-hint:empty { display: none; }
+.builder-add-list { flex: 1 1 auto; min-height: 132px; overflow-y: auto; margin-top: 8px; border: 1px solid var(--csms-border, #d1d5db); border-radius: 8px; }
+.builder-add-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 14px; border-bottom: 1px solid var(--csms-border-subtle, #eef0f3); }
+.builder-add-row:last-child { border-bottom: 0; }
+.builder-add-row.is-checked { background: var(--csms-navy-50, #e4eafa); }
+.builder-add-row.is-placed { color: var(--csms-text-secondary, #6b7280); }
+.builder-add-row > input { flex: none; width: 18px; height: 18px; margin: 0; }
+.builder-add-row > label { flex: 1 1 auto; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; min-width: 0; cursor: pointer; }
+.builder-add-row.is-placed > label { cursor: default; }
+.builder-add-row__code { flex: none; min-width: 6.5rem; white-space: nowrap; }
+.builder-add-row__title { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.builder-add-row__placed { flex: none; font-size: 13px; }
+.builder-add-row__units { flex: none; min-width: 4.5rem; text-align: right; font-size: 13px; color: var(--csms-text-secondary, #374151); font-variant-numeric: tabular-nums; }
+.builder-add-type { flex: none; padding: 2px; gap: 2px; }
+.builder-add-type button { min-height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: var(--csms-text-secondary, #374151); cursor: pointer; }
+.builder-add-type button[aria-pressed="true"] { background: #fff; color: var(--csms-navy, #1a3a8c); box-shadow: 0 1px 2px rgba(15, 23, 42, .15); }
+.builder-add-type button:focus-visible { outline: 3px solid var(--csms-focus, #2563eb); outline-offset: 1px; }
+.builder-add-list:has(> .csms-empty) { min-height: 0; border: 0; }   /* the shared empty state is its own box */
+.builder-add-below { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; }
+.builder-add-below .builder-add-not-listed:not([hidden]) { padding: 10px 0; }
+.builder-add-actions { flex: none; align-items: center; }
+.builder-add-total { margin-right: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) { .builder-add-head { flex-wrap: wrap; } .builder-add-row__units { min-width: 0; } }
+
+/* Edit details: a locked part's reason, under its fields. */
+.builder-field-lock { margin: -4px 0 4px; font-size: 13px; font-weight: 500; color: #9a3412; }

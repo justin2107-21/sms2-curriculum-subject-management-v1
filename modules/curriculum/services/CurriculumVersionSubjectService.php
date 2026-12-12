@@ -61,10 +61,12 @@ class CurriculumVersionSubjectService
         $this->validatePlacementContext($version, $input);
         // Only the subjects assigned to the version's program (active BCP subjects, no reference copies). Subjects already in this
         // version are returned with their year / semester so the picker can show them disabled.
-        $query = DomainValidator::listQuery($input, ['active', 'inactive']);
+        // The "Add subjects" checklist asks for 100 at once (a whole program's list); the list pages stay 10, 20 or 50.
+        $checklist = (string)($input['per_page'] ?? '') === '100';
+        $query = DomainValidator::listQuery($checklist ? ['per_page' => 50] + $input : $input, ['active', 'inactive']);
         $programId = (int)$input['academic_program_id'];
         $repository = new ProgramSubjectAssignmentRepository($this->db);
-        $rows = $repository->placementOptions($programId, $version, (string)($query['search'] ?? ''), max(1, min(100, (int)$query['per_page'])));
+        $rows = $repository->placementOptions($programId, $version, (string)($query['search'] ?? ''), $checklist ? 100 : max(1, min(100, (int)$query['per_page'])));
         return ['subjects' => $rows, 'program' => ['id' => $programId, 'program_code' => (string)($repository->record('program', $programId)['program_code'] ?? '')]];
     }
 
@@ -91,32 +93,88 @@ class CurriculumVersionSubjectService
         }
     }
 
+    /** Most subjects one "Add subjects" save may place. */
+    public const BULK_LIMIT = 50;
+
+    /**
+     * One placement, inside the caller's transaction: the same lock, edit, assignment, duplicate and sequence rules as a
+     * single add. Puts the subject in the program's catalog too (idempotent; never for the CHED sample). Returns the new id.
+     */
+    private function placeOne(array $data, int $createdBy, array $input, bool $requireContext): int
+    {
+        $policy = new CurriculumVersionEditPolicy($this->db);
+        $policy->lockSubject($data['subject_id']);
+        $policy->assertEditable($data['curriculum_version_id']);
+        if (!$this->requirements->lockVersion($data['curriculum_version_id'])) {
+            throw new DomainNotFoundException('Curriculum version not found.');
+        }
+        if ($requireContext) $this->validatePlacementContext($data['curriculum_version_id'], $input);
+        if (!$this->subjects->findById($data['subject_id'])) {
+            throw new DomainNotFoundException('Subject not found.');
+        }
+        if ($this->assignments->assignmentExists($data['curriculum_version_id'], $data['subject_id'], true)) {
+            throw new DomainConflictException('This subject is already placed in this curriculum version. Use Edit Placement to change its placement.');
+        }
+        $this->assertAssignedToProgram($data['curriculum_version_id'], $data['subject_id']);
+        $validation = $this->placementSequence($data, true);
+        if (!$validation['valid']) throw new AcademicSequenceException($validation);
+        $id = $this->assignments->create($data, $createdBy);
+        (new ProgramSubjectAssignmentService($this->db))->assignPlaced($data['curriculum_version_id'], $data['subject_id'], $createdBy);
+        return $id;
+    }
+
+    /**
+     * "Add subjects": several subjects into one year and semester, all or nothing, in one transaction with one audit entry
+     * listing them. $input: curriculum_version_id, academic_program_id, curriculum_id, year_level, semester and subjects
+     * (JSON list of {subject_id, is_required}). A refusal names the subject it is about; nothing is saved then.
+     */
+    public function assignMany(array $input, int $createdBy): array
+    {
+        $versionId = DomainValidator::positiveId($input['curriculum_version_id'] ?? null, 'Curriculum version');
+        $items = json_decode((string)($input['subjects'] ?? ''), true);
+        if (!is_array($items) || !$items || array_keys($items) !== range(0, count($items) - 1)) throw new DomainValidationException('Choose at least one subject.');
+        if (count($items) > self::BULK_LIMIT) throw new DomainValidationException('Add at most ' . self::BULK_LIMIT . ' subjects at a time.');
+        $rows = [];
+        foreach ($items as $item) {
+            $data = DomainValidator::curriculumVersionSubject(['curriculum_version_id' => $versionId, 'year_level' => $input['year_level'] ?? null,
+                'semester' => $input['semester'] ?? null, 'subject_id' => is_array($item) ? ($item['subject_id'] ?? null) : null, 'is_required' => is_array($item) ? ($item['is_required'] ?? 1) : 1]);
+            if (isset($rows[$data['subject_id']])) throw new DomainValidationException('A subject is listed twice.');
+            $rows[$data['subject_id']] = $data;
+        }
+        $this->db->begin_transaction();
+        try {
+            $added = [];
+            foreach ($rows as $data) {
+                $subject = $this->subjects->findById($data['subject_id']);
+                try {
+                    $id = $this->placeOne($data, $createdBy, $input, true);
+                } catch (AcademicSequenceException $error) {
+                    throw $error;   // its message already names the subjects in conflict
+                } catch (DomainValidationException | DomainConflictException | DomainNotFoundException $error) {
+                    $class = get_class($error);
+                    throw new $class(($subject ? $subject['subject_code'] . ': ' : '') . $error->getMessage());
+                }
+                $added[] = ['id' => $id, 'subject_id' => $data['subject_id'], 'subject_code' => (string)($subject['subject_code'] ?? ''), 'is_required' => $data['is_required'], 'units' => (float)($subject['units'] ?? 0)];
+            }
+            $first = reset($rows);
+            audit_log_required('CURRICULUM_SUBJECT_ASSIGN', 'curriculum_version', $versionId, count($added) . ' subjects added to curriculum version.', [
+                'event' => 'placement.created_bulk', 'curriculum_version_id' => $versionId, 'year_level' => $first['year_level'], 'semester' => $first['semester'],
+                'subjects' => array_map(static fn($a) => ['subject_id' => $a['subject_id'], 'subject_code' => $a['subject_code'], 'is_required' => $a['is_required']], $added),
+            ]);
+            $this->db->commit();
+        } catch (Throwable $error) {
+            $this->db->rollback();
+            throw $error;
+        }
+        return $added;
+    }
+
     public function assign(array $input, int $createdBy, bool $requireContext = false): array
     {
         $data = DomainValidator::curriculumVersionSubject($input);
         $this->db->begin_transaction();
         try {
-            $policy = new CurriculumVersionEditPolicy($this->db);
-            $policy->lockSubject($data['subject_id']);
-            $policy->assertEditable($data['curriculum_version_id']);
-            if (!$this->requirements->lockVersion($data['curriculum_version_id'])) {
-                throw new DomainNotFoundException('Curriculum version not found.');
-            }
-            if ($requireContext) $this->validatePlacementContext($data['curriculum_version_id'], $input);
-            if (!$this->subjects->findById($data['subject_id'])) {
-                throw new DomainNotFoundException('Subject not found.');
-            }
-            if ($this->assignments->assignmentExists(
-                $data['curriculum_version_id'],
-                $data['subject_id'],
-                true
-            )) {
-                throw new DomainConflictException('This subject is already placed in this curriculum version. Use Edit Placement to change its placement.');
-            }
-            $this->assertAssignedToProgram($data['curriculum_version_id'], $data['subject_id']);
-            $validation = $this->placementSequence($data, true);
-            if (!$validation['valid']) throw new AcademicSequenceException($validation);
-            $id = $this->assignments->create($data, $createdBy);
+            $id = $this->placeOne($data, $createdBy, $input, $requireContext);
             audit_log_required(
                 'CURRICULUM_SUBJECT_ASSIGN',
                 'curriculum_version_subject',
@@ -129,8 +187,6 @@ class CurriculumVersionSubjectService
                     'is_required' => $data['is_required'],
                 ]
             );
-            // Placing a subject puts it in the program's catalog (same transaction; idempotent; never for the CHED sample).
-            (new ProgramSubjectAssignmentService($this->db))->assignPlaced($data['curriculum_version_id'], $data['subject_id'], $createdBy);
             $assignment = $this->assignments->findById($id);
             if (!$assignment) {
                 throw new RuntimeException('Created assignment could not be loaded.');

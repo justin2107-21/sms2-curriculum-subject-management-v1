@@ -311,12 +311,23 @@ try {
     $want($csv[0] === 200 && str_contains($csv[1], 'GE1') && !str_starts_with(ltrim($csv[1]), '{'), 'Flow: Acad Office downloads the official CSV');
     $status(403, $faculty->req("$xapi?action=preview&" . http_build_query($ctx($v))), 'Flow: Acad Faculty has no export');
     $status(403, $staff->req("$xapi?action=preview&" . http_build_query($ctx($v))), 'Flow: Staff cannot export an approved version (draft key only)');
-    // The submitter-cannot-decide rule (409) applies to a decider who submitted: Super Admin holds both keys.
+    // Separation of duties: Super Admin holds both permissions but neither workflow role, so both steps are 403 with the reason.
     $own = $build('own');
-    $status(200, $submit($sa, $own['version']), 'Super Admin submits');
-    $own409 = $decide($sa, $own['version'], 'approve', 'mine');
+    $r = $submit($sa, $own['version']);
+    $want($r[0] === 403 && ($r[2]['message'] ?? '') === 'Only Staff submits curricula for review.', 'Super Admin cannot submit (403, "Only Staff submits")');
+    $status(200, $submit($staff, $own['version']), 'Staff submits');
+    $r = $decide($sa, $own['version'], 'approve', 'x');
+    $want($r[0] === 403 && ($r[2]['message'] ?? '') === 'Only the Academic Office decides on curricula.', 'Super Admin cannot decide (403, "Only the Academic Office decides")');
+    $r = $decide($admin, $own['version'], 'approve', 'x');
+    $want($r[0] === 403, 'Admin cannot decide (403)');
+    $history = $office->req("$api?action=history&curriculum_version_id=" . $own['version'])[2] ?? [];
+    $saHistory = $sa->req("$api?action=history&curriculum_version_id=" . $own['version'])[2] ?? [];
+    $want(($history['can_decide'] ?? null) === true && ($saHistory['can_decide'] ?? null) === false, 'history: can_decide only for the Academic Office');
+    // The submitter-cannot-decide rule (409) stays: the submit event is made the Acad Office user's own.
+    $officeId = (int)$db->query("SELECT id FROM users WHERE username='" . $db->real_escape_string($creds['UITEST_ACADOFFICE_USER']) . "'")->fetch_row()[0];
+    $db->query("UPDATE curriculum_version_review_events SET actor_user_id=$officeId WHERE curriculum_version_id=" . (int)$own['version'] . " AND action='submit'");
+    $own409 = $decide($office, $own['version'], 'approve', 'mine');
     $want($own409[0] === 409 && ($own409[2]['message'] ?? '') === 'You submitted this version, so another reviewer must decide it.', 'Submitter cannot decide own submission (409)');
-    $status(200, $decide($office, $own['version'], 'return', 'cleanup'), 'Acad Office returns it');
 } catch (Throwable $e) {
     $httpFailures[] = 'Exception: ' . $e->getMessage() . ' @' . $e->getLine();
 } finally {

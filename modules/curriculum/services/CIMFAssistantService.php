@@ -10,6 +10,7 @@ require_once __DIR__ . '/OpenAIClient.php';
 require_once __DIR__ . '/GroqProvider.php';
 require_once __DIR__ . '/CIMFAIProviderFactory.php';
 require_once __DIR__ . '/CIMFResponseValidator.php';
+require_once __DIR__ . '/CurriculumReviewService.php';
 require_once __DIR__ . '/CIMFService.php';
 require_once __DIR__ . '/CIMFCache.php';
 require_once __DIR__ . '/CIMFChat.php';

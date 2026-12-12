@@ -163,8 +163,10 @@ try {
     $expect(422, $office->post($api, ['action' => 'decide', 'decision' => 'approve', 'reason' => '', 'curriculum_version_id' => $proposed]), 'Approve needs a reason');
     $expect(200, $office->post($api, ['action' => 'decide', 'decision' => 'return', 'reason' => 'fix units', 'curriculum_version_id' => $proposed]), 'Office returns');
     $truth($db->query("SELECT review_status FROM curriculum_versions WHERE id=$proposed")->fetch_row()[0] === 'returned', 'status returned');
-    $expect(200, $sa->post($api, ['action' => 'submit', 'curriculum_version_id' => $proposed]), 'Super Admin submits');
-    $expect(409, $sa->post($api, ['action' => 'decide', 'decision' => 'approve', 'reason' => 'x', 'curriculum_version_id' => $proposed]), 'Submitter cannot decide own submission');
+    // Separation of duties: Super Admin holds every permission but neither workflow role.
+    $expect(403, $sa->post($api, ['action' => 'submit', 'curriculum_version_id' => $proposed]), 'Super Admin cannot submit');
+    $expect(200, $staff->post($api, ['action' => 'submit', 'curriculum_version_id' => $proposed]), 'Staff resubmits');
+    $expect(403, $sa->post($api, ['action' => 'decide', 'decision' => 'approve', 'reason' => 'x', 'curriculum_version_id' => $proposed]), 'Super Admin cannot decide');
     $expect(200, $office->post($api, ['action' => 'decide', 'decision' => 'approve', 'reason' => 'ok', 'curriculum_version_id' => $proposed]), 'Office approves');
     $expect(409, $staff->post($api, ['action' => 'submit', 'curriculum_version_id' => $proposed]), 'Approved cannot be resubmitted');
     $truth((int)$db->query("SELECT COUNT(*) FROM curriculum_version_review_events WHERE curriculum_version_id=$proposed")->fetch_row()[0] === 4, 'four review events');
@@ -213,8 +215,13 @@ try {
     $expect(200, $office->post($api, ['action' => 'decide', 'decision' => 'return', 'reason' => 'fix the PE units', 'curriculum_version_id' => $direct]), 'Direct: Acad Office returns for changes');
     $truth($reviewOf($direct) === 'returned', 'Direct: returned');
     $expect(200, $staff->post($amapi, ['action' => 'update_mapping', 'id' => $directPlacement, 'year_level' => '2nd Year', 'semester' => '1st Semester', 'is_required' => '1']), 'Direct: Staff edits the returned version');
-    $expect(200, $sa->post($api, ['action' => 'submit', 'curriculum_version_id' => $direct]), 'Direct: resubmitted (by Super Admin)');
-    $own = $sa->post($api, ['action' => 'decide', 'decision' => 'approve', 'reason' => 'x', 'curriculum_version_id' => $direct]);
+    $expect(200, $staff->post($api, ['action' => 'submit', 'curriculum_version_id' => $direct]), 'Direct: resubmitted (by Staff)');
+    // The submitter-cannot-decide rule: the last submit event is made the Acad Office user's own, then put back.
+    $userId = static fn(string $key): int => (int)$db->query("SELECT id FROM users WHERE username='" . $db->real_escape_string($creds["UITEST_{$key}_USER"]) . "'")->fetch_row()[0];
+    $lastSubmit = (int)$db->query("SELECT MAX(id) FROM curriculum_version_review_events WHERE curriculum_version_id=$direct AND action='submit'")->fetch_row()[0];
+    $db->query("UPDATE curriculum_version_review_events SET actor_user_id=" . $userId('ACADOFFICE') . " WHERE id=$lastSubmit");
+    $own = $office->post($api, ['action' => 'decide', 'decision' => 'approve', 'reason' => 'x', 'curriculum_version_id' => $direct]);
+    $db->query("UPDATE curriculum_version_review_events SET actor_user_id=" . $userId('STAFF') . " WHERE id=$lastSubmit");
     $truth($own[0] === 409 && ($own[2]['message'] ?? '') === 'You submitted this version, so another reviewer must decide it.', 'Direct: the submitter cannot decide (409, existing message), got ' . $own[0]);
     $expect(403, $faculty->req("$vapi?action=get&id=$direct"), 'Direct: Faculty cannot read it while under review');
     $expect(200, $office->post($api, ['action' => 'decide', 'decision' => 'approve', 'reason' => 'meets CMO 25', 'curriculum_version_id' => $direct]), 'Direct: Acad Office approves');

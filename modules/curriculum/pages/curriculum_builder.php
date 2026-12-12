@@ -43,8 +43,6 @@ $canExportCurricula = $userId !== null && user_can($userId, 'curriculum_export.v
 $canAttachVersionReferences = $userId !== null && user_can($userId, 'curriculum.reference.attach');
 $canClassifyReference = $userId !== null && user_can($userId, 'curriculum.reference.classify');
 $canCloneReference = $userId !== null && user_can($userId, 'curriculum.version.clone');
-$canSubmitReview = $userId !== null && user_can($userId, 'curriculum.review.submit');
-$canDecideReview = $userId !== null && user_can($userId, 'curriculum.review.decide');
 $programColumnCount = 5;
 $pageTitle = 'Academic Programs';
 $pageIcon = 'fa-graduation-cap';

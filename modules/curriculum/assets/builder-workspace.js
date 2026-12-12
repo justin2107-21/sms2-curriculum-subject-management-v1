@@ -51,7 +51,7 @@
                 })).curricula : [],
                 getId: item => item.id,
                 format: item => ({ label: item.curriculum_code + ' — ' + item.curriculum_name, code: item.curriculum_code, title: item.curriculum_name }),
-                footer: can.createCurriculum ? { label: '+ New curriculum', onClick: () => openCurriculumForm('create') } : null,
+                footer: can.createCurriculum ? { label: '+ New curriculum', onClick: openCurriculumForm } : null,
                 pageShowsEmpty: true   // showNoCurriculum()
             },
             {
@@ -64,7 +64,7 @@
                 })).versions : [],
                 getId: item => item.id,
                 format: item => ({ label: item.version_label, code: item.version_label, title: item.record_source ? 'CHED CMO 25 s.2015 sample - reference, not BCP data' : (item.effective_academic_year || '') }),
-                footer: can.createVersion ? { label: '+ New version', onClick: () => openVersionForm('create', null) } : null
+                footer: can.createVersion ? { label: '+ New version', onClick: openVersionForm } : null
             }
         ],
         onChange: function (index, item, id, action) {
@@ -92,7 +92,7 @@
         showState('No curriculum for ' + program.program_code + ' yet.', '', 'fa-folder-open', can.createCurriculum
             ? '<button type="button" class="primary-action-button" data-new-curriculum><i class="fa-solid fa-plus" aria-hidden="true"></i> New curriculum</button>' : '');
     }
-    $('builderState').addEventListener('click', event => { if (event.target.closest('[data-new-curriculum]')) openCurriculumForm('create'); });
+    $('builderState').addEventListener('click', event => { if (event.target.closest('[data-new-curriculum]')) openCurriculumForm(); });
 
     function clearVersion() {
         state.ticket++;
@@ -329,9 +329,6 @@
         const ws = state.ws;
         const conflicts = conflictMap();
         const editable = Boolean(ws.editable) && can.editPlan;
-        const query = new URLSearchParams({ program_id: ws.academic_program_id || '', curriculum_id: ws.curriculum_id, version_id: ws.id });
-        // Read-only is shown by the badge in the page header; only editors get a line here.
-        $('builderPlanNote').innerHTML = editable ? 'More placement details in <a href="subject_mapping.php?' + esc(query.toString()) + '">Subject Mapping</a>.' : '';
         const canAdd = editable && can.pickSubject && Boolean(dialogs.add);
         $('builderAddOpen').hidden = !canAdd;
         $('builderPlanSearchBox').hidden = !state.placements.length;
@@ -602,7 +599,7 @@
 
     // ---- Dialogs ------------------------------------------------------------------------------------------------
     const dialogs = {};
-    ['Review', 'Attach', 'Conflict', 'Add', 'Edit', 'Remove', 'Curriculum', 'Version'].forEach(function (name) {
+    ['Review', 'Attach', 'Conflict', 'Add', 'Edit', 'Remove', 'Curriculum', 'Version', 'Details'].forEach(function (name) {
         const element = $('builder' + name + 'Modal');
         if (element) dialogs[name.toLowerCase()] = ui.createModal(element);
     });
@@ -744,29 +741,89 @@
         const code = String(state.ws.program_code || 'this program');
         note.innerHTML = 'Not listed? <a href="program_centric_assignment.php?program=' + encodeURIComponent(state.ws.academic_program_id) + '" target="_blank" rel="noopener">Assign it to ' + esc(code) + ' first.</a>';
     }
-    const addSubject = dialogs.add ? ui.createAutocomplete({
-        input: $('builderAddSubject'), valueInput: $('builderAddSubjectId'), list: $('builderAddOptions'), status: $('builderAddHint'),
-        helpText: 'Only subjects assigned to this program are listed.', selectedText: 'Subject selected.', noResultsText: 'No assigned subject matches.',
-        maxSuggestions: 8,
-        search: async query => {
-            const subjects = (await ui.fetchJson(api.assignments, { action: 'placement_subject_options', curriculum_version_id: state.ws.id, academic_program_id: state.ws.academic_program_id, curriculum_id: state.ws.curriculum_id, page: 1, per_page: 50, search: query, status: '' })).subjects || [];
-            showNotListed(!subjects.length);
-            return subjects;
-        },
-        getId: subject => subject.id,
-        format: subject => {
-            const placed = Boolean(subject.placed_year_level || subject.placed_semester);
-            return { label: subject.subject_code + ' — ' + subject.subject_title, code: subject.subject_code, title: subject.subject_title, disabled: placed,
-                meta: placed ? 'Already in ' + termShort(subject.placed_year_level, subject.placed_semester) : unitsText(subject.units) };
+    // "Add subjects": the program's assigned subjects (active, BCP; the server's list), several at once into one term. By default
+    // only subjects not yet in this version are listed; a toggle shows the others, disabled, with where they are. Checked rows are
+    // kept across searches; each has its own Required / Optional (default Required). The server saves all or none (map_subjects).
+    // Space toggles a row (native checkbox); Enter submits.
+    const picked = new Map();   // subject id => {subject, required}
+    let addSearchTimer = 0, addSearchSeq = 0;
+    const isPlaced = subject => Boolean(subject.placed_year_level || subject.placed_semester);
+    const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+    function termLoad() {
+        const year = $('builderAddYear').value, semester = $('builderAddSemester').value, line = $('builderAddLoad');
+        line.hidden = !(year && semester);
+        if (line.hidden) return;
+        const rows = state.placements.filter(row => view.yearLabel(row.year_level) === year && row.semester === semester);
+        const units = rows.reduce((sum, row) => sum + (Number(row.units) || 0), 0);
+        const adding = [...picked.values()].reduce((sum, p) => sum + (Number(p.subject.units) || 0), 0);
+        line.textContent = termShort(year, semester) + ' now: ' + plural(rows.length, 'subject', 'subjects') + ' · ' + ui.formatUnits(units) + ' units'
+            + (picked.size ? ' → ' + ui.formatUnits(units + adding) + ' units after adding' : '');
+    }
+    function addTotals() {
+        const n = picked.size, units = [...picked.values()].reduce((sum, p) => sum + (Number(p.subject.units) || 0), 0);
+        $('builderAddTotal').textContent = 'Selected: ' + plural(n, 'subject', 'subjects') + ' · ' + ui.formatUnits(units) + ' units';
+        const submit = $('builderAddSubmit');
+        submit.disabled = !n;
+        submit.textContent = 'Add ' + plural(n, 'subject', 'subjects');
+        const boxes = [...$('builderAddList').querySelectorAll('input[type=checkbox]:not(:disabled)')], on = boxes.filter(b => b.checked).length, all = $('builderAddAll');
+        all.disabled = !boxes.length;
+        all.checked = boxes.length > 0 && on === boxes.length;
+        all.indeterminate = on > 0 && on < boxes.length;
+        termLoad();
+    }
+    function addRow(subject) {
+        const placed = isPlaced(subject), choice = picked.get(String(subject.id)), id = 'builderAddPick' + Number(subject.id);
+        const required = !choice || choice.required;
+        return '<div class="builder-add-row' + (placed ? ' is-placed' : '') + (choice ? ' is-checked' : '') + '" data-subject="' + Number(subject.id) + '">'
+            + '<input type="checkbox" id="' + id + '" value="' + Number(subject.id) + '"' + (placed ? ' disabled' : '') + (choice ? ' checked' : '') + '/>'
+            + '<label for="' + id + '"><strong class="builder-add-row__code">' + esc(subject.subject_code) + '</strong><span class="builder-add-row__title">' + esc(subject.subject_title) + '</span>'
+            + (placed ? '<span class="builder-add-row__placed">Already in ' + esc(termShort(subject.placed_year_level, subject.placed_semester)) + '</span>' : '') + '</label>'
+            + (placed ? '' : '<div class="csms-segmented builder-add-type" role="group" aria-label="Placement for ' + esc(subject.subject_code) + '"' + (choice ? '' : ' hidden') + '>'
+                + '<button type="button" data-add-type="1" aria-pressed="' + required + '">Required</button><button type="button" data-add-type="0" aria-pressed="' + !required + '">Optional</button></div>')
+            + '<span class="builder-add-row__units">' + esc(unitsText(subject.units)) + '</span></div>';
+    }
+    function renderAddList() {
+        const options = state.addOptions || [], query = $('builderAddSearch').value.trim(), showPlaced = $('builderAddShowPlaced').checked;
+        const placedCount = options.filter(isPlaced).length, shown = options.filter(s => showPlaced || !isPlaced(s));
+        $('builderAddShowPlacedText').textContent = 'Show subjects already in this version (' + placedCount + ')';
+        $('builderAddShowPlacedField').hidden = !placedCount;
+        const code = esc(String(state.ws.program_code || 'this program'));
+        const empty = query ? 'No assigned subject matches.' : options.length ? 'All subjects assigned to ' + code + ' are already in this version.' : 'No subject is assigned to ' + code + ' yet.';
+        $('builderAddList').innerHTML = shown.map(addRow).join('') || '<div class="csms-empty">' + empty + '</div>';
+        $('builderAddHint').textContent = options.length >= 100 ? 'The first 100 subjects are listed; search to narrow.' : '';
+        showNotListed(true);
+        addTotals();
+    }
+    async function loadAddOptions() {
+        const seq = ++addSearchSeq, query = $('builderAddSearch').value.trim();
+        $('builderAddHint').textContent = 'Loading…';
+        try {
+            const subjects = (await ui.fetchJson(api.assignments, { action: 'placement_subject_options', curriculum_version_id: state.ws.id, academic_program_id: state.ws.academic_program_id, curriculum_id: state.ws.curriculum_id, page: 1, per_page: 100, search: query, status: '' })).subjects || [];
+            if (seq !== addSearchSeq) return;
+            state.addOptions = subjects;
+            renderAddList();
+        } catch (error) { if (seq === addSearchSeq) $('builderAddHint').textContent = error.message || 'Subjects could not be loaded.'; }
+    }
+    function setPicked(box, on) {
+        const subject = (state.addOptions || []).find(s => String(s.id) === box.value), row = box.closest('.builder-add-row');
+        box.checked = on;
+        if (on && subject) { if (!picked.has(box.value)) picked.set(box.value, { subject, required: true }); } else picked.delete(box.value);
+        row.classList.toggle('is-checked', on);
+        const type = row.querySelector('.builder-add-type');
+        if (type) {
+            type.hidden = !on;
+            const required = !picked.get(box.value) || picked.get(box.value).required;
+            type.querySelectorAll('[data-add-type]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.addType === '1') === required)));
         }
-    }) : null;
+    }
     function fillSelect(select, values, label, chosen) {
         select.innerHTML = '<option value="">' + esc(label) + '</option>' + values.map(value => '<option value="' + esc(value) + '"' + (value === chosen ? ' selected' : '') + '>' + esc(value) + '</option>').join('');
     }
     function openAdd(year, semester) {
         const form = $('builderAddForm');
         form.reset(); ui.clearFormError(form);
-        addSubject.clear(); showNotListed(false);
+        picked.clear(); state.addOptions = []; showNotListed(false);
+        $('builderAddList').innerHTML = '';
         form.elements.curriculum_version_id.value = state.ws.id;
         form.elements.academic_program_id.value = state.ws.academic_program_id;
         form.elements.curriculum_id.value = state.ws.curriculum_id;
@@ -774,28 +831,60 @@
         fillSelect($('builderAddYear'), choices.years, 'Select year / grade level', year);
         fillSelect($('builderAddSemester'), choices.semesters, 'Select semester', semester);
         $('builderAddContext').textContent = state.ws.curriculum_code + ' / ' + state.ws.version_label;
+        addTotals();
         dialogs.add.open();
-        $('builderAddSubject').focus();
+        loadAddOptions();
+        (year && semester ? $('builderAddSearch') : $('builderAddYear')).focus();
     }
     $('builderAddOpen').addEventListener('click', () => openAdd('', ''));
+    $('builderAddSearch')?.addEventListener('input', () => { clearTimeout(addSearchTimer); addSearchTimer = setTimeout(loadAddOptions, 250); });
+    $('builderAddShowPlaced')?.addEventListener('change', renderAddList);
+    ['builderAddYear', 'builderAddSemester'].forEach(id => $(id)?.addEventListener('change', termLoad));
+    $('builderAddAll')?.addEventListener('change', event => {
+        $('builderAddList').querySelectorAll('input[type=checkbox]:not(:disabled)').forEach(box => setPicked(box, event.target.checked));
+        addTotals();
+    });
+    $('builderAddList')?.addEventListener('change', event => {
+        const box = event.target.closest('input[type=checkbox]');
+        if (!box) return;
+        setPicked(box, box.checked);
+        addTotals();
+    });
+    $('builderAddList')?.addEventListener('click', event => {
+        const button = event.target.closest('[data-add-type]');
+        if (!button) return;
+        const box = button.closest('.builder-add-row').querySelector('input[type=checkbox]'), choice = picked.get(box.value);
+        if (!choice) return;
+        choice.required = button.dataset.addType === '1';
+        setPicked(box, true);
+    });
+    // Enter submits from anywhere in the form (a checkbox would not submit on its own); buttons keep their own Enter.
+    $('builderAddForm')?.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.target.closest('button')) return;
+        event.preventDefault();
+        if (event.target.id === 'builderAddSearch') { clearTimeout(addSearchTimer); if (!picked.size) { loadAddOptions(); return; } }
+        event.currentTarget.requestSubmit();
+    });
     $('builderAddForm')?.addEventListener('submit', async function (event) {
         event.preventDefault();
         const form = event.currentTarget;
-        if (!form.elements.subject_id.value) { ui.showFormError(form, 'Choose a subject from the list.'); return; }
+        ui.clearFormError(form);
+        if (!picked.size) { ui.showFormError(form, 'Check at least one subject.'); return; }
         if (!form.reportValidity()) return;
         const data = new FormData(form);
-        data.set('action', 'map_subject');
-        const subjectId = form.elements.subject_id.value;
+        data.set('action', 'map_subjects');
+        data.set('subjects', JSON.stringify([...picked.entries()].map(([id, p]) => ({ subject_id: Number(id), is_required: p.required ? 1 : 0 }))));
+        const firstId = picked.keys().next().value;
         ui.setFormSubmitting(form, true, 'Adding…');
         try {
             const result = await ui.postForm(api.assignments, data);
             dialogs.add.close();
-            ui.showToast(result.message || 'Subject added.', 'success');
+            ui.showToast(result.message || 'Subjects added.', 'success');
             await loadVersion(state.versionId, true);
-            const added = state.placements.find(row => String(row.subject_id) === String(subjectId));
+            const added = state.placements.find(row => String(row.subject_id) === String(firstId));
             (added && document.querySelector('[data-edit="' + Number(added.id) + '"]') || $('builderAddOpen')).focus();
-        } catch (error) { ui.showFormError(form, error.message || 'The subject could not be added.'); }
-        finally { ui.setFormSubmitting(form, false); }
+        } catch (error) { ui.showFormError(form, error.message || 'The subjects could not be added.'); }
+        finally { ui.setFormSubmitting(form, false); addTotals(); }
     });
 
     // Edit placement: Type (Required / Optional), Year and Semester in one dialog. The server (update_mapping) decides:
@@ -888,8 +977,8 @@
         // Details: shown to every role that may update curricula; disabled, with the server's reason as the tooltip, when a rule blocks it.
         const details = (state.summary && state.summary.details) || {};
         if (can.editPlan) {
-            items.push({ label: 'Edit version details', blocked: details.version_blocker || '', run: () => openVersionForm('edit', { id: ws.id }) });
-            items.push({ label: 'Edit curriculum details', blocked: details.curriculum_blocker || '', run: () => openCurriculumForm('edit') });
+            // One item for both: disabled only when every field is locked (the reasons as its tooltip).
+            items.push({ label: 'Edit details', blocked: details.curriculum_blocker && details.version_blocker ? detailsBlocked() : '', run: openDetailsForm });
         }
         if (can.history) items.push({ label: 'Compare versions', href: 'curriculum_history_view.php?' + new URLSearchParams({ curriculum_id: ws.curriculum_id, version_b_id: ws.id }).toString() });
         items.push({ label: 'Graduate outcomes', href: 'subject_mapping.php?' + new URLSearchParams({ program_id: ws.academic_program_id || '', curriculum_id: ws.curriculum_id, version_id: ws.id, tab: 'outcomes' }).toString() });
@@ -948,60 +1037,86 @@
         await loadVersion(Number(versionId), true);
     }
 
-    // Version form: create, or edit the open version's details (name, effective year, description).
-    let versionMode = 'create';
-    let versionTicket = 0;
-    async function openVersionForm(mode, version) {
+    // New version (in the open curriculum).
+    function openVersionForm() {
         if (!dialogs.version) return;
-        const ticket = ++versionTicket;
-        versionMode = mode;
         const form = $('builderVersionForm');
         form.reset(); ui.clearFormError(form);
         form.elements.curriculum_id.value = $('curriculumId').value;
-        form.elements.id.value = version ? version.id : '';
-        form.elements.edit_token.value = '';
-        $('builderVersionFormTitle').textContent = mode === 'edit' ? 'Edit version details' : 'New version';
         $('builderVersionFormContext').textContent = $('curriculumSearch').value || (state.ws ? state.ws.curriculum_code : '');
-        $('builderVersionSubmit').textContent = mode === 'edit' ? 'Save details' : 'Create version';
         dialogs.version.open();
-        if (mode !== 'edit') return;
-        ui.setFormSubmitting(form, true, 'Loading…');
-        try {
-            const record = (await ui.fetchJson(api.versions, { action: 'get', id: version.id })).version;
-            if (ticket !== versionTicket) return;
-            form.elements.version_label.value = record.version_label || '';
-            form.elements.effective_academic_year.value = record.effective_academic_year || '';
-            form.elements.description.value = record.description || '';
-            form.elements.edit_token.value = record.edit_token;
-        } catch (error) { if (ticket === versionTicket) ui.showFormError(form, error.message || 'Could not load the version.'); }
-        finally { if (ticket === versionTicket) ui.setFormSubmitting(form, false); }
     }
     $('builderVersionForm')?.addEventListener('submit', async function (event) {
         event.preventDefault();
         const form = event.currentTarget;
-        if (!form.elements.version_label.value.trim()) { ui.showFormError(form, 'Enter a version label.'); return; }
-        if (versionMode === 'edit' && !form.elements.edit_token.value) { ui.showFormError(form, 'The version is still loading.'); return; }
+        if (!form.elements.version_label.value.trim()) { ui.showFormError(form, 'Enter a version name.'); return; }
         const data = new FormData(form);
-        data.set('action', versionMode === 'edit' ? 'update' : 'create');
-        if (versionMode === 'create') { data.delete('id'); data.delete('edit_token'); }
+        data.set('action', 'create');
         ui.setFormSubmitting(form, true, 'Saving…');
         try {
             const result = await ui.postForm(api.versions, data);
-            if (versionMode === 'create') {
-                flash(result.message);
-                go(programId(), form.elements.curriculum_id.value, result.version.id);
-                return;
-            }
-            ui.setFormSubmitting(form, false);
-            dialogs.version.close();
-            ui.showToast(result.message, 'success');
-            await refreshContext(result.version.id);
+            flash(result.message);
+            go(programId(), form.elements.curriculum_id.value, result.version.id);
         } catch (error) { ui.showFormError(form, error.message || 'The version could not be saved.'); ui.setFormSubmitting(form, false); }
     });
 
-    // Curriculum form: create (needs a program) or edit details (code and name; program and status are kept).
-    let curriculumMode = 'create';
-    let curriculumRecord = null;
+    // Edit details: the curriculum's code and name and this version's name, effective year and description, in one form and one
+    // save (version_actions.php update_details). Each part follows its own lock rule; a locked part is disabled with the server's
+    // reason under it and is not sent. Program and Copy subjects from are New curriculum only.
+    let detailsRecord = null, detailsTicket = 0;
+    const CURRICULUM_FIELDS = ['curriculum_code', 'curriculum_name'], VERSION_FIELDS = ['version_label', 'effective_academic_year', 'description'];
+    function detailsBlocked() {
+        const details = (state.summary && state.summary.details) || {};
+        if (!details.curriculum_blocker || !details.version_blocker) return '';
+        return details.curriculum_blocker === details.version_blocker ? details.version_blocker : details.version_blocker + ' ' + details.curriculum_blocker;
+    }
+    async function openDetailsForm() {
+        if (!dialogs.details) return;
+        const ticket = ++detailsTicket;
+        const form = $('builderDetailsForm');
+        form.reset(); ui.clearFormError(form);
+        detailsRecord = null;
+        $('builderDetailsContext').textContent = state.ws ? [state.ws.program_code, state.ws.program_name].filter(Boolean).join(' · ') : '';
+        ['Curriculum', 'Version'].forEach(part => { $('builderDetails' + part + 'Lock').hidden = true; });
+        dialogs.details.open();
+        ui.setFormSubmitting(form, true, 'Loading…');
+        try {
+            const record = (await ui.fetchJson(api.versions, { action: 'details', curriculum_version_id: state.ws.id })).details;
+            if (ticket !== detailsTicket) return;
+            detailsRecord = record;
+            $('builderDetailsContext').textContent = record.program || $('builderDetailsContext').textContent;
+            const fill = (part, fields, source) => {
+                fields.forEach(name => { form.elements[name].value = source[name] || ''; form.elements[name].disabled = Boolean(source.blocker); });
+                const lock = $('builderDetails' + part + 'Lock');
+                lock.hidden = !source.blocker; lock.textContent = source.blocker || '';
+            };
+            fill('Curriculum', CURRICULUM_FIELDS, record.curriculum);
+            fill('Version', VERSION_FIELDS, record.version);
+            ui.setFormSubmitting(form, false);
+            [...form.elements].find(el => el.name && !el.disabled && /^(INPUT|TEXTAREA)$/.test(el.tagName))?.focus();
+        } catch (error) { if (ticket === detailsTicket) { ui.setFormSubmitting(form, false); ui.showFormError(form, error.message || 'Could not load the details.'); } }
+    }
+    $('builderDetailsForm')?.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        if (!detailsRecord) { ui.showFormError(form, 'The details are still loading.'); return; }
+        if (!form.reportValidity()) return;
+        const data = new FormData();
+        data.set('action', 'update_details');
+        data.set('curriculum_version_id', String(detailsRecord.version.id));
+        if (!detailsRecord.curriculum.blocker) { CURRICULUM_FIELDS.forEach(name => data.set(name, form.elements[name].value)); data.set('curriculum_edit_token', detailsRecord.curriculum.edit_token); }
+        if (!detailsRecord.version.blocker) { VERSION_FIELDS.forEach(name => data.set(name, form.elements[name].value)); data.set('version_edit_token', detailsRecord.version.edit_token); }
+        ui.setFormSubmitting(form, true, 'Saving…');
+        try {
+            const result = await ui.postForm(api.versions, data);
+            ui.setFormSubmitting(form, false);
+            dialogs.details.close();
+            ui.showToast(result.message, 'success');
+            await refreshContext(detailsRecord.version.id);
+        } catch (error) { ui.showFormError(form, error.message || 'The details could not be saved.'); ui.setFormSubmitting(form, false); }
+    });
+
+    // New curriculum (needs a program), with its first Draft version and, optionally, subjects copied from another version.
     let curriculumPrograms = [];
     let suggested = { code: '', name: '' };
     let curriculumTicket = 0;   // a form opened again, or another program, drops older answers
@@ -1015,42 +1130,25 @@
         }
     }
 
-    async function openCurriculumForm(mode) {
+    async function openCurriculumForm() {
         if (!dialogs.curriculum) return;
         const ticket = ++curriculumTicket;
-        curriculumMode = mode;
-        curriculumRecord = null;
         suggested = { code: '', name: '' };
         const form = $('builderCurriculumForm');
         form.reset(); ui.clearFormError(form);
-        $('builderCurriculumTitle').textContent = mode === 'edit' ? 'Edit curriculum details' : 'New curriculum';
-        $('builderCurriculumSubmit').textContent = mode === 'edit' ? 'Save details' : 'Create curriculum';
-        $('builderCurriculumProgramField').hidden = mode === 'edit';
-        $('builderFirstVersionField').hidden = mode === 'edit';
-        form.elements.academic_program_id.required = mode !== 'edit';
+        $('builderCopyFrom').innerHTML = '<option value="">Start with no subjects</option>';
         dialogs.curriculum.open();
         try {
-            if (mode === 'edit') {
-                const id = $('curriculumId').value;
-                const data = await ui.fetchJson(api.curricula, { action: 'get', id: id });
-                if (ticket !== curriculumTicket) return;
-                curriculumRecord = data.curriculum;
-                form.elements.id.value = curriculumRecord.id;
-                form.elements.curriculum_code.value = curriculumRecord.curriculum_code;
-                form.elements.curriculum_name.value = curriculumRecord.curriculum_name;
-                $('builderCurriculumContext').textContent = $('programSearch').value || '';
-            } else {
-                $('builderCurriculumContext').textContent = 'Added under the program you choose.';
-                const select = form.elements.academic_program_id;
-                const current = state.program;
-                select.innerHTML = '<option value="">Loading programs…</option>';
-                const programs = await allPages(api.programs, { status: 'active' }, 'programs');
-                if (ticket !== curriculumTicket) return;
-                // The current program is always offered, also when it is inactive.
-                curriculumPrograms = current && !programs.some(p => String(p.id) === String(current.id)) ? [current].concat(programs) : programs;
-                select.innerHTML = '<option value="">Select program or strand</option>' + curriculumPrograms.map(p => '<option value="' + Number(p.id) + '"' + (current && String(p.id) === String(current.id) ? ' selected' : '') + '>' + esc(p.program_code + ' — ' + p.program_name) + '</option>').join('');
-                await suggestCurriculum();
-            }
+            $('builderCurriculumContext').textContent = 'Added under the program you choose.';
+            const select = form.elements.academic_program_id;
+            const current = state.program;
+            select.innerHTML = '<option value="">Loading programs…</option>';
+            const programs = await allPages(api.programs, { status: 'active' }, 'programs');
+            if (ticket !== curriculumTicket) return;
+            // The current program is always offered, also when it is inactive.
+            curriculumPrograms = current && !programs.some(p => String(p.id) === String(current.id)) ? [current].concat(programs) : programs;
+            select.innerHTML = '<option value="">Select program or strand</option>' + curriculumPrograms.map(p => '<option value="' + Number(p.id) + '"' + (current && String(p.id) === String(current.id) ? ' selected' : '') + '>' + esc(p.program_code + ' — ' + p.program_name) + '</option>').join('');
+            await Promise.all([suggestCurriculum(), loadCopySources()]);
         } catch (error) { if (ticket === curriculumTicket) ui.showFormError(form, error.message || 'Could not load the form.'); }
     }
 
@@ -1073,35 +1171,30 @@
         fill(form.elements.curriculum_name, suggested.name, next.name);
         suggested = next;
     }
-    $('builderCurriculumForm')?.elements.academic_program_id.addEventListener('change', suggestCurriculum);
+    // "Copy subjects from": BCP versions of the chosen program this user may read (never the CHED sample or a reference).
+    const reviewWord = { not_started: 'Draft', draft: 'Draft', under_review: 'In review', approved: 'Approved', returned: 'Returned' };
+    async function loadCopySources() {
+        const form = $('builderCurriculumForm'), select = $('builderCopyFrom'), id = form.elements.academic_program_id.value, ticket = curriculumTicket;
+        select.innerHTML = '<option value="">Start with no subjects</option>';
+        if (!id) return;
+        const data = await ui.fetchJson(api.curricula, { action: 'copy_sources', academic_program_id: id }).catch(() => null);
+        if (!data || ticket !== curriculumTicket || form.elements.academic_program_id.value !== id) return;
+        select.innerHTML += (data.versions || []).map(v => '<option value="' + Number(v.id) + '">' + esc(v.curriculum_code + ' / ' + v.version_label + ' · ' + (v.status === 'archived' ? 'Archived' : reviewWord[v.review_status] || v.review_status) + ' · ' + v.placements + (v.placements === 1 ? ' subject' : ' subjects')) + '</option>').join('');
+    }
+    $('builderCurriculumForm')?.elements.academic_program_id.addEventListener('change', () => { suggestCurriculum(); loadCopySources(); });
 
     $('builderCurriculumForm')?.addEventListener('submit', async function (event) {
         event.preventDefault();
         const form = event.currentTarget;
         if (!form.reportValidity()) return;
         const data = new FormData(form);
-        if (curriculumMode === 'edit') {
-            if (!curriculumRecord) { ui.showFormError(form, 'The curriculum is still loading.'); return; }
-            data.set('action', 'update');
-            data.delete('first_version_label');
-            data.delete('academic_program_id');
-            data.set('edit_token', curriculumRecord.edit_token);
-        } else {
-            if (!form.elements.first_version_label.value.trim()) { ui.showFormError(form, 'Enter a name for the first version.'); return; }
-            data.set('action', 'create'); data.delete('id');
-        }
+        if (!form.elements.first_version_label.value.trim()) { ui.showFormError(form, 'Enter a version name.'); return; }
+        data.set('action', 'create');
         ui.setFormSubmitting(form, true, 'Saving…');
-        let record;
+        let record, created = '';
         try {
             const result = await ui.postForm(api.curricula, data);
-            record = result.curriculum;
-            if (curriculumMode === 'edit') {
-                ui.setFormSubmitting(form, false);
-                dialogs.curriculum.close();
-                ui.showToast(result.message, 'success');
-                if (state.versionId) await refreshContext(state.versionId);
-                return;
-            }
+            record = result.curriculum; created = result.message;
         } catch (error) {
             ui.showFormError(form, error.message || 'The curriculum could not be saved.');
             ui.setFormSubmitting(form, false);
@@ -1110,7 +1203,7 @@
         // Created with its first Draft version (one request, one transaction): switch the context to it, without a reload.
         ui.setFormSubmitting(form, false);
         dialogs.curriculum.close();
-        ui.showToast('Curriculum and first version created.', 'success');
+        ui.showToast(record.copied ? created : 'Curriculum and version created.', record.copied && record.copied.skipped.length ? 'warning' : 'success');
         const program = curriculumPrograms.find(p => String(p.id) === String(record.academic_program_id)) || { id: record.academic_program_id, program_code: record.program_code, program_name: record.program_name, program_type: record.program_type };
         cascade.setContext([program, record, record.first_version]);
         selectTab('plan', false);

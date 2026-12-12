@@ -2,6 +2,7 @@
 // Curriculum Builder workspace: one page for a version's plan, details and review. Included by curriculum_builder.php.
 require_once __DIR__ . '/../../../shared/bootstrap.php';
 require_once __DIR__ . '/../../../shared/ui/access_chip.php';
+require_once __DIR__ . '/../services/CurriculumReviewService.php';
 
 if (!is_authenticated()) {
     header('Location: ../../../auth/signin.php');
@@ -49,8 +50,8 @@ require __DIR__ . '/../../../shared/sidebar.php';
         data-reference-api="../http/version_reference_actions.php"
         data-compliance-api="../http/compliance_actions.php"
         data-user-id="<?= $userId ?>"
-        data-can-submit="<?= $can('curriculum.review.submit') ? '1' : '0' ?>"
-        data-can-decide="<?= $can('curriculum.review.decide') ? '1' : '0' ?>"
+        data-can-submit="<?= CurriculumReviewService::maySubmit($userId) ? '1' : '0' ?>"
+        data-can-decide="<?= CurriculumReviewService::mayDecide($userId) ? '1' : '0' ?>"
         data-can-attach="<?= $can('curriculum.reference.attach') ? '1' : '0' ?>"
         data-can-edit-plan="<?= $can('curriculum.update') ? '1' : '0' ?>"
         data-can-create-curriculum="<?= $can('curriculum.create') ? '1' : '0' ?>"
@@ -110,7 +111,7 @@ require __DIR__ . '/../../../shared/sidebar.php';
 
         <section id="panelPlan" role="tabpanel" aria-labelledby="tabPlan" class="builder-panel">
           <div class="builder-plan-bar"><div class="csms-filter-row" id="builderPlanSearchBox"><label class="csms-search"><span class="sr-only">Search code or title</span><input type="search" id="builderPlanSearch" placeholder="Search code or title" autocomplete="off" maxlength="100" aria-describedby="builderPlanSearchStatus"/></label><span class="csms-filter-row__summary" id="builderPlanSearchStatus" role="status"></span></div>
-            <p class="builder-plan-note" id="builderPlanNote"></p><button type="button" class="primary-action-button" id="builderAddOpen" hidden><i class="fa-solid fa-plus" aria-hidden="true"></i> Add subject</button></div>
+            <button type="button" class="primary-action-button" id="builderAddOpen" hidden><i class="fa-solid fa-plus" aria-hidden="true"></i> Add subject</button></div>
           <div id="builderPlan" class="csms-plan" aria-live="polite"></div>
         </section>
 
@@ -142,22 +143,45 @@ require __DIR__ . '/../../../shared/sidebar.php';
   <div class="footer">Bestlink College of the Philippines &middot; CSMS-SMS2 &copy; 2026</div>
 </div>
 
-<?php if ($can('curriculum.create') || $can('curriculum.update')): ?>
-<!-- New curriculum, or Edit curriculum details -->
+<?php if ($can('curriculum.create')): ?>
+<!-- New curriculum -->
 <?php require __DIR__ . '/partials/curriculum_create_dialog.php'; ?>
 <?php endif; ?>
 
-<?php if ($can('curriculum.version.create') || $can('curriculum.update')): ?>
-<!-- New version, or Edit version details -->
+<?php if ($can('curriculum.update')): ?>
+<!-- Edit details: curriculum code and name, and this version's name, effective year and description; each part with its own lock. -->
+<div class="curriculum-modal" id="builderDetailsModal" hidden aria-hidden="true">
+  <div class="modal-backdrop" data-modal-close></div>
+  <section class="modal-dialog modal-dialog-medium" role="dialog" aria-modal="true" aria-labelledby="builderDetailsTitle">
+    <div class="modal-header"><div><h2 id="builderDetailsTitle">Edit details</h2><p class="modal-context" id="builderDetailsContext"></p></div><button type="button" class="modal-close-button" data-modal-close aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+    <form id="builderDetailsForm" class="domain-form" novalidate>
+      <div class="form-error" role="alert" hidden></div>
+      <div class="form-grid">
+        <label class="form-field"><span>Curriculum code <strong>*</strong></span><input name="curriculum_code" maxlength="80" required aria-describedby="builderDetailsCurriculumLock"/></label>
+        <label class="form-field"><span>Curriculum name <strong>*</strong></span><input name="curriculum_name" maxlength="255" required aria-describedby="builderDetailsCurriculumLock"/></label>
+        <p class="builder-field-lock form-field-wide" id="builderDetailsCurriculumLock" hidden></p>
+        <label class="form-field"><span>Version name <strong>*</strong></span><input name="version_label" maxlength="100" required aria-describedby="builderDetailsVersionLock"/></label>
+        <label class="form-field"><span>Effective academic year (optional)</span><input name="effective_academic_year" maxlength="50" aria-describedby="builderDetailsVersionLock"/></label>
+        <label class="form-field form-field-wide"><span>Description (optional)</span><textarea name="description" maxlength="60000" rows="3" aria-describedby="builderDetailsVersionLock"></textarea></label>
+        <p class="builder-field-lock form-field-wide" id="builderDetailsVersionLock" hidden></p>
+      </div>
+      <div class="modal-actions"><button type="button" class="button-muted" data-modal-close>Cancel</button><button type="submit" class="button-primary">Save details</button></div>
+    </form>
+  </section>
+</div>
+<?php endif; ?>
+
+<?php if ($can('curriculum.version.create')): ?>
+<!-- New version -->
 <div class="curriculum-modal" id="builderVersionModal" hidden aria-hidden="true">
   <div class="modal-backdrop" data-modal-close></div>
   <section class="modal-dialog modal-dialog-medium" role="dialog" aria-modal="true" aria-labelledby="builderVersionFormTitle">
     <div class="modal-header"><div><h2 id="builderVersionFormTitle">New version</h2><p class="modal-context" id="builderVersionFormContext"></p></div><button type="button" class="modal-close-button" data-modal-close aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
     <form id="builderVersionForm" class="domain-form" novalidate>
-      <input type="hidden" name="id"/><input type="hidden" name="curriculum_id"/><input type="hidden" name="edit_token"/>
+      <input type="hidden" name="curriculum_id"/>
       <div class="form-error" role="alert" hidden></div>
       <div class="form-grid">
-        <label class="form-field"><span>Version label <strong>*</strong></span><input name="version_label" maxlength="100" required/></label>
+        <label class="form-field"><span>Version name <strong>*</strong></span><input name="version_label" maxlength="100" required/></label>
         <label class="form-field" id="builderVersionYearField"><span>Effective academic year (optional)</span><input name="effective_academic_year" maxlength="50"/></label>
         <label class="form-field form-field-wide" id="builderVersionDescField"><span>Description (optional)</span><textarea name="description" maxlength="60000" rows="3"></textarea></label>
       </div>
@@ -196,23 +220,27 @@ require __DIR__ . '/../../../shared/sidebar.php';
 <?php if ($can('subject.view')): ?>
 <div class="curriculum-modal" id="builderAddModal" hidden aria-hidden="true">
   <div class="modal-backdrop" data-modal-close></div>
-  <section class="modal-dialog modal-dialog-medium" role="dialog" aria-modal="true" aria-labelledby="builderAddTitle">
-    <div class="modal-header"><div><h2 id="builderAddTitle">Add subject</h2><p class="modal-context" id="builderAddContext"></p></div><button type="button" class="modal-close-button" data-modal-close aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
-    <form id="builderAddForm" class="domain-form" novalidate>
+  <section class="modal-dialog modal-dialog-scroll builder-add-dialog" role="dialog" aria-modal="true" aria-labelledby="builderAddTitle">
+    <div class="modal-header"><div><h2 id="builderAddTitle">Add subjects</h2><p class="modal-context" id="builderAddContext"></p></div><button type="button" class="modal-close-button" data-modal-close aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+    <form id="builderAddForm" class="domain-form builder-add-form" novalidate>
       <input type="hidden" name="curriculum_version_id"/><input type="hidden" name="academic_program_id"/><input type="hidden" name="curriculum_id"/>
       <div class="form-error" role="alert" hidden></div>
       <div class="form-grid">
-        <div class="form-field form-field-wide"><label for="builderAddSubject">Subject <strong>*</strong></label><div class="record-autocomplete">
-          <input type="search" id="builderAddSubject" placeholder="Search subject code or title" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="builderAddOptions" aria-describedby="builderAddHint"/>
-          <input type="hidden" name="subject_id" id="builderAddSubjectId"/>
-          <button type="button" class="record-autocomplete-clear" data-autocomplete-clear aria-label="Clear subject" hidden><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
-          <div class="record-autocomplete-options" id="builderAddOptions" role="listbox" aria-label="Subject suggestions" hidden></div>
-        </div><small id="builderAddHint"></small><small class="builder-add-not-listed" id="builderAddNotListed" hidden></small></div>
-        <label class="form-field"><span>Year / Grade level <strong>*</strong></span><select name="year_level" id="builderAddYear" required></select></label>
+        <label class="form-field"><span>Year level <strong>*</strong></span><select name="year_level" id="builderAddYear" required></select></label>
         <label class="form-field"><span>Semester <strong>*</strong></span><select name="semester" id="builderAddSemester" required></select></label>
-        <label class="form-field"><span>Placement <strong>*</strong></span><select name="is_required" required><option value="1">Required</option><option value="0">Optional</option></select></label>
       </div>
-      <div class="modal-actions"><button type="button" class="button-muted" data-modal-close>Cancel</button><button type="submit" class="button-primary">Add subject</button></div>
+      <p class="builder-add-load" id="builderAddLoad" aria-live="polite" hidden></p>
+      <div class="builder-add-head">
+        <label class="form-field builder-add-search"><span class="sr-only">Search code or title</span><input type="search" id="builderAddSearch" placeholder="Search code or title" autocomplete="off" maxlength="100" aria-describedby="builderAddHint"/></label>
+        <label class="builder-add-check"><input type="checkbox" id="builderAddAll"/> Select all shown</label>
+      </div>
+      <small class="builder-add-hint" id="builderAddHint" role="status"></small>
+      <div class="builder-add-list" id="builderAddList" role="group" aria-label="Subjects to add"></div>
+      <div class="builder-add-below">
+        <label class="builder-add-check" id="builderAddShowPlacedField" hidden><input type="checkbox" id="builderAddShowPlaced"/> <span id="builderAddShowPlacedText">Show subjects already in this version (0)</span></label>
+        <small class="builder-add-not-listed" id="builderAddNotListed" hidden></small>
+      </div>
+      <div class="modal-actions builder-add-actions"><span class="builder-add-total" id="builderAddTotal" aria-live="polite">Selected: 0 subjects · 0 units</span><button type="button" class="button-muted" data-modal-close>Cancel</button><button type="submit" class="button-primary" id="builderAddSubmit" disabled>Add 0 subjects</button></div>
     </form>
   </section>
 </div>

@@ -64,7 +64,7 @@ try {
     $versionId = (int)($made['json']['curriculum']['first_version']['id'] ?? 0);
     $check($versionId > 0, 'Its first version is created with it');
     $row = $db->query("SELECT status, review_status, created_by FROM curriculum_versions WHERE id=$versionId")->fetch_assoc();
-    $check(($row['status'] ?? '') === 'draft' && in_array($row['review_status'] ?? '', ['not_started', 'draft'], true) && (int)($row['created_by'] ?? 0) === $staffId, 'First version is a Draft owned by Staff');
+    $check(($row['status'] ?? '') === 'draft' && in_array($row['review_status'] ?? '', ['not_started', 'draft'], true) && (int)($row['created_by'] ?? 0) === $staffId, 'The new version is a Draft owned by Staff');
     $check((int)$one("SELECT created_by FROM curricula WHERE id=$curriculumId") === $staffId, 'Curriculum is owned by Staff');
     $check((int)$one("SELECT COUNT(*) FROM audit_logs WHERE id>$auditMax AND user_id=$staffId AND action='CURRICULUM_CREATE' AND entity_id=$curriculumId") === 1, 'Audit log records Staff as creator of the curriculum');
     $check((int)$one("SELECT COUNT(*) FROM audit_logs WHERE id>$auditMax AND user_id=$staffId AND action='CURRICULUM_VERSION_CREATE' AND entity_id=$versionId") === 1, 'Audit log records Staff as creator of the version');

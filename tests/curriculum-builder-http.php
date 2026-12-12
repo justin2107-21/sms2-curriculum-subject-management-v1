@@ -53,7 +53,7 @@ try {
         $who[$key] = $c;
     }
     $flags = [
-        'superadmin' => ['submit' => 1, 'decide' => 1, 'attach' => 1, 'edit-plan' => 1, 'create-curriculum' => 1],
+        'superadmin' => ['submit' => 0, 'decide' => 0, 'attach' => 1, 'edit-plan' => 1, 'create-curriculum' => 1],
         'admin' => ['submit' => 0, 'decide' => 0, 'attach' => 0, 'edit-plan' => 1, 'create-curriculum' => 1],
         'staff' => ['submit' => 1, 'decide' => 0, 'attach' => 1, 'edit-plan' => 1, 'create-curriculum' => 1],
         'acadoffice' => ['submit' => 0, 'decide' => 1, 'attach' => 0, 'edit-plan' => 0, 'create-curriculum' => 0],
@@ -67,7 +67,26 @@ try {
         // Direct approval: no classify / revision dialog, flag or Path to approval panel for anyone (the endpoints stay, unused).
         $check(!str_contains($body, 'id="builderClassifyModal"') && !str_contains($body, 'id="builderCloneModal"') && !str_contains($body, 'id="builderPath"') && !str_contains($body, 'data-can-classify') && !str_contains($body, 'data-can-clone'), "$key gets no classify / revision UI");
         $check(str_contains($body, 'id="builderAttachModal"') === (bool)$flags[$key]['attach'], "$key gets the optional Attach dialog only with the permission");
+        // Edit details is its own dialog (code, name, version details only); New curriculum keeps Program, Version name and Copy subjects from.
+        $editDialog = preg_match('#<div class="curriculum-modal" id="builderDetailsModal".*?</section>#s', $body, $m) ? $m[0] : '';
+        $check(($editDialog !== '') === (bool)$flags[$key]['edit-plan'] && ($editDialog === '' || (str_contains($editDialog, 'name="curriculum_code"') && str_contains($editDialog, 'name="version_label"')
+            && !str_contains($editDialog, 'academic_program_id') && !str_contains($editDialog, 'copy_from_version_id'))), "$key: Edit details dialog without Program or Copy subjects from");
+        if ($flags[$key]['create-curriculum']) $check(str_contains($body, '<span>Version name <strong>*</strong></span><input name="first_version_label"') && !str_contains($body, 'First version name')
+            && str_contains($body, 'name="copy_from_version_id"') && str_contains($body, 'The curriculum starts with this version as a Draft.'), "$key: New curriculum asks for the Version name");
+        if ($flags[$key]['edit-plan']) $check(str_contains($body, 'id="builderAddAll"') && str_contains($body, 'id="builderAddShowPlaced"') && str_contains($body, 'id="builderAddTotal" aria-live="polite">Selected: 0 subjects'), "$key: Add subjects has Select all shown, the already-placed toggle and the Selected footer");
+        if ($flags[$key]['edit-plan']) $check(str_contains($body, '<label class="form-field builder-add-search"><span class="sr-only">Search code or title</span><input type="search" id="builderAddSearch"'), "$key: Add subjects search uses the shared form-field control");
     }
+    // Every search box inside a modal uses the shared form-field control, with no one-off input styling.
+    $root = __DIR__ . '/../';
+    $src = static fn(string $p): string => (string)file_get_contents($root . $p);
+    $check(str_contains($src('modules/curriculum/pages/electives_manager.php'), '<div class="form-field"><div class="record-autocomplete"><input type="search" id="subjectSearch"')
+        && str_contains($src('modules/curriculum/pages/subject_equivalency.php'), '<span class="form-field"><span class="record-autocomplete" id="subject<?= $side ?>Pick"><input type="search"')
+        && substr_count($src('modules/curriculum/pages/subject_history_view.php'), '<label class="form-field usage-search"><span class="sr-only">') === 2
+        && !preg_match('/input\[type="search"\] \{[^}]*border/', $src('modules/curriculum/assets/subject-equivalency.css'))
+        && !preg_match('/\.usage-search\{[^}]*border/', $src('css/csms-components.css'))
+        && !str_contains($src('modules/curriculum/assets/builder-workspace.css'), '.builder-add-search input'), 'Modal searches (Add subjects, Electives pool, Equivalency pickers, Subject history) use the shared form-field control');
+    $addJs = $src('modules/curriculum/assets/builder-workspace.js');
+    $check(str_contains($addJs, "'<div class=\"csms-empty\">' + empty + '</div>'") && str_contains($addJs, 'all.disabled = !boxes.length'), 'JS: Add subjects empty state uses csms-empty; Select all shown is disabled when nothing is selectable');
     foreach ($who as $key => $c) $check(str_contains($c->req($page)[1], 'id="builderCurriculumForm"') === (bool)$flags[$key]['edit-plan'], "$key gets the curriculum dialog only when it may create or edit its details");
     $builderJs = (string)file_get_contents(__DIR__ . '/../modules/curriculum/assets/builder-workspace.js');
     $check(str_contains($builderJs, "footer: can.createCurriculum ? { label: '+ New curriculum'") && str_contains($builderJs, "'No curriculum for ' + program.program_code + ' yet.'") && str_contains($builderJs, 'cascade.setContext([program, record, record.first_version]);'), 'JS: + New curriculum at the foot of the Curriculum list, the empty state, and the switch without a reload');

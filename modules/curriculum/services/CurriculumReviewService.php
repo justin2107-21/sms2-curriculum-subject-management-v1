@@ -12,10 +12,27 @@ require_once __DIR__ . '/../../../shared/audit.php';
 final class CurriculumReviewService
 {
     private const MAX_REASON = 2000;
+    /** Separation of duties: the workflow role a step needs on top of its permission. A Super Admin or Admin holding the
+     * permission (Super Admin is granted every permission) still cannot submit or decide unless it also has this role. */
+    public const SUBMIT_ROLE = 'staff';
+    public const DECIDE_ROLE = 'acad_office';
+    public const SUBMIT_FORBIDDEN = 'Only Staff submits curricula for review.';
+    public const DECIDE_FORBIDDEN = 'Only the Academic Office decides on curricula.';
+
+    public static function maySubmit(?int $userId): bool
+    {
+        return $userId !== null && user_can($userId, 'curriculum.review.submit') && in_array(self::SUBMIT_ROLE, get_user_roles($userId), true);
+    }
+
+    public static function mayDecide(?int $userId): bool
+    {
+        return $userId !== null && user_can($userId, 'curriculum.review.decide') && in_array(self::DECIDE_ROLE, get_user_roles($userId), true);
+    }
 
     public function __construct(private mysqli $db) {}
 
-    public function history(int $versionId): array
+    /** can_submit / can_decide also need the workflow role when $actor is given. */
+    public function history(int $versionId, ?int $actor = null): array
     {
         $version = $this->version($versionId, false);
         $blocker = self::submitBlocker($version, $this->placementCount($versionId));
@@ -41,12 +58,13 @@ final class CurriculumReviewService
         }
         unset($event);
         return ['version_id' => $versionId, 'review_status' => $version['review_status'], 'version_role' => $version['version_role'],
-            'can_submit' => $blocker === null, 'submit_blocker' => $blocker,
-            'can_decide' => $version['review_status'] === 'under_review', 'events' => $events];
+            'can_submit' => $blocker === null && ($actor === null || self::maySubmit($actor)), 'submit_blocker' => $blocker,
+            'can_decide' => $version['review_status'] === 'under_review' && ($actor === null || self::mayDecide($actor)), 'events' => $events];
     }
 
     public function submit(int $versionId, string $comment, int $actor): string
     {
+        if (!self::maySubmit($actor)) throw new DomainForbiddenException(self::SUBMIT_FORBIDDEN);
         // The version row is locked first (transition), then its placements are counted, so a concurrent edit cannot
         // empty the plan between the check and the status change (edits take the same version locks).
         return $this->transition($versionId, $actor, 'submit', 'under_review', $comment, function (array $version) use ($versionId): void {
@@ -57,6 +75,7 @@ final class CurriculumReviewService
 
     public function decide(int $versionId, string $decision, string $reason, int $actor): string
     {
+        if (!self::mayDecide($actor)) throw new DomainForbiddenException(self::DECIDE_FORBIDDEN);
         if (!in_array($decision, ['approve', 'return'], true)) {
             throw new DomainValidationException('Choose approve or return.');
         }

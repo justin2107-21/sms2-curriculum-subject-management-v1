@@ -132,7 +132,7 @@ final class DashboardAnalyticsService
         $stats = [
             $this->stat('active_accounts', 'Active accounts', $accounts['active'], 'admin/users.php'),
             $this->stat('programs_with_curriculum', 'Programs with a curriculum', $withCurriculum . ' of ' . count($programs), self::PROGRAMS),
-            $this->stat('awaiting', 'Awaiting review', $this->countReview('under_review'), self::CURRICULA),
+            $this->stat('awaiting', 'Versions in review', $this->countReview('under_review'), self::CURRICULA),
             $this->stat('audit_7d', 'Audit events, 7 days', $audit ? $this->repo->auditCountSince($this->daysAgo(7)) : 0, 'admin/audit_logs.php'),
         ];
 

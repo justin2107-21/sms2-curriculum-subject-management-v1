@@ -145,7 +145,9 @@ TXT;
             WHERE r.name NOT IN ('super_admin', 'admin') ORDER BY r.id") as $row) $holders[$row['name']][] = $row['display_name'];
         $can = []; $cannot = [];
         foreach (self::ACTIONS as $key => [$permission, $meaning]) {
-            if (user_can($this->userId, $permission)) $can[$key] = $meaning;
+            // Submitting and deciding also need the workflow role (CurriculumReviewService), not just the permission.
+            $allowed = $key === 'can_submit' ? CurriculumReviewService::maySubmit($this->userId) : ($key === 'can_decide' ? CurriculumReviewService::mayDecide($this->userId) : user_can($this->userId, $permission));
+            if ($allowed) $can[$key] = $meaning;
             else $cannot[$key] = $meaning . ' (done by ' . (implode(', ', $holders[$permission] ?? []) ?: 'an administrator') . ')';
         }
         return ['can' => $can, 'cannot' => $cannot];

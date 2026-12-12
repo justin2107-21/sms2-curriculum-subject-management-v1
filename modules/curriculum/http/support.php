@@ -49,6 +49,9 @@ function curriculum_handle_error(Throwable $error): void
     if ($error instanceof DomainConflictException) {
         json_response(false, $error->getMessage(), [], 409);
     }
+    if ($error instanceof DomainForbiddenException) {
+        json_response(false, $error->getMessage(), [], 403);
+    }
     if ($error instanceof DomainNotFoundException || $error instanceof OutOfBoundsException) {
         json_response(false, $error->getMessage(), [], 404);
     }

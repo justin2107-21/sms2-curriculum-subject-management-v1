@@ -62,7 +62,8 @@ final class CurriculumVersionEditPolicy
 
     // ---- Details (names and other header fields) of a version or a curriculum ---------------------------------------
     public const VERSION_DETAILS_LOCKED = "This version is in review, approved or archived and can't be changed.";
-    public const CURRICULUM_DETAILS_LOCKED = 'This curriculum has a version in review, approved or in use. Create a new curriculum to make changes.';
+    /** %s: which BCP version freezes the curriculum and why, e.g. "Version 2026 v1 is approved". */
+    public const CURRICULUM_DETAILS_LOCKED = "%s, so this curriculum's details can't be changed. Create a new curriculum to make changes.";
     public const REFERENCE_DETAILS_LOCKED = "The CHED reference sample can't be changed.";
     public const STALE_FORM = 'This was changed by someone else. Reload and try again.';
 
@@ -74,18 +75,23 @@ final class CurriculumVersionEditPolicy
     }
 
     /**
-     * Curriculum details: blocked once any version is In review, Approved (also when that version is archived now) or Active,
-     * and always for a curriculum holding the CHED sample. Every role gets the same answer. Null when editable.
+     * Curriculum details: blocked once any BCP version is In review, Approved (also when that version is archived now), Active
+     * or a protected BCP reference. A reference-only version (record_source set: the CHED sample) never freezes its curriculum;
+     * that version itself stays uneditable (versionDetailsBlocker()). Every role gets the same answer, naming the version and
+     * the reason. Null when editable.
      */
     public static function curriculumDetailsBlocker(array $versions): ?string
     {
-        foreach ($versions as $version) if (($version['record_source'] ?? null) !== null) return self::REFERENCE_DETAILS_LOCKED;
         foreach ($versions as $version) {
-            // A protected BCP reference (version_role reference) counts as approved.
-            if (in_array($version['review_status'] ?? null, ['under_review', 'approved'], true) || ($version['status'] ?? null) === 'active'
-                || ($version['version_role'] ?? null) === 'reference') {
-                return self::CURRICULUM_DETAILS_LOCKED;
-            }
+            if (($version['record_source'] ?? null) !== null) continue;
+            $reason = match (true) {
+                ($version['review_status'] ?? null) === 'under_review' => 'is in review',
+                ($version['review_status'] ?? null) === 'approved' => ($version['status'] ?? null) === 'archived' ? 'was approved (now archived)' : 'is approved',
+                ($version['status'] ?? null) === 'active' => 'is active',
+                ($version['version_role'] ?? null) === 'reference' => 'is a protected reference',
+                default => null,
+            };
+            if ($reason !== null) return sprintf(self::CURRICULUM_DETAILS_LOCKED, 'Version ' . trim((string)($version['version_label'] ?? '')) . ' ' . $reason);
         }
         return null;
     }

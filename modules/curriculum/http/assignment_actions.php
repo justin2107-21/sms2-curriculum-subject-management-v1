@@ -50,6 +50,16 @@ try {
             $assignment = $service->assign($_POST, curriculum_actor_id(), $action === 'map_subject');
             json_response(true, 'Subject assigned to curriculum version.', ['assignment' => $assignment], 201);
 
+        case 'map_subjects':
+            // "Add subjects": several subjects into one term, all or nothing (CurriculumVersionSubjectService::assignMany()).
+            curriculum_require_mutation('curriculum.update');
+            require_permission('subject.view', true);
+            DomainValidator::requiredString($_POST, 'year_level', 'Year / Grade level', 50);
+            DomainValidator::requiredString($_POST, 'semester', 'Semester', 50);
+            $added = $service->assignMany($_POST, curriculum_actor_id());
+            $units = array_sum(array_column($added, 'units'));
+            json_response(true, count($added) === 1 ? '1 subject added.' : count($added) . ' subjects added (' . rtrim(rtrim(number_format($units, 1), '0'), '.') . ' units).', ['added' => $added], 201);
+
         case 'update_mapping':
         case 'update':
             curriculum_require_mutation('curriculum.update');
