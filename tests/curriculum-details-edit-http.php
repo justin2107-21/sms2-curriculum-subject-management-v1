@@ -1,5 +1,5 @@
 <?php
-// Edit version details / Edit curriculum details over real HTTP. sms_db_uitest only (seeded users from .env.uitest).
+// Edit details (curriculum and version details, each with its own lock; the separate update actions too) over real HTTP. sms_db_uitest only (seeded users from .env.uitest).
 // Creates temporary curricula, versions, placements, review events and audit rows, and removes them all again.
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 if (getenv('DB_NAME') !== 'sms_db_uitest') { fwrite(STDERR, "Refusing: set DB_NAME=sms_db_uitest\n"); exit(1); }
@@ -75,7 +75,7 @@ try {
     $editCurriculum = static fn(DetailsClient $c, int $id, array $fields, ?string $tok = null) => $c->post($capi, ['action' => 'update', 'id' => $id, 'edit_token' => $tok ?? $token($c, 'curriculum', $id)] + $fields);
     $history = static fn(int $version): array => $who['staff']->req("$rapi?action=history&curriculum_version_id=$version")[2]['events'] ?? [];
     $versionLocked = "This version is in review, approved or archived and can't be changed.";
-    $curriculumLocked = 'This curriculum has a version in review, approved or in use. Create a new curriculum to make changes.';
+    $curriculumLocked = static fn(string $why): string => "Version $why, so this curriculum's details can't be changed. Create a new curriculum to make changes.";
     $stale = 'This was changed by someone else. Reload and try again.';
 
     // 1. All Draft: Staff renames a version and the curriculum; audit (old and new per field) and a history line on each version.
@@ -126,9 +126,9 @@ try {
     $r = $editVersion($who['staff'], $v1, ['version_label' => 'In review']);
     $check($r[0] === 409 && ($r[2]['message'] ?? '') === $versionLocked, 'a version in review is blocked (409)');
     $r = $editCurriculum($who['staff'], $c1, ['curriculum_code' => "DT1-$suffix", 'curriculum_name' => 'In review']);
-    $check($r[0] === 409 && ($r[2]['message'] ?? '') === $curriculumLocked, 'its curriculum is blocked (409)');
+    $check($r[0] === 409 && ($r[2]['message'] ?? '') === $curriculumLocked('DT v1 Revised is in review'), 'its curriculum is blocked (409), naming the version and why');
     $summary = $who['staff']->req("$vapi?action=builder_summary&curriculum_version_id=$v1")[2]['summary']['details'] ?? [];
-    $check(($summary['version_blocker'] ?? '') === $versionLocked && ($summary['curriculum_blocker'] ?? '') === $curriculumLocked, 'builder_summary carries both reasons for the disabled menu items');
+    $check(($summary['version_blocker'] ?? '') === $versionLocked && ($summary['curriculum_blocker'] ?? '') === $curriculumLocked('DT v1 Revised is in review'), 'builder_summary carries both reasons for the disabled menu items');
 
     // 6. Returned: the version can be edited again; the change is marked "Changed since return".
     $check($who['acadoffice']->post($rapi, ['action' => 'decide', 'curriculum_version_id' => $v1, 'decision' => 'return', 'reason' => 'Fix the name'])[0] === 200, 'Acad Office returns v1');
@@ -137,6 +137,7 @@ try {
     $check(($events[0]['changed_since_return'] ?? false) === true && !array_filter(array_slice($events, 1), static fn($e) => $e['changed_since_return']), 'only the change after the return is marked "Changed since return"');
 
     // 7. Approved, archived approved and Active versions block the curriculum for Staff, Admin and Super Admin.
+    $why = ['Approved' => 'a is approved', 'archived approved' => 'a was approved (now archived)', 'Active' => 'a is active'];
     $blocked = [
         'Approved' => $fixture("DT4-$suffix", $programA, [['a', 'draft', 'approved', null], ['b', 'draft', 'not_started', null]]),
         'archived approved' => $fixture("DT5-$suffix", $programA, [['a', 'archived', 'approved', null], ['b', 'draft', 'not_started', null]]),
@@ -145,17 +146,55 @@ try {
     foreach ($blocked as $label => [$cid, $vids]) {
         foreach (['staff', 'admin', 'superadmin'] as $role) {
             $r = $editCurriculum($who[$role], $cid, ['curriculum_code' => "X$cid", 'curriculum_name' => 'x']);
-            $check($r[0] === 409 && ($r[2]['message'] ?? '') === $curriculumLocked, "$label version: $role cannot change the curriculum");
+            $check($r[0] === 409 && ($r[2]['message'] ?? '') === $curriculumLocked($why[$label]), "$label version: $role cannot change the curriculum");
         }
         $check($editVersion($who['staff'], $vids[1], ['version_label' => 'b2'])[0] === 200, "$label version: its Draft sibling can still be renamed");
     }
     $check($editVersion($who['superadmin'], $blocked['Approved'][1][0], ['version_label' => 'x'])[0] === 409 && $editVersion($who['staff'], $blocked['archived approved'][1][0], ['version_label' => 'x'])[0] === 409, 'approved and archived versions are blocked');
 
-    // 8. The CHED sample (record_source set): never editable.
-    [$c7, [$v7]] = $fixture("DT7-$suffix", $programA, [['sample', 'draft', 'not_started', 'cmo25_sample']]);
+    // 8. The CHED sample (record_source set): the sample version is never editable, but it does not freeze its curriculum.
+    [$c7, [$v7draft, $v7]] = $fixture("DT7-$suffix", $programA, [['DT7 draft', 'draft', 'draft', null], ['sample', 'archived', 'not_started', 'cmo25_sample']]);
     foreach (['staff', 'superadmin'] as $role) {
-        $check($editCurriculum($who[$role], $c7, ['curriculum_code' => 'x', 'curriculum_name' => 'x'])[0] === 409 && $editVersion($who[$role], $v7, ['version_label' => 'x'])[0] === 409, "$role cannot change the CHED sample");
+        $check($editVersion($who[$role], $v7, ['version_label' => 'x'])[0] === 409, "$role cannot change the CHED sample version");
     }
+    $summary = $who['staff']->req("$vapi?action=builder_summary&curriculum_version_id=$v7draft")[2]['summary']['details'] ?? [];
+    $check(array_key_exists('curriculum_blocker', $summary) && $summary['curriculum_blocker'] === null, 'a draft curriculum holding the CHED sample: the curriculum part of Edit details is enabled');
+    $check($editCurriculum($who['staff'], $c7, ['curriculum_code' => "DT7-$suffix", 'curriculum_name' => 'DT7 renamed'])[0] === 200, 'a draft curriculum holding the CHED sample can be renamed');
+    $db->query("UPDATE curriculum_versions SET review_status='approved' WHERE id=$v7draft");
+    $r = $editCurriculum($who['staff'], $c7, ['curriculum_code' => "DT7-$suffix", 'curriculum_name' => 'x']);
+    $check($r[0] === 409 && ($r[2]['message'] ?? '') === $curriculumLocked('DT7 draft is approved'), 'once its BCP version is approved, the 409 names that version, not the sample');
+
+    // 9. Edit details (one form): curriculum code/name and the selected version's details in one save, each part with its own lock.
+    [$c9, [$v9a, $v9b]] = $fixture("DT9-$suffix", $programA, [['DT9 a', 'draft', 'draft', null], ['DT9 b', 'draft', 'not_started', null]]);
+    $form = static fn(int $v): array => $who['staff']->req("$vapi?action=details&curriculum_version_id=$v")[2]['details'] ?? [];
+    $f = $form($v9a);
+    $check(array_key_exists('blocker', $f['curriculum'] ?? []) && $f['curriculum']['blocker'] === null && array_key_exists('blocker', $f['version'] ?? []) && $f['version']['blocker'] === null && str_starts_with((string)($f['program'] ?? ''), 'UITEST-PA · '), 'details form: both parts editable, program shown as text');
+    $save = static fn(DetailsClient $c, int $v, array $fields): array => $c->post($vapi, ['action' => 'update_details', 'curriculum_version_id' => $v] + $fields);
+    $tokens = static fn(array $f): array => ['curriculum_edit_token' => $f['curriculum']['edit_token'], 'version_edit_token' => $f['version']['edit_token']];
+    $r = $save($who['staff'], $v9a, ['curriculum_code' => "DT9-$suffix", 'curriculum_name' => 'DT9 renamed', 'version_label' => 'DT9 a2', 'effective_academic_year' => '2027-2028', 'description' => ''] + $tokens($f));
+    $check($r[0] === 200 && $one("SELECT curriculum_name FROM curricula WHERE id=$c9") === 'DT9 renamed' && $one("SELECT version_label FROM curriculum_versions WHERE id=$v9a") === 'DT9 a2', 'one save changes the curriculum and the version');
+    $check((int)$one("SELECT COUNT(*) FROM curriculum_version_review_events WHERE curriculum_version_id=$v9a AND action='comment'") === 2 && (int)$one("SELECT COUNT(*) FROM curriculum_version_review_events WHERE curriculum_version_id=$v9b AND action='comment'") === 1, 'same Review history lines as the two separate saves');
+    // All or nothing: a duplicate version name refuses the whole save, the curriculum part too.
+    $f = $form($v9a);
+    $r = $save($who['staff'], $v9a, ['curriculum_code' => "DT9-$suffix", 'curriculum_name' => 'Not saved', 'version_label' => 'DT9 b'] + $tokens($f));
+    $check($r[0] === 422 && $one("SELECT curriculum_name FROM curricula WHERE id=$c9") === 'DT9 renamed', 'one transaction: a refused version name saves nothing');
+    $r = $save($who['staff'], $v9a, ['curriculum_code' => "DT9-$suffix", 'curriculum_name' => 'x', 'curriculum_edit_token' => 'stale', 'version_label' => 'DT9 a2', 'version_edit_token' => $f['version']['edit_token']]);
+    $check($r[0] === 409 && ($r[2]['message'] ?? '') === $stale, 'stale curriculum form: 409, nothing saved');
+    foreach (['academic_program_id' => $programA, 'copy_from_version_id' => $v9b] as $field => $value) {
+        $check($save($who['staff'], $v9a, ['curriculum_code' => "DT9-$suffix", 'curriculum_name' => 'x', $field => $value] + $tokens($f))[0] === 422, "$field is refused by Edit details");
+    }
+    // Per-field locks: v9b In review freezes the curriculum; v9a (Draft) keeps its version fields.
+    $db->query("UPDATE curriculum_versions SET review_status='under_review' WHERE id=$v9b");
+    $f = $form($v9a);
+    $check(str_contains((string)$f['curriculum']['blocker'], 'DT9 b is in review') && $f['version']['blocker'] === null, 'In-review sibling: curriculum part locked with its reason, version part editable');
+    $check($save($who['staff'], $v9a, ['version_label' => 'DT9 a3', 'version_edit_token' => $f['version']['edit_token']])[0] === 200 && $one("SELECT version_label FROM curriculum_versions WHERE id=$v9a") === 'DT9 a3', 'the unlocked part still saves');
+    $f = $form($v9a);
+    $r = $save($who['staff'], $v9a, ['curriculum_code' => "DT9-$suffix", 'curriculum_name' => 'x', 'curriculum_edit_token' => $f['curriculum']['edit_token']]);
+    $check($r[0] === 409 && str_contains($r[2]['message'] ?? '', 'DT9 b is in review'), 'sending a locked part is refused with its reason');
+    $f = $form($v9b);
+    $check($f['curriculum']['blocker'] !== null && $f['version']['blocker'] === $versionLocked, 'an In-review version: both parts locked (the menu item is disabled)');
+    $summary = $who['staff']->req("$vapi?action=builder_summary&curriculum_version_id=$v9b")[2]['summary']['details'] ?? [];
+    $check(($summary['version_blocker'] ?? '') === $versionLocked && str_contains((string)($summary['curriculum_blocker'] ?? ''), 'is in review'), 'builder_summary carries both reasons for the tooltip');
 } finally {
     if ($curricula) {
         $in = implode(',', $curricula);

@@ -191,32 +191,44 @@ class CurriculumVersionService
     /** Version details: label, effective academic year and description. Draft or Returned only; see CurriculumVersionEditPolicy. */
     public function updateDetails(int $id, array $input, int $actorId): array
     {
-        $data = [
-            'version_label' => DomainValidator::requiredString($input, 'version_label', 'Version label', 100),
-            'effective_academic_year' => DomainValidator::optionalString($input, 'effective_academic_year', 'Effective academic year', 50),
-            'description' => DomainValidator::optionalString($input, 'description', 'Description', 60000),
-        ];
+        $data = self::detailsData($input);
         $this->db->begin_transaction();
         try {
             $existing = (new CurriculumVersionEditPolicy($this->db))->assertVersionDetailsEditable($id, $input['edit_token'] ?? null);
-            $changes = self::changes($existing, $data);
-            if ($changes) {
-                if (isset($changes['version_label']) && $this->versions->labelExists((int)$existing['curriculum_id'], $data['version_label'], $id)) {
-                    throw new DomainValidationException('Another version of this curriculum already uses this name.');
-                }
-                $this->versions->updateDetails($id, $data);
-                audit_log_required('CURRICULUM_VERSION_RENAME', 'curriculum_version', $id, 'Curriculum version details updated.',
-                    ['curriculum_id' => (int)$existing['curriculum_id'], 'changes' => $changes, 'actor_id' => $actorId]);
-                $review = new CurriculumReviewService($this->db);
-                $review->recordDetailsChange([$existing], $actorId, self::historyText('Version', $changes, $review->actorLabel($actorId),
-                    ['version_label' => 'Name', 'effective_academic_year' => 'Effective year', 'description' => 'Description']));
-            }
+            $this->applyDetails($existing, $data, $actorId);
             $this->db->commit();
         } catch (Throwable $error) {
             $this->db->rollback();
             throw $error;
         }
         return $this->getForEdit($id);
+    }
+
+    /** The version details a form may change: name, effective academic year and description. */
+    public static function detailsData(array $input): array
+    {
+        return [
+            'version_label' => DomainValidator::requiredString($input, 'version_label', 'Version name', 100),
+            'effective_academic_year' => DomainValidator::optionalString($input, 'effective_academic_year', 'Effective academic year', 50),
+            'description' => DomainValidator::optionalString($input, 'description', 'Description', 60000),
+        ];
+    }
+
+    /** Saves version details inside the caller's transaction, after assertVersionDetailsEditable() (its locked row is passed in). */
+    public function applyDetails(array $existing, array $data, int $actorId): void
+    {
+        $id = (int)$existing['id'];
+        $changes = self::changes($existing, $data);
+        if (!$changes) return;
+        if (isset($changes['version_label']) && $this->versions->labelExists((int)$existing['curriculum_id'], $data['version_label'], $id)) {
+            throw new DomainValidationException('Another version of this curriculum already uses this name.');
+        }
+        $this->versions->updateDetails($id, $data);
+        audit_log_required('CURRICULUM_VERSION_RENAME', 'curriculum_version', $id, 'Curriculum version details updated.',
+            ['curriculum_id' => (int)$existing['curriculum_id'], 'changes' => $changes, 'actor_id' => $actorId]);
+        $review = new CurriculumReviewService($this->db);
+        $review->recordDetailsChange([$existing], $actorId, self::historyText('Version', $changes, $review->actorLabel($actorId),
+            ['version_label' => 'Name', 'effective_academic_year' => 'Effective year', 'description' => 'Description']));
     }
 
     /** Label only, keeping the other details (scripts and CLI tests). The HTTP form sends its own token to updateDetails(). */

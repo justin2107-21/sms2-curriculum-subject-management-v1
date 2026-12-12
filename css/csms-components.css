@@ -739,7 +739,8 @@ body .csms-modal-heading { font-family: inherit; font-size: 15px; font-weight: 6
 .csms-usage-dialog .usage-section:first-of-type .usage-section__head{margin-top:0}
 .csms-usage-dialog .usage-chips{margin-left:auto}
 .csms-usage-dialog .usage-chips~.usage-search{margin-left:0;width:100%}
-.csms-usage-dialog .usage-search{background:#fff;border:1px solid var(--csms-border-strong,#cbd5e1);border-radius:8px;color:var(--csms-text,#1f2937);font:inherit;font-size:var(--csms-text-sm,.875rem);height:32px;margin-left:auto;max-width:100%;padding:0 10px;width:19rem}
+.csms-usage-dialog .usage-search{margin-left:auto;max-width:100%;width:19rem}
+.csms-usage-dialog .usage-search:has(>input[hidden]){display:none}
 .csms-usage-dialog .usage-scroll{border:1px solid var(--csms-border,#dfe4ee);border-radius:8px;max-height:347px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
 .csms-usage-dialog .usage-scroll:focus-visible{outline-offset:-2px}
 .csms-usage-dialog .usage-table{border-collapse:separate;border-spacing:0;table-layout:fixed;width:100%}

@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/support.php';
 require_once __DIR__ . '/../services/CurriculumVersionService.php';
+require_once __DIR__ . '/../services/CurriculumDetailsService.php';
 require_once __DIR__ . '/../services/CurriculumRevisionService.php';
 
 $action = curriculum_http_action();
@@ -30,6 +31,20 @@ try {
             $id = DomainValidator::positiveId($_GET['id'] ?? null, 'Curriculum version');
             CurriculumReadScope::enforceVersion($conn, $id);
             json_response(true, 'Curriculum version loaded.', ['version' => $service->getForEdit($id)]);
+
+        case 'details':
+            // Edit details (Builder): curriculum and version details in one form, each part with its own lock reason.
+            curriculum_require_read('curriculum.view');
+            $id = DomainValidator::positiveId($_GET['curriculum_version_id'] ?? null, 'Curriculum version');
+            CurriculumReadScope::enforceVersion($conn, $id);
+            json_response(true, 'Details loaded.', ['details' => (new CurriculumDetailsService($conn))->form($id)]);
+
+        case 'update_details':
+            curriculum_require_mutation('curriculum.update');
+            $id = DomainValidator::positiveId($_POST['curriculum_version_id'] ?? null, 'Curriculum version');
+            $input = $_POST;
+            unset($input['action'], $input['curriculum_version_id'], $input['_csrf_token']);
+            json_response(true, 'Details saved.', ['details' => (new CurriculumDetailsService($conn))->save($id, $input, curriculum_actor_id())]);
 
         case 'builder_summary':
             curriculum_require_read('curriculum.view');

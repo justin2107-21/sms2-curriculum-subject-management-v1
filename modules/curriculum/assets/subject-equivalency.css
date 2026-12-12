@@ -61,9 +61,8 @@
 .equivalency-picker > label { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-weight: 600; }
 .equivalency-step { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--csms-navy, #1a3a8c); color: #fff; font-size: 12px; font-weight: 700; }
 .equivalency-picker .record-autocomplete { display: block; }
-.equivalency-picker .record-autocomplete input[type="search"] { box-sizing: border-box; width: 100%; padding: 0 42px 0 10px; border: 1px solid var(--csms-border-strong, #cbd5e1); border-radius: 8px; font: inherit; font-size: 14px; }
 .equivalency-picker .record-autocomplete.is-selected input[type="search"] { display: none; }
-.equivalency-selected { display: block; box-sizing: border-box; min-height: 36px; padding: 7px 46px 7px 10px; background: var(--csms-surface-muted, #f4f6fb); border: 1px solid var(--csms-border-strong, #cbd5e1); border-radius: 8px; overflow-wrap: anywhere; }
+.equivalency-selected { display: block; box-sizing: border-box; min-height: 36px; padding: 7px 46px 7px 10px; background: var(--csms-surface-muted, #f4f6fb); border: 1px solid #aeb9c8; border-radius: 6px; overflow-wrap: anywhere; }
 /* The shared clear button grows to 44px on touch and small screens; the chip grows with it. */
 @media (max-width: 600px), (pointer: coarse) { .equivalency-selected { min-height: 44px; padding-top: 11px; padding-bottom: 11px; } }
 .equivalency-picker .record-autocomplete.is-locked .record-autocomplete-clear { display: none; }
