@@ -40,6 +40,7 @@ Desktop.ini
 backups/
 *.sql
 *.dump
+*.zip
 !/students.sql
 !/database/**/*.sql
 *.cookies

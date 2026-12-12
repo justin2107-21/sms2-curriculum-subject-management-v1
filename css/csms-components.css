@@ -938,8 +938,10 @@ button.avatar[aria-expanded="true"] { background: var(--csms-navy, #1a3a8c); }
 .csms-usermenu__item:hover, .csms-usermenu__item:focus-visible { background: var(--csms-surface-muted, #f4f6fb); }
 .csms-usermenu__item:focus-visible { outline: 2px solid var(--csms-focus, #2563eb) !important; outline-offset: -2px; }
 @media print { .csms-usermenu { display: none !important; } }
-/* Topbar clock digits (js/topbar-clock.js): the bundled DM Sans has no tabular figures, so each digit sits in a fixed 1ch cell. */
-.local-time-digit { display: inline-block; width: 1ch; text-align: center; }
+/* Topbar clock (js/topbar-clock.js): the bundled DM Sans has no tabular figures, so each DIGIT sits in a fixed cell (the widest digit);
+   colons keep their natural width with a little air each side, and AM/PM follows a normal space. */
+.local-time-digit { display: inline-block; width: 0.7em; text-align: center; }
+.local-time-colon { margin: 0 0.05em; }
 /* ---- Notifications bell (shared/topbar.php, js/notifications.js). Same layer and surface as the account menu; a sheet below 640px. ---- */
 .csms-bell { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 36px; height: 36px; margin: 0; padding: 0; background: transparent; border: 0; border-radius: 50%; color: var(--csms-text-secondary, #374151); font-size: 18px; cursor: pointer; }
 /* Muted slate at rest; brand blue when hovered, focused or open. The unread badge keeps its own red. */

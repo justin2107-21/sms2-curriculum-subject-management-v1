@@ -29,7 +29,8 @@
   root.__sms2TopbarClockStarted = true;
   let clockTimer = null;
 
-  // The UI font (DM Sans, as bundled) has no tabular figures, so each digit gets a fixed 1ch cell: the time never changes width.
+  // The UI font (DM Sans, as bundled) has no tabular figures, so each DIGIT gets a fixed cell (colons and the space stay natural,
+  // the colons get a little air in CSS): the time never changes width.
   function render(text) {
     const nodes = [];
     for (const char of text) {
@@ -38,6 +39,11 @@
         cell.className = 'local-time-digit';
         cell.textContent = char;
         nodes.push(cell);
+      } else if (char === ':') {
+        const colon = document.createElement('span');
+        colon.className = 'local-time-colon';
+        colon.textContent = char;
+        nodes.push(colon);
       } else if (nodes.length && typeof nodes[nodes.length - 1] === 'string') {
         nodes[nodes.length - 1] += char;
       } else {
