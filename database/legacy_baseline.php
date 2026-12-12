@@ -70,6 +70,12 @@ function csms_legacy_baseline_declared_changes(): array
             'checksum' => '0b0ebfde602f24544d23ce23118679033a23364660257673ca6dd5acb56b2b2a',
             'new_role_grants_only' => true, // program_assignment.manage to staff, program_assignment.view to acad_faculty (roles added by 027)
         ],
+        '038_password_reset.sql' => [
+            'checksum' => 'a5fe9a8253a20791e30c61af72579d0b44e5f173121d9a96a925b6c89e65b397',
+            'columns' => ['users' => [
+                'temp_password_expires_at' => ['COLUMN_TYPE' => 'datetime', 'IS_NULLABLE' => 'YES', 'COLUMN_DEFAULT' => 'NULL'],
+            ]],
+        ],
     ];
 }
 

@@ -31,14 +31,18 @@ final class OtpMailer
 
     public static function send(string $to, string $displayName, string $code, int $minutes = 5): bool
     {
-        $html = self::htmlBody($displayName, $code, $minutes);
-        $text = self::textBody($displayName, $code, $minutes);
-        if (self::$transport !== null) return (bool)(self::$transport)($to, self::subject(), $html, $text);
-        if (!self::configured()) { error_log('[CSMS] OTP email not sent: SMTP is not configured.'); return false; }
+        return self::deliver($to, $displayName, self::subject(), self::htmlBody($displayName, $code, $minutes), self::textBody($displayName, $code, $minutes));
+    }
+
+    /** Any CSMS email over the same SMTP settings (sign-in code, password reset link, password changed notice). Never logs the content or the address. */
+    public static function deliver(string $to, string $displayName, string $subject, string $html, string $text): bool
+    {
+        if (self::$transport !== null) return (bool)(self::$transport)($to, $subject, $html, $text);
+        if (!self::configured()) { error_log('[CSMS] Email not sent: SMTP is not configured.'); return false; }
 
         $base = __DIR__ . '/../lib/PHPMailer/';
         foreach (['Exception.php', 'PHPMailer.php', 'SMTP.php'] as $file) {
-            if (!is_file($base . $file)) { error_log('[CSMS] OTP email not sent: PHPMailer files are missing.'); return false; }
+            if (!is_file($base . $file)) { error_log('[CSMS] Email not sent: PHPMailer files are missing.'); return false; }
             require_once $base . $file;
         }
         try {
@@ -64,14 +68,14 @@ final class OtpMailer
             $mail->XMailer = ' ';
             $mail->addAddress($to, $displayName);
             $mail->isHTML(true);
-            $mail->Subject = self::subject();
+            $mail->Subject = $subject;
             $mail->Body = $html;
             $mail->AltBody = $text;
             $mail->send();
             return true;
         } catch (Throwable $error) {
             // The exception text can carry server replies; keep only the type in the log.
-            error_log('[CSMS] OTP email failed (' . get_class($error) . ').');
+            error_log('[CSMS] Email failed (' . get_class($error) . ').');
             return false;
         }
     }

@@ -1,9 +1,15 @@
 <?php
 require_once __DIR__.'/../database/ProvisionalRoles.php';
 require_once __DIR__.'/../shared/NotificationService.php';
+require_once __DIR__.'/../shared/PasswordReset.php';
+require_once __DIR__.'/../shared/AccountMailer.php';
 final class AccountAccessDenied extends RuntimeException {}
 /** The account has linked records, so it stays (HTTP 409). */
 final class AccountDeletionBlocked extends RuntimeException {}
+/** A password reset for a deactivated account (HTTP 409 until it is reactivated). */
+final class AccountResetBlocked extends RuntimeException {}
+/** The reset email could not be sent (HTTP 503). */
+final class AccountMailFailed extends RuntimeException {}
 final class AccountAdministration
 {
     /** Tables whose archived_by must not point at a deleted account. Migration 015's four have no foreign key; the subject_equivalencies key would clear the value. */
@@ -42,7 +48,52 @@ final class AccountAdministration
     }
     /** Loads an account for editing, subject to the role ceiling. */
     public function getFor(int $id,int $actor): array {
-        $this->assertCeiling($actor,$this->roleNames($id));return $this->get($id);
+        $this->assertCeiling($actor,$this->roleNames($id));$user=$this->get($id);
+        // What the Edit User dialog offers; the server checks again on every reset action.
+        try{$this->resettable($actor,$id);$user['reset']=['allowed'=>true,'reason'=>null];}
+        catch(AccountAccessDenied|AccountResetBlocked $e){$user['reset']=['allowed'=>false,'reason'=>$e->getMessage()];}
+        $user['reset']['has_email']=PasswordResetService::hasWorkingEmail($user);
+        return $user;
+    }
+    /**
+     * Password reset rules (server-enforced): never your own account (use Forgot password or Account Settings); Admin resets Staff and
+     * Acad accounts only; Super Admin also resets Admin and other Super Admins; not a deactivated account; not a legacy account without a
+     * current role. Returns the target account.
+     */
+    private function resettable(int $actor,int $target): array {
+        if($actor===$target)throw new AccountAccessDenied('You cannot reset your own password here. Use Forgot password or Account Settings.');
+        $user=$this->get($target);$names=$this->roleNames($target);
+        $definitions=ProvisionalRoles::definitions();
+        if(!$names||array_diff($names,array_keys($definitions)))throw new AccountAccessDenied('This account has no current role, so its password cannot be reset here.');
+        $actorRoles=get_user_roles($actor);
+        $allowed=in_array(ProvisionalRoles::SUPER_ADMIN,$actorRoles,true)?array_keys($definitions):(in_array('admin',$actorRoles,true)?ProvisionalRoles::LIMITED_ROLES:[]);
+        if(array_diff($names,$allowed))throw new AccountAccessDenied(in_array(ProvisionalRoles::SUPER_ADMIN,$actorRoles,true)||in_array('admin',$actorRoles,true)?'An Admin can reset only Staff and Acad accounts.':'Only an Admin or Super Admin can reset passwords.');
+        if(!(int)$user['is_active'])throw new AccountResetBlocked('Reactivate this account before resetting its password.');
+        return $user;
+    }
+    /** Emails the person a reset link (30 minutes, once). The administrator never sees a password or the link. */
+    public function sendResetLink(array $input,int $actor): void {
+        $user=$this->resettable($actor,$this->id($input['id']??null));
+        if(!PasswordResetService::hasWorkingEmail($user))throw new InvalidArgumentException('This account has no working email. Use Set temporary password instead.');
+        $service=new PasswordResetService($this->db);$ip=trim((string)($_SERVER['REMOTE_ADDR']??''))?:null;
+        $this->db->begin_transaction();
+        try{
+            $token=$service->issue((int)$user['id'],$actor,$ip);
+            $service->audit('ACCOUNT_PASSWORD_RESET_LINK_SENT',(int)$user['id'],$actor,'admin_link',$ip);
+            $this->db->commit();
+        }catch(Throwable $e){$this->db->rollback();throw $e;}
+        $url=AccountMailer::resetUrl($token);
+        if($url===null||!AccountMailer::sendResetLink((string)$user['email'],trim($user['first_name'].' '.$user['last_name']),$url,PasswordResetService::TOKEN_MINUTES,$service->person($actor)))
+            throw new AccountMailFailed($url===null?'The reset email could not be sent: APP_BASE_URL is not set on the server.':'The reset email could not be sent. Try again later, or set a temporary password.');
+    }
+    /** Last resort, after checking the person's identity in person: a temporary password shown ONCE to the administrator. */
+    public function setTemporaryPassword(array $input,int $actor): array {
+        if(($input['confirm_identity']??'')!=='1')throw new InvalidArgumentException("Confirm that you verified the person's identity in person.");
+        $user=$this->resettable($actor,$this->id($input['id']??null));
+        $service=new PasswordResetService($this->db);$temporary=PasswordPolicy::temporary();
+        $service->setTemporary((int)$user['id'],$actor,$temporary,trim((string)($_SERVER['REMOTE_ADDR']??''))?:null);
+        if(PasswordResetService::hasWorkingEmail($user))AccountMailer::sendChanged((string)$user['email'],trim($user['first_name'].' '.$user['last_name']),PasswordResetService::resetText($service->person($actor)));
+        return ['username'=>$user['username'],'temporary_password'=>$temporary,'expires_hours'=>PasswordResetService::TEMP_HOURS];
     }
     public function get(int $id): array {
         $s=$this->db->prepare('SELECT id,username,email,first_name,last_name,is_active,must_change_password FROM users WHERE id=?');$s->bind_param('i',$id);$s->execute();$user=$s->get_result()->fetch_assoc();$s->close();

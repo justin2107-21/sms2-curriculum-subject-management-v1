@@ -18,7 +18,7 @@
   const TOAST_MS = 5000;
   const ICONS = {
     review_submitted: 'fa-paper-plane', review_approved: 'fa-circle-check', version_approved: 'fa-circle-check',
-    review_returned: 'fa-rotate-left', role_changed: 'fa-user-shield', account_activated: 'fa-user-check', account_deactivated: 'fa-user-slash'
+    review_returned: 'fa-rotate-left', role_changed: 'fa-user-shield', account_activated: 'fa-user-check', account_deactivated: 'fa-user-slash', password_reset: 'fa-key'
   };
   const exact = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 

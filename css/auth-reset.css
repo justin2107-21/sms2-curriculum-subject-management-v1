@@ -1,0 +1,9 @@
+/* Forgot password / reset password pages (auth/forgot_password.php, auth/reset_password.php) and the Forgot password? link on sign-in. */
+.csms-signin .auth-reset__lead { margin: 0 0 16px; font-size: 0.88rem; line-height: 1.5; color: #374151; text-align: center; }
+.csms-signin .auth-reset__links { display: flex; justify-content: center; margin-top: 16px; font-size: 0.85rem; }
+.csms-signin .auth-link { color: #1a3a8c; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.csms-signin .auth-link:hover { text-decoration: none; }
+.csms-signin .auth-link:focus-visible { outline: 2px solid #1a3a8c; outline-offset: 2px; border-radius: 4px; }
+.csms-signin .auth-forgot { display: flex; justify-content: flex-end; margin: -4px 0 14px; font-size: 0.85rem; }
+.csms-signin .auth-success[hidden], .csms-signin form[hidden] { display: none; }
+.csms-signin .auth-reset__hint { margin: 6px 0 0; font-size: 0.78rem; color: #4b5563; }

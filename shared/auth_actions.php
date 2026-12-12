@@ -49,6 +49,8 @@ if (!in_array($action, $databaseActions, true)) {
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/EmailOtp.php';
 require_once __DIR__ . '/OtpMailer.php';
+require_once __DIR__ . '/NotificationService.php';
+require_once __DIR__ . '/AccountMailer.php';
 
 /** Finish sign-in: the only place that creates the logged-in session (password only, or password plus a correct email code). */
 function complete_login(mysqli $conn, array $user): void
@@ -71,6 +73,12 @@ function complete_login(mysqli $conn, array $user): void
     // the real normalized assignment, never users.role.
     $_SESSION['role'] = $primaryRole['display_name'] ?? '';
     $_SESSION['_last_activity_at'] = time();
+    // Tied to the password it was created with: a later reset or change signs this session out (SessionGuard).
+    $stmt = $conn->prepare('SELECT password_hash FROM users WHERE id = ?');
+    $stmt->bind_param('i', $user['id']);
+    $stmt->execute();
+    SessionGuard::adopt((string)($stmt->get_result()->fetch_row()[0] ?? ''));
+    $stmt->close();
     rotate_csrf_token();
 
     audit_log(
@@ -156,7 +164,8 @@ try {
             }
 
             $stmt = $conn->prepare(
-                'SELECT id, username, email, first_name, last_name, password_hash, is_active, must_change_password
+                'SELECT id, username, email, first_name, last_name, password_hash, is_active, must_change_password,
+                        (temp_password_expires_at IS NOT NULL AND temp_password_expires_at < NOW()) AS temp_expired
                  FROM users WHERE username = ? LIMIT 1'
             );
             $stmt->bind_param('s', $username);
@@ -173,6 +182,12 @@ try {
                     ['username' => $username, 'reason' => 'invalid_credentials']
                 );
                 respond(false, 'Invalid username or password.', [], 401);
+            }
+
+            // An administrator's temporary password works for 24 hours; after that only a new reset helps (checked after the password is right).
+            if ((int)$user['must_change_password'] === 1 && (int)$user['temp_expired'] === 1) {
+                audit_log('AUTH_LOGIN_FAILURE', 'user', (int)$user['id'], 'Login refused: the temporary password has expired.', ['reason' => 'temporary_password_expired']);
+                respond(false, 'Your temporary password has expired. Use Forgot password, or ask an administrator for a new reset.', [], 403);
             }
 
             // A new password check always starts clean: drop any earlier pending code screen.
@@ -325,7 +340,7 @@ try {
             }
 
             $newHash = password_hash($new, PASSWORD_DEFAULT);
-            $stmt = $conn->prepare('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?');
+            $stmt = $conn->prepare('UPDATE users SET password_hash = ?, must_change_password = 0, temp_password_expires_at = NULL WHERE id = ?');
             $conn->begin_transaction();
             try {
                 $stmt->bind_param('si', $newHash, $userId);
@@ -337,10 +352,16 @@ try {
                     $userId,
                     'Authenticated user changed their password.'
                 );
+                $changedText = PasswordResetService::changedText(null);
+                (new NotificationService($conn))->passwordChanged($userId, null, $changedText);
                 $conn->commit();
             } catch (Throwable $error) {
                 $conn->rollback();
                 throw $error;
+            }
+            SessionGuard::adopt($newHash); // this session stays; the user's other sessions are signed out
+            if (filter_var((string)$user['email'], FILTER_VALIDATE_EMAIL)) {
+                AccountMailer::sendChanged((string)$user['email'], trim($user['first_name'] . ' ' . $user['last_name']), $changedText);
             }
             respond(true, 'Password changed successfully.');
         }

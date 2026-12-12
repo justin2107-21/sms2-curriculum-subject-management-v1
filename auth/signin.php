@@ -29,6 +29,7 @@ $otpHint = $otpActive ? (string)$otpPending['masked'] : '';
   <link rel="stylesheet" href="../css/page-loader.css"/>
   <link rel="stylesheet" href="../css/csms-tokens.css?v=<?= (int)filemtime(__DIR__ . '/../css/csms-tokens.css') ?>" />
   <link rel="stylesheet" href="../css/signin-otp.css?v=<?= (int)filemtime(__DIR__ . '/../css/signin-otp.css') ?>" />
+  <link rel="stylesheet" href="../css/auth-reset.css?v=<?= (int)filemtime(__DIR__ . '/../css/auth-reset.css') ?>" />
   <meta name="loader-logo" content="../images/BCP_LOGO.png"/>
   <meta name="csrf-token" content="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>"/>
   <script src="../js/page-loader.js"></script>
@@ -90,6 +91,8 @@ $otpHint = $otpActive ? (string)$otpPending['masked'] : '';
             <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Caps Lock is on.
           </p>
         </div>
+
+        <p class="auth-forgot"><a class="auth-link" id="forgotLink" href="forgot_password.php">Forgot password?</a></p>
 
         <button type="submit" class="btn-signin" id="btnSignin">
           Sign In

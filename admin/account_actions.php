@@ -13,8 +13,12 @@ try{
     if($action==='save')json_response(true,'Account saved.',$service->save($_POST,(int)current_user_id()));
     if($action==='permissions'){require_permission('rbac.manage',true);$service->savePermissions($_POST,(int)current_user_id());json_response(true,'Role permissions saved.');}
     if($action==='delete'){$service->delete($_POST,(int)current_user_id());json_response(true,'Account deleted.');}
+    if($action==='send_reset_link'){$service->sendResetLink($_POST,(int)current_user_id());json_response(true,'A reset link was emailed to the account holder. It works once, for 30 minutes.');}
+    if($action==='set_temp_password')json_response(true,'Temporary password set. It is shown once.',$service->setTemporaryPassword($_POST,(int)current_user_id()));
     json_response(false,'Unknown action.',[],400);
 }catch(AccountAccessDenied $e){json_response(false,$e->getMessage(),[],403);}
 catch(AccountDeletionBlocked $e){json_response(false,$e->getMessage(),[],409);}
+catch(AccountResetBlocked $e){json_response(false,$e->getMessage(),[],409);}
+catch(AccountMailFailed $e){json_response(false,$e->getMessage(),[],503);}
 catch(InvalidArgumentException $e){json_response(false,$e->getMessage(),[],422);}
 catch(mysqli_sql_exception $e){log_application_error('Account administration failed',$e);json_response(false,$e->getCode()===1062?'Username or email already exists.':'Unable to save account changes.',[], $e->getCode()===1062?409:500);}

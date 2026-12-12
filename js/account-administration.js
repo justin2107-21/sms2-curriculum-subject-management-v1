@@ -72,8 +72,64 @@
             }
         });
     }
+    // Password reset (Edit User). The server decides every rule (AccountAdministration::resettable); this only reflects what it returned.
+    const resetSection = document.getElementById('adminResetSection');
+    const resetError = document.getElementById('adminResetError');
+    const sendButton = document.getElementById('adminSendReset');
+    const tempOpen = document.getElementById('adminTempOpen');
+    const tempShell = document.getElementById('adminTempModal');
+    const tempForm = document.getElementById('adminTempForm');
+    const tempModal = tempShell ? ui.createModal(tempShell) : null;
+    let resetTarget = null;
+    function showResetSection(user) {
+        if (!resetSection) return;
+        resetTarget = user ? { id: String(user.id), username: user.username } : null;
+        const reset = user && user.reset;
+        resetSection.hidden = !reset;
+        resetError.hidden = true;
+        if (!reset) return;
+        const hint = document.getElementById('adminResetHint');
+        const message = !reset.allowed ? reset.reason : (!reset.has_email ? 'This account has no working email: use Set temporary password.' : '');
+        hint.textContent = message; hint.hidden = !message;
+        sendButton.hidden = tempOpen.hidden = !reset.allowed;
+        sendButton.disabled = !reset.has_email;
+    }
+    sendButton?.addEventListener('click', async () => {
+        if (!resetTarget) return;
+        resetError.hidden = true; sendButton.disabled = true;
+        const data = new FormData(); data.set('action', 'send_reset_link'); data.set('id', resetTarget.id);
+        try { const result = await ui.postForm('account_actions.php', data); ui.showToast(result.message, 'success'); }
+        catch (error) { resetError.textContent = error.message; resetError.hidden = false; }
+        finally { sendButton.disabled = false; }
+    });
+    tempOpen?.addEventListener('click', event => {
+        if (!resetTarget || !tempModal) return;
+        tempForm.elements.id.value = resetTarget.id; ui.clearFormError(tempForm);
+        event.currentTarget.focus();
+        tempModal.open();
+        requestAnimationFrame(() => tempForm.querySelector('[data-modal-close]').focus()); // Cancel first, never the confirm button
+    });
+    tempForm?.addEventListener('submit', async event => {
+        event.preventDefault();
+        ui.clearFormError(tempForm);
+        ui.setFormSubmitting(tempForm, true, 'Setting…');
+        try {
+            const result = await ui.postForm('account_actions.php', new FormData(tempForm));
+            tempModal.close(); modal.close();
+            document.getElementById('adminTemporaryCredential').textContent = result.username + ': ' + result.temporary_password;
+            document.getElementById('adminCredentialExpiry').hidden = false;
+            credential.open();
+        } catch (error) { ui.showFormError(tempForm, error.message); }
+        finally { ui.setFormSubmitting(tempForm, false); }
+    });
+    document.getElementById('adminCredentialCopy')?.addEventListener('click', async () => {
+        const text = document.getElementById('adminTemporaryCredential').textContent.replace(/^[^:]*: /, '');
+        const status = document.getElementById('adminCredentialCopied');
+        try { await navigator.clipboard.writeText(text); status.textContent = 'Copied.'; }
+        catch { status.textContent = 'Copy failed: select the password and copy it.'; }
+    });
     document.getElementById('adminNewUser')?.addEventListener('click', () => {
-        showDeleteSection(null);
+        showDeleteSection(null); showResetSection(null);
         form.reset(); form.elements.id.value = ''; document.getElementById('adminAccountTitle').textContent = 'Create User';
         document.getElementById('adminAccountMessage').hidden = true; modal.open();
     });
@@ -81,7 +137,7 @@
         try {
             const {user} = await ui.fetchJson('account_actions.php', {action:'get', id:button.dataset.adminEdit});
             form.reset(); ['id','username','email','first_name','last_name','is_active'].forEach(key => form.elements[key].value = user[key]);
-            form.elements.role_id.value = user.role_ids[0] || ''; showDeleteSection(user, button.closest('tr'));
+            form.elements.role_id.value = user.role_ids[0] || ''; showDeleteSection(user, button.closest('tr')); showResetSection(user);
 document.getElementById('adminAccountTitle').textContent = 'Edit User';
             document.getElementById('adminAccountMessage').hidden = true; modal.open();
         } catch (error) { ui.showToast(error.message, 'error'); }

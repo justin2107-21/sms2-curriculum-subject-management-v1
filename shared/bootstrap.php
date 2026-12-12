@@ -50,3 +50,6 @@ require_once __DIR__ . '/csrf.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/authorization.php';
 require_once __DIR__ . '/audit.php';
+require_once __DIR__ . '/PasswordReset.php';
+// After a password reset or change, every older session of that account is signed out; an expired temporary password ends its session.
+if (PHP_SAPI !== 'cli' && !empty($_SESSION['user_id'])) SessionGuard::enforce(authorization_connection());

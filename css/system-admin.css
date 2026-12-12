@@ -124,6 +124,11 @@
 .admin-delete[hidden], .admin-delete__hint[hidden] { display: none; }
 /* The form footer is not the end of the dialog while the section below it shows. */
 #adminAccountForm:has(+ .admin-delete:not([hidden])) > .modal-actions { border-radius: 0; }
+.admin-reset__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-reset .form-error { margin: 10px 0 0; }
+.admin-credential { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.admin-credential output { font-family: var(--csms-font-mono, Consolas, monospace); font-size: 15px; font-weight: 700; overflow-wrap: anywhere; user-select: all; }
+.admin-credential__status { font-size: 13px; color: var(--csms-text-muted, #4b5563); }
 .admin-delete h3 { margin: 0 0 4px; font-size: 14px; color: var(--csms-text, #1f2937); }
 .admin-delete__hint { margin: 0 0 10px; font-size: 13px; color: var(--csms-text-muted, #4b5563); }
 .admin-delete__open { display: inline-flex; align-items: center; min-height: var(--csms-control-h, 36px); margin-top: 4px; padding: 6px 16px; background: #fff; border: 1px solid var(--csms-danger-solid, #b3261e); border-radius: var(--csms-radius-sm, 6px); color: var(--csms-danger, #8f1d17); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }

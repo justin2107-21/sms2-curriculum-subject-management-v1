@@ -76,6 +76,13 @@ final class NotificationService
         return $sent;
     }
 
+    /** Password reset or change: tells the person (the actor, when there is one, never gets their own). The text carries no password. */
+    public function passwordChanged(int $userId, ?int $actor, string $body): int
+    {
+        $reset = str_starts_with($body, 'Your password was reset');
+        return $this->notify([$userId], $actor, 'password_reset', $reset ? 'Password reset' : 'Password changed', $body, self::ACCOUNT_PATH);
+    }
+
     // ---- readers (own notifications only) -----------------------------------------------------------------------
 
     /** Unread count and the latest items; with $sinceId only newer items. Removes the user's rows past retention first. */
